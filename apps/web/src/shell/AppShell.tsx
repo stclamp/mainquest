@@ -1,8 +1,9 @@
-import { Link, Outlet } from "@tanstack/react-router";
+import { AppFrame, AppMain, BottomNav, TopBar, TopBarNav, TopBarTools } from "@mainquest/ui";
+import { Outlet } from "@tanstack/react-router";
 import { Book, Search, StatsReport, ViewGrid } from "iconoir-react";
 import { useTranslation } from "react-i18next";
-import logoUrl from "../assets/logo.svg";
 import { AccountMenu } from "./AccountMenu.js";
+import { BottomNavRouterLink, LogoRouterLink, TopBarRouterLink } from "./links.js";
 import { SearchField } from "./SearchField.js";
 
 const currentOnly = { exact: true, includeSearch: false };
@@ -11,52 +12,49 @@ export function AppShell() {
   const { t } = useTranslation();
 
   return (
-    <div className="shell">
-      <header className="header">
-        <Link to="/" className="logo">
-          <img src={logoUrl} alt="" width="11" height="24" />
-          MainQuest
-        </Link>
-        <nav aria-label={t("nav.label")} className="header-nav wide-only">
-          <Link to="/" activeOptions={currentOnly}>
+    <AppFrame>
+      <TopBar>
+        <LogoRouterLink to="/">MainQuest</LogoRouterLink>
+        <TopBarNav aria-label={t("nav.label")}>
+          <TopBarRouterLink to="/" activeOptions={currentOnly}>
             {t("nav.myGames")}
-          </Link>
-          <Link to="/diary" activeOptions={currentOnly}>
+          </TopBarRouterLink>
+          <TopBarRouterLink to="/diary" activeOptions={currentOnly}>
             {t("nav.diary")}
-          </Link>
-          <Link to="/stats" activeOptions={currentOnly}>
+          </TopBarRouterLink>
+          <TopBarRouterLink to="/stats" activeOptions={currentOnly}>
             {t("nav.stats")}
-          </Link>
-        </nav>
-        <div className="header-tools wide-only">
+          </TopBarRouterLink>
+        </TopBarNav>
+        <TopBarTools>
           <SearchField />
           <AccountMenu variant="header" />
-        </div>
-      </header>
+        </TopBarTools>
+      </TopBar>
 
-      <main className="main">
+      <AppMain>
         <Outlet />
-      </main>
+      </AppMain>
 
-      <nav aria-label={t("nav.label")} className="bottom-nav">
-        <Link to="/" activeOptions={currentOnly}>
+      <BottomNav aria-label={t("nav.label")}>
+        <BottomNavRouterLink to="/" activeOptions={currentOnly}>
           <ViewGrid aria-hidden="true" />
           {t("nav.myGames")}
-        </Link>
-        <Link to="/diary" activeOptions={currentOnly}>
+        </BottomNavRouterLink>
+        <BottomNavRouterLink to="/diary" activeOptions={currentOnly}>
           <Book aria-hidden="true" />
           {t("nav.diary")}
-        </Link>
-        <Link to="/stats" activeOptions={currentOnly}>
+        </BottomNavRouterLink>
+        <BottomNavRouterLink to="/stats" activeOptions={currentOnly}>
           <StatsReport aria-hidden="true" />
           {t("nav.stats")}
-        </Link>
-        <Link to="/search" activeOptions={currentOnly}>
+        </BottomNavRouterLink>
+        <BottomNavRouterLink to="/search" activeOptions={currentOnly}>
           <Search aria-hidden="true" />
           {t("nav.search")}
-        </Link>
+        </BottomNavRouterLink>
         <AccountMenu variant="bottom" />
-      </nav>
-    </div>
+      </BottomNav>
+    </AppFrame>
   );
 }

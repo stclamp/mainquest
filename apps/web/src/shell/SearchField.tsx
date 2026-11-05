@@ -1,5 +1,6 @@
+import { SearchForm } from "@mainquest/ui";
 import { useMatch, useNavigate } from "@tanstack/react-router";
-import { useState, type SyntheticEvent } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 export function SearchField() {
@@ -16,8 +17,7 @@ export function SearchField() {
     setValue(addressQuery);
   }
 
-  function submit(event: SyntheticEvent) {
-    event.preventDefault();
+  function submit() {
     const q = value.trim();
     // The address may not change, for example when only spaces were added.
     setValue(q);
@@ -25,19 +25,11 @@ export function SearchField() {
   }
 
   return (
-    <form role="search" className="search-field" onSubmit={submit}>
-      <label>
-        <span className="visually-hidden">{t("search.label")}</span>
-        <input
-          type="search"
-          value={value}
-          placeholder={t("search.label")}
-          autoComplete="off"
-          onChange={(event) => {
-            setValue(event.target.value);
-          }}
-        />
-      </label>
-    </form>
+    <SearchForm
+      label={t("search.label")}
+      value={value}
+      onValueChange={setValue}
+      onSubmit={submit}
+    />
   );
 }

@@ -1,0 +1,33 @@
+.positioner {
+  z-index: 3;
+}
+
+.popup {
+  width: 230px;
+  padding: var(--space-8);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-8);
+  background: var(--surface);
+  box-shadow: var(--shadow-popup);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.link {
+  display: block;
+  padding: var(--space-12) var(--space-8);
+  border-radius: var(--radius-4);
+}
+
+.link:hover {
+  background: var(--hover);
+}
+
+.link[aria-current="page"] {
+  color: var(--text-strong);
+  font-weight: var(--weight-medium);
+}

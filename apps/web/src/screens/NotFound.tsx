@@ -1,5 +1,5 @@
-import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { TextRouterLink } from "../shell/links.js";
 import { Page } from "./Page.js";
 
 export function NotFound() {
@@ -7,9 +7,7 @@ export function NotFound() {
 
   return (
     <Page title={t("notFound.title")}>
-      <Link to="/" className="text-action">
-        {t("nav.myGames")}
-      </Link>
+      <TextRouterLink to="/">{t("nav.myGames")}</TextRouterLink>
     </Page>
   );
 }
