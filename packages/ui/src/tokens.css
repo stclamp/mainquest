@@ -1,0 +1,50 @@
+:root {
+  color-scheme: dark;
+
+  --bg: #0f1012;
+  --surface: #191a1e;
+  --surface-2: #1a1b1f;
+  --control: #2b2d33;
+  --text: #e8e9ec;
+  --text-strong: #ffffff;
+  --text-mid: #c6c8ce;
+  --text-2: #a2a5ae;
+  --text-3: #8b8e97;
+  --star-empty: #4a4c54;
+  --overlay: rgba(15, 16, 18, 0.93);
+  --border: rgba(255, 255, 255, 0.08);
+  --border-2: rgba(255, 255, 255, 0.1);
+  --hover: rgba(255, 255, 255, 0.1);
+  --selected: rgba(255, 255, 255, 0.14);
+  --focus: #8fa3ff;
+
+  --font-family: "Inter Variable", sans-serif;
+  --font-13: 13px;
+  --font-14: 14px;
+  --font-15: 15px;
+  --font-18: 18px;
+  --font-22: 22px;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-20: 20px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --space-48: 48px;
+
+  --radius-2: 2px;
+  --radius-4: 4px;
+  --radius-6: 6px;
+  --radius-8: 8px;
+
+  --shadow-popup: 0 16px 40px rgba(0, 0, 0, 0.5);
+  --transition: 150ms ease;
+
+  --content-width: 1320px;
+  --page-gutter: clamp(16px, 3vw, 32px);
+  --bottom-nav-height: 60px;
+}

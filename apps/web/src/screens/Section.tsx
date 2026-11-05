@@ -1,3 +1,4 @@
+import { MutedText } from "@mainquest/ui";
 import { useTranslation } from "react-i18next";
 import { Page } from "./Page.js";
 
@@ -6,7 +7,7 @@ export function Section({ title }: { title: string }) {
 
   return (
     <Page title={title}>
-      <p className="muted">{t("section.empty")}</p>
+      <MutedText>{t("section.empty")}</MutedText>
     </Page>
   );
 }

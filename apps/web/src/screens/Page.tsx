@@ -1,3 +1,4 @@
+import { PageTitle } from "@mainquest/ui";
 import { useEffect, type ReactNode } from "react";
 
 const PRODUCT_NAME = "MainQuest";
@@ -16,7 +17,7 @@ export function Page({ title, isHome = false, children }: PageProps) {
 
   return (
     <>
-      <h1 className="page-title">{title}</h1>
+      <PageTitle>{title}</PageTitle>
       {children}
     </>
   );

@@ -1,5 +1,4 @@
-import "@fontsource-variable/inter";
-import "./styles.css";
+import "@mainquest/ui/styles.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.js";

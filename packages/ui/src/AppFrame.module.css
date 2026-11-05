@@ -1,0 +1,15 @@
+.frame {
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: 0 var(--page-gutter) var(--space-48);
+}
+
+.main {
+  padding-top: var(--space-8);
+}
+
+@media (max-width: 767px) {
+  .frame {
+    padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + var(--space-24));
+  }
+}

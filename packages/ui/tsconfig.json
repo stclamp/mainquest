@@ -1,7 +1,8 @@
 {
   "extends": "@mainquest/config/tsconfig/web.json",
   "compilerOptions": {
-    "rootDir": "src"
+    "rootDir": "src",
+    "types": ["vite/client"]
   },
   "include": ["src"]
 }

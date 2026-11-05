@@ -4,4 +4,10 @@ import { afterEach, vi } from "vitest";
 // The router restores scroll on every navigation; jsdom has no layout to scroll.
 window.scrollTo = vi.fn();
 
+// jsdom has no layout, so nothing can ever be reported as out of view.
+window.IntersectionObserver = class {
+  observe = vi.fn();
+  disconnect = vi.fn();
+} as unknown as typeof IntersectionObserver;
+
 afterEach(cleanup);

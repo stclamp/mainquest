@@ -313,16 +313,38 @@ describe("account menu", () => {
     expect(popupLink()).toBeNull();
   });
 
-  it("closes when focus leaves the page from its last link", async () => {
+  it("closes when Tab leaves its last link in the bottom menu", async () => {
     const { user } = await open("/");
-    const account = within(bottomNav()).getByRole("button", { name: "Account" });
-    await user.click(account);
-    const last = within(bottomNav()).getByRole("link", { name: "Server management" });
-    last.focus();
+    await user.click(within(bottomNav()).getByRole("button", { name: "Account" }));
+    screen.getByRole("link", { name: "Server management" }).focus();
 
-    fireEvent.blur(last, { relatedTarget: null });
+    await user.tab();
 
     expect(await waitForClosed()).toBeNull();
+  });
+
+  it("closes when its button goes out of view", async () => {
+    const reports = new Map<Element, IntersectionObserverCallback>();
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(private readonly report: IntersectionObserverCallback) {}
+        observe(target: Element) {
+          reports.set(target, this.report);
+        }
+        disconnect = vi.fn();
+      },
+    );
+    const { user } = await open("/");
+    await user.click(headerAccount());
+
+    act(() => {
+      const hidden = [{ isIntersecting: false }] as IntersectionObserverEntry[];
+      reports.get(headerAccount())?.(hidden, {} as IntersectionObserver);
+    });
+
+    expect(await waitForClosed()).toBeNull();
+    vi.unstubAllGlobals();
   });
 
   it("stays open while a press inside takes focus to nothing", async () => {

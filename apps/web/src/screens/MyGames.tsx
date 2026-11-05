@@ -1,5 +1,6 @@
-import { Link } from "@tanstack/react-router";
+import { ActionRow } from "@mainquest/ui";
 import { useTranslation } from "react-i18next";
+import { TextRouterLink } from "../shell/links.js";
 import { Page } from "./Page.js";
 
 export function MyGames() {
@@ -7,14 +8,10 @@ export function MyGames() {
 
   return (
     <Page title={t("nav.myGames")} isHome>
-      <div className="first-steps">
-        <Link to="/connections" className="text-action">
-          {t("home.connectLibrary")}
-        </Link>
-        <Link to="/search" className="text-action">
-          {t("home.findFirstGame")}
-        </Link>
-      </div>
+      <ActionRow>
+        <TextRouterLink to="/connections">{t("home.connectLibrary")}</TextRouterLink>
+        <TextRouterLink to="/search">{t("home.findFirstGame")}</TextRouterLink>
+      </ActionRow>
     </Page>
   );
 }
