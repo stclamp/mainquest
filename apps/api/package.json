@@ -4,13 +4,32 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc --noEmit false --outDir dist",
+    "build": "tsdown",
+    "dev": "tsx watch src/index.ts",
     "lint": "eslint .",
+    "start": "node dist/index.mjs",
+    "test": "vitest run",
     "typecheck": "tsc"
   },
   "devDependencies": {
     "@mainquest/config": "workspace:*",
+    "@mainquest/contracts": "workspace:*",
+    "@orpc/client": "^1.16.1",
+    "@orpc/openapi-client": "^1.16.1",
+    "@types/node": "catalog:",
     "eslint": "catalog:",
-    "typescript": "catalog:"
+    "tsdown": "^0.23.5",
+    "tsx": "^4.0.0",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.6",
+    "@orpc/contract": "catalog:",
+    "@orpc/openapi": "^1.16.1",
+    "@orpc/server": "^1.16.1",
+    "@orpc/zod": "^1.16.1",
+    "hono": "^4.13.16",
+    "zod": "catalog:"
   }
 }
