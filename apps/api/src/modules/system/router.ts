@@ -1,11 +1,8 @@
-import { contract } from "@mainquest/contracts";
-import { implement } from "@orpc/server";
+import { signedIn } from "../../orpc.js";
 
-const os = implement(contract.system);
-
-export const systemRouter = os.router({
-  ping: os.ping.handler(({ input }) => ({
+export const systemRouter = {
+  ping: signedIn.system.ping.handler(({ input }) => ({
     message: input.message,
     at: new Date().toISOString(),
   })),
-});
+};

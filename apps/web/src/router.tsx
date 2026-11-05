@@ -1,20 +1,86 @@
+import { AuthFrame, Splash } from "@mainquest/ui";
+import type { QueryClient } from "@tanstack/react-query";
 import {
-  createRootRoute,
+  createRootRouteWithContext,
   createRoute,
   createRouter,
+  Outlet,
   parseSearchWith,
+  redirect,
   stringifySearchWith,
+  useRouterState,
   type RouterHistory,
 } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import type { ApiClient } from "./api.js";
+import { normalizePath, safeNext } from "./auth/redirect.js";
+import { authStateOptions } from "./auth/session.js";
 import type { en } from "./locales/en.js";
+import { Admin } from "./screens/Admin.js";
+import { Login } from "./screens/Login.js";
 import { MyGames } from "./screens/MyGames.js";
 import { NotFound } from "./screens/NotFound.js";
 import { ScreenError } from "./screens/ScreenError.js";
 import { Section } from "./screens/Section.js";
+import { ServerDown } from "./screens/ServerDown.js";
+import { Settings } from "./screens/Settings.js";
+import { Setup } from "./screens/Setup.js";
 import { AppShell } from "./shell/AppShell.js";
 
-const rootRoute = createRootRoute({ component: AppShell, notFoundComponent: NotFound });
+const PENDING_DELAY_MS = 200;
+
+interface RouterContext {
+  api: ApiClient;
+  queryClient: QueryClient;
+}
+
+const OUTSIDE_APP = new Set<string>(["/login", "/setup"]);
+
+function Root() {
+  // Read from the rendered screen, not the address: during a redirect the address
+  // changes first, and the old screen would briefly render outside the app shell.
+  const isOutsideApp = useRouterState({
+    select: ({ matches }) => matches.some((match) => OUTSIDE_APP.has(match.routeId)),
+  });
+
+  return isOutsideApp ? (
+    <AuthFrame>
+      <Outlet />
+    </AuthFrame>
+  ) : (
+    <AppShell />
+  );
+}
+
+const rootRoute = createRootRouteWithContext<RouterContext>()({
+  // Runs on every address, known or not, so nothing renders before this is settled.
+  beforeLoad: async ({ context, location, search }) => {
+    const { setup, user } = await context.queryClient.query(authStateOptions(context.api));
+    const path = normalizePath(location.pathname);
+
+    if (setup === "account") {
+      if (path !== "/setup") redirect({ href: "/setup", throw: true });
+    } else if (user) {
+      if (path === "/login" || path === "/setup") {
+        redirect({ href: safeNext((search as { next?: string }).next), throw: true });
+      }
+    } else if (path === "/setup") {
+      redirect({ href: "/", throw: true });
+    } else if (path !== "/login") {
+      redirect({
+        to: "/login",
+        search: location.href === "/" ? {} : { next: location.href },
+        throw: true,
+      });
+    }
+  },
+  component: Root,
+  notFoundComponent: NotFound,
+  errorComponent: ServerDown,
+  pendingComponent: Splash,
+  pendingMs: PENDING_DELAY_MS,
+  pendingMinMs: 0,
+});
 
 function sectionRoute<TPath extends string>(path: TPath, title: keyof typeof en.nav) {
   function Screen() {
@@ -38,19 +104,48 @@ const searchRoute = createRoute({
   },
 });
 
+const loginRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/login",
+  validateSearch: ({ next }: Record<string, unknown>): { next?: string } =>
+    typeof next === "string" ? { next } : {},
+  component: Login,
+});
+
+const setupRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/setup",
+  component: Setup,
+});
+
+const settingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/settings",
+  component: Settings,
+});
+
+const adminRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/admin",
+  component: Admin,
+});
+
 const routeTree = rootRoute.addChildren([
   homeRoute,
   searchRoute,
+  loginRoute,
+  setupRoute,
+  settingsRoute,
+  adminRoute,
   sectionRoute("/diary", "diary"),
   sectionRoute("/stats", "stats"),
   sectionRoute("/connections", "connections"),
-  sectionRoute("/settings", "settings"),
-  sectionRoute("/admin", "server"),
 ]);
 
-export function createAppRouter(history?: RouterHistory) {
+export function createAppRouter(context: RouterContext, history?: RouterHistory) {
   return createRouter({
     routeTree,
+    context,
     defaultErrorComponent: ScreenError,
     // Search values stay text. The default parsing would turn a game called
     // "1.0" or "2077" into a number and lose how the title was written.
@@ -63,5 +158,9 @@ export function createAppRouter(history?: RouterHistory) {
 declare module "@tanstack/react-router" {
   interface Register {
     router: ReturnType<typeof createAppRouter>;
+  }
+  interface HistoryState {
+    /** Tells the sign-in screen that the server never confirmed the last sign-out. */
+    signOutFailed?: boolean;
   }
 }

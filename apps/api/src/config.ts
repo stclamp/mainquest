@@ -1,6 +1,7 @@
 const DEFAULT_PORT = 3000;
 const MAX_PORT = 65535;
 const DEFAULT_DATA_DIR = "/data";
+const MIN_SECRET_LENGTH = 32;
 
 export function parsePort(value: string | undefined): number {
   if (value === undefined || value === "") {
@@ -21,4 +22,29 @@ export function parseDataDir(value: string | undefined): string {
 
 export function parseWebDir(value: string | undefined): string | undefined {
   return value === "" ? undefined : value;
+}
+
+export function parseAppSecret(value: string | undefined): string {
+  if (value === undefined || value.length < MIN_SECRET_LENGTH) {
+    throw new Error(
+      `APP_SECRET must be at least ${String(MIN_SECRET_LENGTH)} characters. ` +
+        "Generate one with: openssl rand -hex 32",
+    );
+  }
+  return value;
+}
+
+export function parseAppUrl(value: string | undefined): string {
+  const example = "for example https://games.example.com";
+  if (value === undefined || value === "") {
+    throw new Error(`APP_URL must be the full address of this server, ${example}`);
+  }
+
+  const url = URL.canParse(value) ? new URL(value) : undefined;
+  if (url === undefined || !["http:", "https:"].includes(url.protocol) || url.pathname !== "/") {
+    throw new Error(
+      `APP_URL must be an http or https address with no path, ${example}, got "${value}"`,
+    );
+  }
+  return url.origin;
 }

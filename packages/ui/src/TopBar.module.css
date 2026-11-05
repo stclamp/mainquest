@@ -50,9 +50,26 @@
   background: var(--control);
 }
 
-.avatar svg {
-  width: 18px;
-  height: 18px;
+.avatar {
+  font-weight: var(--weight-medium);
+}
+
+.letter {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--control);
+  font-size: var(--font-13);
+  font-weight: var(--weight-medium);
+}
+
+.avatar .letter {
+  width: auto;
+  height: auto;
+  background: none;
+  font-size: var(--font-14);
 }
 
 @media (max-width: 767px) {

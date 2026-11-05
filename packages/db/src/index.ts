@@ -6,6 +6,8 @@ import { defaultMigrationsFolder, runMigrations } from "./migrate.js";
 export { createDb, openSqlite } from "./client.js";
 export type { Db } from "./client.js";
 export { runMigrations } from "./migrate.js";
+export { account, session, user, verification } from "./schema.js";
+export { hasUsers, listUsers } from "./users.js";
 export type { MigrateOptions } from "./migrate.js";
 
 const DATABASE_FILE = "mainquest.db";

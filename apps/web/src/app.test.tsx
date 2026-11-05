@@ -3,6 +3,8 @@ import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createFakeApi, ADMIN, MEMBER } from "./auth/fake-api.js";
+import type { SessionUser } from "./auth/session.js";
 import { detectLanguage, setLanguage } from "./i18n.js";
 import { ru } from "./locales/ru.js";
 import { createAppRouter } from "./router.js";
@@ -20,12 +22,13 @@ vi.mock("./screens/Section.js", async (importActual) => {
   };
 });
 
-async function open(path: string) {
+async function open(path: string, user: SessionUser = ADMIN) {
   const history = createMemoryHistory({ initialEntries: [path] });
-  const router = createAppRouter(history);
+  const queryClient = new QueryClient();
+  const router = createAppRouter({ api: createFakeApi({ user }), queryClient }, history);
   await act(() => router.load());
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
@@ -61,7 +64,6 @@ describe("addresses", () => {
     ["/stats", "Statistics", "Statistics — MainQuest"],
     ["/search", "Search", "Search — MainQuest"],
     ["/connections", "Connections", "Connections — MainQuest"],
-    ["/settings", "Settings", "Settings — MainQuest"],
     ["/admin", "Server management", "Server management — MainQuest"],
   ])("opens %s directly", async (path, heading, title) => {
     await open(path);
@@ -82,6 +84,12 @@ describe("addresses", () => {
       "/search",
     );
     expect(document.title).toBe("MainQuest");
+  });
+
+  it("hides the admin section from a member", async () => {
+    await open("/admin", MEMBER);
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Page not found" })).toBeTruthy();
   });
 
   it("keeps the shell around an unknown address", async () => {
@@ -313,10 +321,10 @@ describe("account menu", () => {
     expect(popupLink()).toBeNull();
   });
 
-  it("closes when Tab leaves its last link in the bottom menu", async () => {
+  it("closes when Tab leaves its last item in the bottom menu", async () => {
     const { user } = await open("/");
     await user.click(within(bottomNav()).getByRole("button", { name: "Account" }));
-    screen.getByRole("link", { name: "Server management" }).focus();
+    screen.getByRole("button", { name: "Sign out" }).focus();
 
     await user.tab();
 
@@ -363,6 +371,7 @@ describe("account menu", () => {
   it("closes when focus leaves it", async () => {
     const { user } = await open("/");
     await user.click(headerAccount());
+    await user.tab();
     await user.tab();
     await user.tab();
     await user.tab();

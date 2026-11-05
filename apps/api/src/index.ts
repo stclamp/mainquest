@@ -2,16 +2,32 @@ import process from "node:process";
 import { serve } from "@hono/node-server";
 import { initDatabase } from "@mainquest/db";
 import { createApp } from "./app.js";
-import { parseDataDir, parsePort, parseWebDir } from "./config.js";
+import { parseAppSecret, parseAppUrl, parseDataDir, parsePort, parseWebDir } from "./config.js";
 
 const SHUTDOWN_GRACE_MS = 5000;
 
-const port = parsePort(process.env.PORT);
+function readSettings() {
+  try {
+    return {
+      port: parsePort(process.env.PORT),
+      dataDir: parseDataDir(process.env.DATA_DIR),
+      webDir: parseWebDir(process.env.WEB_DIR),
+      appSecret: parseAppSecret(process.env.APP_SECRET),
+      appUrl: parseAppUrl(process.env.APP_URL),
+    };
+  } catch (error) {
+    // The person reading this log is setting up a server, a stack trace won't help them.
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+  }
+}
+
+const { port, dataDir, webDir, appSecret, appUrl } = readSettings();
 
 // Runs before the server starts listening, so a failed migration keeps it down.
-initDatabase(parseDataDir(process.env.DATA_DIR));
+const db = initDatabase(dataDir);
 
-const app = createApp({ webDir: parseWebDir(process.env.WEB_DIR) });
+const app = createApp({ db, appSecret, appUrl, webDir });
 
 const server = serve({ fetch: app.fetch, hostname: "0.0.0.0", port }, (info) => {
   console.log(`Listening on port ${String(info.port)}`);

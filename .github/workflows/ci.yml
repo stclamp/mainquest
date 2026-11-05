@@ -53,7 +53,11 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @mainquest/e2e exec playwright install --with-deps chromium
-      - run: docker run -d -p 127.0.0.1:3000:3000 mainquest:ci
+      - run: >-
+          docker run -d -p 127.0.0.1:3000:3000
+          -e APP_SECRET=e2e-test-secret-e2e-test-secret-e2e
+          -e APP_URL=http://127.0.0.1:3000
+          mainquest:ci
       - run: curl -fsS --retry 30 --retry-all-errors --retry-delay 1 http://127.0.0.1:3000/healthz
       - run: pnpm e2e
 
