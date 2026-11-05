@@ -1,0 +1,19 @@
+{
+  "name": "@mainquest/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "e2e": "playwright test",
+    "lint": "eslint .",
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.0",
+    "@mainquest/config": "workspace:*",
+    "@playwright/test": "^1.64.1",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "typescript": "catalog:"
+  }
+}

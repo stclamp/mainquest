@@ -13,6 +13,7 @@
     "typecheck": "turbo run typecheck",
     "lint": "turbo run lint && prettier --check .",
     "test": "turbo run test",
+    "e2e": "pnpm --filter @mainquest/e2e e2e",
     "format": "prettier --write ."
   },
   "devDependencies": {
