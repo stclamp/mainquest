@@ -1,0 +1,7 @@
+{
+  "extends": "@mainquest/config/tsconfig/node.json",
+  "compilerOptions": {
+    "rootDir": "src"
+  },
+  "include": ["src"]
+}
