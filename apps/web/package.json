@@ -4,20 +4,38 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build": "vite build",
+    "dev": "vite",
     "lint": "eslint .",
+    "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc"
   },
   "devDependencies": {
     "@mainquest/config": "workspace:*",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.8",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.2.1",
     "eslint": "catalog:",
+    "jsdom": "^30.1.3",
     "typescript": "catalog:",
+    "vite": "^8.3.5",
     "vitest": "catalog:"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^5.3.0",
     "@mainquest/contracts": "workspace:*",
     "@orpc/client": "^1.16.1",
     "@orpc/contract": "catalog:",
-    "@orpc/openapi-client": "^1.16.1"
+    "@orpc/openapi-client": "^1.16.1",
+    "@tanstack/react-query": "^5.105.3",
+    "@tanstack/react-router": "^1.170.46",
+    "i18next": "^26.7.1",
+    "iconoir-react": "^7.12.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-i18next": "^17.1.12"
   }
 }

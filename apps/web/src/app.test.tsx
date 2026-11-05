@@ -1,0 +1,371 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { detectLanguage, setLanguage } from "./i18n.js";
+import { ru } from "./locales/ru.js";
+import { createAppRouter } from "./router.js";
+
+const failure = vi.hoisted(() => ({ active: false }));
+
+vi.mock("./screens/Section.js", async (importActual) => {
+  const actual = await importActual<typeof import("./screens/Section.js")>();
+  return {
+    ...actual,
+    Section: (props: { title: string }) => {
+      if (failure.active) throw new Error("Screen failed");
+      return actual.Section(props);
+    },
+  };
+});
+
+async function open(path: string) {
+  const history = createMemoryHistory({ initialEntries: [path] });
+  const router = createAppRouter(history);
+  await act(() => router.load());
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  await screen.findByRole("main");
+  return { history, router, user: userEvent.setup() };
+}
+
+const mainMenus = () => screen.getAllByRole("navigation", { name: "Main menu" });
+
+function headerNav() {
+  const [menu] = mainMenus();
+  if (!menu) throw new Error("The header menu is missing.");
+  return menu;
+}
+
+function bottomNav() {
+  const [, menu] = mainMenus();
+  if (!menu) throw new Error("The bottom menu is missing.");
+  return menu;
+}
+
+const headerAccount = () => within(screen.getByRole("banner")).getByRole("button");
+
+beforeEach(() => setLanguage("en"));
+
+afterEach(() => {
+  failure.active = false;
+});
+
+describe("addresses", () => {
+  it.each([
+    ["/diary", "Diary", "Diary — MainQuest"],
+    ["/stats", "Statistics", "Statistics — MainQuest"],
+    ["/search", "Search", "Search — MainQuest"],
+    ["/connections", "Connections", "Connections — MainQuest"],
+    ["/settings", "Settings", "Settings — MainQuest"],
+    ["/admin", "Server management", "Server management — MainQuest"],
+  ])("opens %s directly", async (path, heading, title) => {
+    await open(path);
+
+    expect(await screen.findByRole("heading", { level: 1, name: heading })).toBeTruthy();
+    expect(screen.getByText("This section is empty for now.")).toBeTruthy();
+    expect(document.title).toBe(title);
+  });
+
+  it("offers two equal first steps on the home screen", async () => {
+    await open("/");
+
+    expect(screen.getByRole("heading", { level: 1, name: "My games" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Connect your library" }).getAttribute("href")).toBe(
+      "/connections",
+    );
+    expect(screen.getByRole("link", { name: "Find your first game" }).getAttribute("href")).toBe(
+      "/search",
+    );
+    expect(document.title).toBe("MainQuest");
+  });
+
+  it("keeps the shell around an unknown address", async () => {
+    await open("/nope");
+
+    expect(await screen.findByRole("heading", { name: "Page not found" })).toBeTruthy();
+    expect(within(screen.getByRole("main")).getByRole("link", { name: "My games" })).toBeTruthy();
+    expect(screen.getByRole("banner")).toBeTruthy();
+  });
+
+  it("keeps the shell when a screen fails and recovers on retry", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    failure.active = true;
+    const { user } = await open("/diary");
+
+    const alert = await screen.findByRole("alert");
+    expect(
+      within(alert).getByRole("heading", { level: 1, name: "Couldn't open the page" }),
+    ).toBeTruthy();
+    expect(document.title).toBe("Couldn't open the page — MainQuest");
+    expect(screen.getByRole("banner")).toBeTruthy();
+
+    failure.active = false;
+    await user.click(within(alert).getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByRole("heading", { name: "Diary" })).toBeTruthy();
+    consoleError.mockRestore();
+  });
+});
+
+describe("navigation", () => {
+  it("moves between sections and back without losing the address", async () => {
+    const { history, user } = await open("/");
+
+    await user.click(within(headerNav()).getByRole("link", { name: "Statistics" }));
+    expect(await screen.findByRole("heading", { name: "Statistics" })).toBeTruthy();
+    expect(history.location.pathname).toBe("/stats");
+
+    await act(async () => {
+      history.back();
+      await Promise.resolve();
+    });
+    expect(await screen.findByRole("heading", { name: "My games" })).toBeTruthy();
+  });
+
+  it("returns home from the logo", async () => {
+    const { history, user } = await open("/stats");
+
+    await user.click(screen.getByRole("link", { name: "MainQuest" }));
+
+    await screen.findByRole("heading", { name: "My games" });
+    expect(history.location.pathname).toBe("/");
+  });
+
+  it("marks only the current section", async () => {
+    await open("/diary");
+
+    const current = within(headerNav())
+      .getAllByRole("link")
+      .filter((link) => link.getAttribute("aria-current") === "page");
+    expect(current.map((link) => link.textContent)).toEqual(["Diary"]);
+  });
+
+  const bottomAccount = () => within(bottomNav()).getByRole("button", { name: "Account" });
+
+  it.each(["/connections", "/settings", "/admin", "/settings/", "/Settings"])(
+    "marks Account in the bottom bar on %s",
+    async (path) => {
+      await open(path);
+
+      expect(bottomAccount().getAttribute("aria-current")).toBe("page");
+    },
+  );
+
+  it.each(["/", "/diary", "/settings/nope"])("leaves Account unmarked on %s", async (path) => {
+    await open(path);
+
+    expect(bottomAccount().hasAttribute("aria-current")).toBe(false);
+  });
+
+  it("never marks the header account button", async () => {
+    await open("/settings");
+
+    expect(headerAccount().hasAttribute("aria-current")).toBe(false);
+  });
+
+  it("marks no section on an unknown address below one", async () => {
+    await open("/diary/nope");
+
+    await screen.findByRole("heading", { name: "Page not found" });
+    const links = within(headerNav()).getAllByRole("link");
+    expect(links.some((link) => link.hasAttribute("aria-current"))).toBe(false);
+  });
+
+  it("marks a section on its address with a trailing slash", async () => {
+    await open("/diary/");
+
+    const diary = within(headerNav()).getByRole("link", { name: "Diary" });
+    expect(diary.getAttribute("aria-current")).toBe("page");
+  });
+});
+
+describe("search field", () => {
+  const field = () => within(screen.getByRole("search")).getByRole("searchbox");
+
+  it("opens the search address with the trimmed query", async () => {
+    const { router, user } = await open("/");
+
+    await user.type(field(), "  elden ring  {Enter}");
+
+    await screen.findByRole("heading", { name: "Search" });
+    expect(router.state.location.search).toEqual({ q: "elden ring" });
+    expect(field()).toHaveProperty("value", "elden ring");
+    expect(document.activeElement).toBe(field());
+  });
+
+  it("trims the field when the address stays the same", async () => {
+    const { user } = await open("/search?q=hades");
+
+    await user.type(field(), "  {Enter}");
+
+    await waitFor(() => {
+      expect(field()).toHaveProperty("value", "hades");
+    });
+  });
+
+  it("clears a field of spaces", async () => {
+    const { user } = await open("/");
+
+    await user.type(field(), "   {Enter}");
+
+    await screen.findByRole("heading", { name: "Search" });
+    expect(field()).toHaveProperty("value", "");
+  });
+
+  it("goes to plain search from an empty field", async () => {
+    const { router, user } = await open("/");
+
+    await user.type(field(), "{Enter}");
+
+    await screen.findByRole("heading", { name: "Search" });
+    expect(router.state.location.search).toEqual({});
+  });
+
+  it("follows the address", async () => {
+    const { user } = await open("/search?q=hades");
+    expect(field()).toHaveProperty("value", "hades");
+
+    await user.click(within(headerNav()).getByRole("link", { name: "Diary" }));
+    await screen.findByRole("heading", { name: "Diary" });
+
+    expect(field()).toHaveProperty("value", "");
+  });
+
+  it.each(["2077", "1.0", "1e3", "[1]", "true"])("keeps %s as written", async (query) => {
+    await open(`/search?q=${encodeURIComponent(query)}`);
+
+    expect(field()).toHaveProperty("value", query);
+  });
+
+  it("ignores a query outside the search screen", async () => {
+    const { router, user } = await open("/diary?q=2077");
+    expect(field()).toHaveProperty("value", "");
+
+    await user.type(field(), "hades{Enter}");
+
+    await screen.findByRole("heading", { name: "Search" });
+    expect(router.state.location.search).toEqual({ q: "hades" });
+  });
+});
+
+describe("account menu", () => {
+  const popupLink = () => screen.queryByRole("link", { name: "Connections" });
+
+  async function waitForClosed() {
+    await waitFor(() => {
+      expect(popupLink()).toBeNull();
+    });
+    return popupLink();
+  }
+
+  it("is closed until the button opens it", async () => {
+    const { user } = await open("/");
+    expect(popupLink()).toBeNull();
+
+    await user.click(headerAccount());
+
+    expect(popupLink()).toBeTruthy();
+    expect(headerAccount().getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("closes after a pick and opens the screen", async () => {
+    const { user } = await open("/");
+    await user.click(headerAccount());
+
+    await user.click(screen.getByRole("link", { name: "Connections" }));
+
+    await screen.findByRole("heading", { name: "Connections" });
+    expect(popupLink()).toBeNull();
+  });
+
+  it("closes on Escape and returns focus to the button", async () => {
+    const { user } = await open("/");
+    await user.click(headerAccount());
+    await user.tab();
+
+    await user.keyboard("{Escape}");
+
+    expect(popupLink()).toBeNull();
+    expect(document.activeElement).toBe(headerAccount());
+  });
+
+  it("closes on Escape when focus never reached it", async () => {
+    const { user } = await open("/");
+    await user.click(headerAccount());
+
+    fireEvent.keyDown(document.body, { key: "Escape" });
+
+    expect(await waitForClosed()).toBeNull();
+    expect(document.activeElement).toBe(headerAccount());
+  });
+
+  it("closes on an outside press", async () => {
+    const { user } = await open("/");
+    await user.click(headerAccount());
+
+    await user.click(screen.getByRole("heading", { name: "My games" }));
+
+    expect(popupLink()).toBeNull();
+  });
+
+  it("closes when focus leaves the page from its last link", async () => {
+    const { user } = await open("/");
+    const account = within(bottomNav()).getByRole("button", { name: "Account" });
+    await user.click(account);
+    const last = within(bottomNav()).getByRole("link", { name: "Server management" });
+    last.focus();
+
+    fireEvent.blur(last, { relatedTarget: null });
+
+    expect(await waitForClosed()).toBeNull();
+  });
+
+  it("stays open while a press inside takes focus to nothing", async () => {
+    const { user } = await open("/");
+    await user.click(headerAccount());
+    const link = screen.getByRole("link", { name: "Settings" });
+    link.focus();
+
+    fireEvent.pointerDown(link);
+    fireEvent.blur(link, { relatedTarget: null });
+
+    expect(popupLink()).toBeTruthy();
+    fireEvent.pointerUp(link);
+  });
+
+  it("closes when focus leaves it", async () => {
+    const { user } = await open("/");
+    await user.click(headerAccount());
+    await user.tab();
+    await user.tab();
+    await user.tab();
+    await user.tab();
+
+    expect(popupLink()).toBeNull();
+  });
+});
+
+describe("language", () => {
+  it.each([
+    ["ru-RU", "ru"],
+    ["ru", "ru"],
+    ["de", "en"],
+    ["en-GB", "en"],
+  ])("maps %s to %s", (browserLanguage, language) => {
+    expect(detectLanguage(browserLanguage)).toBe(language);
+  });
+
+  it("shows Russian text and sets the page language", async () => {
+    await setLanguage("ru");
+    await open("/diary");
+
+    expect(screen.getByRole("heading", { name: ru.nav.diary })).toBeTruthy();
+    expect(screen.getByText(ru.section.empty)).toBeTruthy();
+    expect(document.documentElement.lang).toBe("ru");
+  });
+});
