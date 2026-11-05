@@ -6,6 +6,7 @@ import { ZodToJsonSchemaConverter } from "@orpc/zod/zod4";
 import { Hono } from "hono";
 import packageJson from "../package.json" with { type: "json" };
 import { systemRouter } from "./modules/system/router.js";
+import { serveWeb } from "./web.js";
 
 const API_PREFIX = "/api";
 
@@ -27,7 +28,12 @@ const openApiGenerator = new OpenAPIGenerator({
   schemaConverters: [new ZodToJsonSchemaConverter()],
 });
 
-export function createApp(): Hono {
+export interface AppOptions {
+  /** Folder with the built web app. Left out in development, where Vite serves it. */
+  webDir?: string | undefined;
+}
+
+export function createApp({ webDir }: AppOptions = {}): Hono {
   const app = new Hono();
 
   app.get("/healthz", (c) => c.json({ status: "ok" }));
@@ -44,6 +50,10 @@ export function createApp(): Hono {
     const { matched, response } = await handler.handle(c.req.raw, { prefix: API_PREFIX });
     return matched ? c.newResponse(response.body, response) : c.notFound();
   });
+
+  if (webDir !== undefined) {
+    serveWeb(app, webDir);
+  }
 
   return app;
 }

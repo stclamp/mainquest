@@ -18,3 +18,7 @@ export function parsePort(value: string | undefined): number {
 export function parseDataDir(value: string | undefined): string {
   return value === undefined || value === "" ? DEFAULT_DATA_DIR : value;
 }
+
+export function parseWebDir(value: string | undefined): string | undefined {
+  return value === "" ? undefined : value;
+}
