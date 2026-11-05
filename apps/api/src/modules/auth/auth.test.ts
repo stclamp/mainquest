@@ -185,7 +185,8 @@ describe("signing in", () => {
     const { response } = await server.signIn("late@example.com", "wrong");
 
     expect(response.status).toBe(429);
-  });
+    // Sixty real password hashes, which take well over the default limit on a CI runner.
+  }, 30_000);
 });
 
 describe("the session cookie", () => {
