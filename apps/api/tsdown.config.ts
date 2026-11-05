@@ -1,0 +1,10 @@
+import { defineConfig } from "tsdown";
+
+// Workspace packages export TypeScript sources, which Node cannot load, so they
+// stay devDependencies and get inlined. Runtime dependencies remain external.
+export default defineConfig({
+  entry: "src/index.ts",
+  format: "esm",
+  platform: "node",
+  dts: false,
+});

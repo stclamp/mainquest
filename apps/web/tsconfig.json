@@ -1,7 +1,4 @@
 {
   "extends": "@mainquest/config/tsconfig/web.json",
-  "compilerOptions": {
-    "rootDir": "src"
-  },
   "include": ["src"]
 }

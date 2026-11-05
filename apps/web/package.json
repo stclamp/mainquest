@@ -4,13 +4,20 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc --noEmit false --outDir dist",
     "lint": "eslint .",
+    "test": "vitest run",
     "typecheck": "tsc"
   },
   "devDependencies": {
     "@mainquest/config": "workspace:*",
     "eslint": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "dependencies": {
+    "@mainquest/contracts": "workspace:*",
+    "@orpc/client": "^1.16.1",
+    "@orpc/contract": "catalog:",
+    "@orpc/openapi-client": "^1.16.1"
   }
 }
