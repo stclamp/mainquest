@@ -160,10 +160,11 @@ describe("signing in", () => {
     });
 
     expect(response.status).toBe(429);
-    expect(await response.json()).toMatchObject({
-      code: "TOO_MANY_ATTEMPTS",
-      data: { retryAfterSeconds: 900 },
-    });
+    const body = (await response.json()) as { code: string; data: { retryAfterSeconds: number } };
+    expect(body.code).toBe("TOO_MANY_ATTEMPTS");
+    // Counted from the first attempt, which real password hashes leave seconds behind.
+    expect(body.data.retryAfterSeconds).toBeGreaterThan(800);
+    expect(body.data.retryAfterSeconds).toBeLessThanOrEqual(900);
   });
 
   it("limits the same for an address that does not exist", async () => {

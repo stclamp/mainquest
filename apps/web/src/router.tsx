@@ -8,12 +8,12 @@ import {
   parseSearchWith,
   redirect,
   stringifySearchWith,
-  useLocation,
+  useRouterState,
   type RouterHistory,
 } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "./api.js";
-import { isOutsideApp, normalizePath, safeNext } from "./auth/redirect.js";
+import { normalizePath, safeNext } from "./auth/redirect.js";
 import { authStateOptions } from "./auth/session.js";
 import type { en } from "./locales/en.js";
 import { Admin } from "./screens/Admin.js";
@@ -34,10 +34,16 @@ interface RouterContext {
   queryClient: QueryClient;
 }
 
-function Root() {
-  const { pathname } = useLocation();
+const OUTSIDE_APP = new Set<string>(["/login", "/setup"]);
 
-  return isOutsideApp(pathname) ? (
+function Root() {
+  // Read from the rendered screen, not the address: during a redirect the address
+  // changes first, and the old screen would briefly render outside the app shell.
+  const isOutsideApp = useRouterState({
+    select: ({ matches }) => matches.some((match) => OUTSIDE_APP.has(match.routeId)),
+  });
+
+  return isOutsideApp ? (
     <AuthFrame>
       <Outlet />
     </AuthFrame>

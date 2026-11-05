@@ -332,6 +332,7 @@ describe("the account menu", () => {
   });
 
   it("signs out, forgets loaded data and opens sign-in", async () => {
+    const consoleError = vi.spyOn(console, "error");
     const api = createFakeApi({ user: ADMIN });
     const { history, queryClient, user } = await open("/stats", api);
     queryClient.setQueryData(["private"], "someone's data");
@@ -343,6 +344,8 @@ describe("the account menu", () => {
     expect(history.location.pathname).toBe("/login");
     expect(queryClient.getQueryData(["private"])).toBeUndefined();
     expect(screen.queryByText("The session may still be active.")).toBeNull();
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
   });
 
   it("warns when the server did not confirm signing out", async () => {
@@ -364,6 +367,7 @@ describe("a session that ended elsewhere", () => {
   const sessionGone = () => new ORPCError("UNAUTHORIZED");
 
   it("leaves a screen in the middle of saving without an error", async () => {
+    const consoleError = vi.spyOn(console, "error");
     const api = createFakeApi({ user: ADMIN });
     const { queryClient, router, user } = await open("/settings", api);
     api.auth.updateProfile.mockImplementation(async () => {
@@ -377,6 +381,8 @@ describe("a session that ended elsewhere", () => {
     await screen.findByRole("button", { name: "Sign in" });
     expect(router.state.location.search).toEqual({ next: "/settings" });
     expect(screen.queryByText("Couldn't open the page")).toBeNull();
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
   });
 
   it("does not warn about a session that is already gone when signing out", async () => {

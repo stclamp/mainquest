@@ -1,12 +1,7 @@
-const OUTSIDE_APP = new Set(["/login", "/setup"]);
 const PARSE_BASE = "http://mainquest.invalid";
 
 export function normalizePath(pathname: string): string {
   return pathname.replace(/(?<=.)\/$/, "").toLowerCase();
-}
-
-export function isOutsideApp(pathname: string): boolean {
-  return OUTSIDE_APP.has(normalizePath(pathname));
 }
 
 /**
