@@ -61,6 +61,12 @@ jobs:
     if: github.event_name == 'push'
     needs: [checks, image]
     runs-on: ubuntu-24.04
+    # A release pushing its platform manifests looks like untagged leftovers to a
+    # cleanup running at that moment, so main and tags never publish side by side.
+    concurrency:
+      group: publish-image
+      # Without this a newer run cancels the waiting one, which could drop a release.
+      queue: max
     permissions:
       contents: read
       packages: write
@@ -104,3 +110,14 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      # Each merge leaves the previous edge behind as untagged versions, and private
+      # packages have a storage limit. Tagged images and their platform manifests
+      # stay. Remove this step once the repository is public: the limit won't apply.
+      - uses: dataaxiom/ghcr-cleanup-action@d52806a0dc70b430571a37da1fde39733ffd640f # v1.2.2
+        with:
+          validate: true
+      # The action only warns about missing manifests, so a broken edge would stay green.
+      - name: Pull edge for both architectures
+        run: |
+          docker pull --platform linux/amd64 "$IMAGE:edge"
+          docker pull --platform linux/arm64 "$IMAGE:edge"
