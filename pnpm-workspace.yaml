@@ -7,6 +7,12 @@ catalog:
   "@types/node": ^24.0.0
   zod: ^4.6.7
   vitest: ^5.1.0
+  better-sqlite3: ^13.0.3
+  drizzle-orm: ^0.45.4
   eslint: ^10.14.0
   # typescript-eslint does not support TypeScript 7 yet.
   typescript: ~6.0.0
+
+allowBuilds:
+  # Only speeds up its binary lookup; the binary itself comes from a package.
+  esbuild: false

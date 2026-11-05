@@ -7,12 +7,22 @@
     ".": "./src/index.ts"
   },
   "scripts": {
+    "db:generate": "drizzle-kit generate",
     "lint": "eslint .",
+    "test": "vitest run",
     "typecheck": "tsc"
   },
   "devDependencies": {
     "@mainquest/config": "workspace:*",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "catalog:",
+    "drizzle-kit": "^0.31.11",
     "eslint": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "dependencies": {
+    "better-sqlite3": "catalog:",
+    "drizzle-orm": "catalog:"
   }
 }

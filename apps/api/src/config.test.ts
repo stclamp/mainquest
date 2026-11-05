@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parsePort } from "./config.js";
+import { parseDataDir, parsePort } from "./config.js";
 
 describe("parsePort", () => {
   it("defaults to 3000", () => {
@@ -13,5 +13,16 @@ describe("parsePort", () => {
 
   it.each(["abc", "0", "65536", "80.5", "0x1F90", "1e3", " 80 "])("rejects %s", (value) => {
     expect(() => parsePort(value)).toThrow("PORT must be");
+  });
+});
+
+describe("parseDataDir", () => {
+  it("defaults to /data", () => {
+    expect(parseDataDir(undefined)).toBe("/data");
+    expect(parseDataDir("")).toBe("/data");
+  });
+
+  it("uses the given folder", () => {
+    expect(parseDataDir("./local")).toBe("./local");
   });
 });

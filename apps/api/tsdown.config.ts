@@ -7,4 +7,5 @@ export default defineConfig({
   format: "esm",
   platform: "node",
   dts: false,
+  copy: [{ from: "../../packages/db/src/migrations", to: "dist" }],
 });
