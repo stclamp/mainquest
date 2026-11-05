@@ -8,7 +8,7 @@
   ],
   "scripts": {
     "build": "tsdown",
-    "dev": "DATA_DIR=.data tsx watch src/index.ts",
+    "dev": "DATA_DIR=.data APP_SECRET=local-development-only-secret-0000 APP_URL=http://localhost:5173 tsx watch src/index.ts",
     "lint": "eslint .",
     "start": "node dist/index.mjs",
     "test": "vitest run",
@@ -33,6 +33,7 @@
     "@orpc/openapi": "^1.16.1",
     "@orpc/server": "^1.16.1",
     "@orpc/zod": "^1.16.1",
+    "better-auth": "1.7.18",
     "better-sqlite3": "catalog:",
     "drizzle-orm": "catalog:",
     "hono": "^4.13.16",

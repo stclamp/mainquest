@@ -19,8 +19,34 @@
 
 .link {
   display: block;
+  width: 100%;
   padding: var(--space-12) var(--space-8);
+  border: 0;
   border-radius: var(--radius-4);
+  background: none;
+  text-align: left;
+}
+
+.account {
+  margin-bottom: var(--space-8);
+  padding: var(--space-4) var(--space-8) var(--space-12);
+  border-bottom: 1px solid var(--border);
+}
+
+.accountLine,
+.accountEmail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.accountLine {
+  font-weight: var(--weight-medium);
+}
+
+.accountEmail {
+  color: var(--text-2);
+  font-size: var(--font-13);
 }
 
 .link:hover {

@@ -3,13 +3,24 @@ import { createORPCClient } from "@orpc/client";
 import type { ContractRouterClient } from "@orpc/contract";
 import type { JsonifiedClient } from "@orpc/openapi-client";
 import { OpenAPILink } from "@orpc/openapi-client/fetch";
-import { describe, expect, it } from "vitest";
-import { createApp } from "./app.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createTestServer } from "./test-server.js";
+import type { TestServer } from "./test-server.js";
 
-const app = createApp();
+let server: TestServer;
+let cookie: string;
+
+beforeEach(async () => {
+  server = createTestServer();
+  ({ cookie } = await server.createFirstAdmin());
+});
+
+afterEach(() => {
+  server.close();
+});
 
 function get(path: string): Promise<Response> {
-  return Promise.resolve(app.request(path));
+  return server.request(path, { cookie });
 }
 
 describe("GET /healthz", () => {
@@ -51,7 +62,8 @@ describe("system.ping", () => {
   it("works through the typed client", async () => {
     const link = new OpenAPILink(contract, {
       url: "http://localhost/api",
-      fetch: (request) => Promise.resolve(app.fetch(request)),
+      headers: { cookie },
+      fetch: (request) => Promise.resolve(server.app.fetch(request)),
     });
     const client: JsonifiedClient<ContractRouterClient<typeof contract>> = createORPCClient(link);
 

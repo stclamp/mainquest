@@ -1,7 +1,6 @@
 import { PageTitle } from "@mainquest/ui";
-import { useEffect, type ReactNode } from "react";
-
-const PRODUCT_NAME = "MainQuest";
+import type { ReactNode } from "react";
+import { useTitle } from "./useTitle.js";
 
 interface PageProps {
   title: string;
@@ -11,9 +10,7 @@ interface PageProps {
 }
 
 export function Page({ title, isHome = false, children }: PageProps) {
-  useEffect(() => {
-    document.title = isHome ? PRODUCT_NAME : `${title} — ${PRODUCT_NAME}`;
-  }, [title, isHome]);
+  useTitle(isHome ? undefined : title);
 
   return (
     <>

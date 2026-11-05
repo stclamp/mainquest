@@ -32,3 +32,12 @@ export function TopBarTools({ children }: { children: ReactNode }) {
 export function AvatarButton(props: ComponentProps<"button">) {
   return <button type="button" {...props} className={styles.avatar} />;
 }
+
+/** Stands in for an avatar. Decorative: the button around it carries the name. */
+export function AvatarLetter({ children }: { children: ReactNode }) {
+  return (
+    <span className={styles.letter} aria-hidden="true">
+      {children}
+    </span>
+  );
+}

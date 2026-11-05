@@ -1,5 +1,6 @@
 import process from "node:process";
 import { defineConfig, devices } from "@playwright/test";
+import { SIGNED_IN } from "./tests/shared.js";
 
 // Runs against a server that is already up, so that CI tests the built image and
 // not a development build of it.
@@ -12,7 +13,16 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"] } },
-    { name: "phone", use: { ...devices["Pixel 7"] } },
+    { name: "setup", testMatch: "setup.setup.ts", use: { ...devices["Desktop Chrome"] } },
+    {
+      name: "desktop",
+      dependencies: ["setup"],
+      use: { ...devices["Desktop Chrome"], storageState: SIGNED_IN },
+    },
+    {
+      name: "phone",
+      dependencies: ["setup"],
+      use: { ...devices["Pixel 7"], storageState: SIGNED_IN },
+    },
   ],
 });

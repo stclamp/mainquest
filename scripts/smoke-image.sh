@@ -26,7 +26,9 @@ fail() {
 }
 
 start() {
-  docker run -d --name "$name" -p 127.0.0.1::3000 -v "$data:/data" "$image" >/dev/null
+  docker run -d --name "$name" -p 127.0.0.1::3000 -v "$data:/data" \
+    -e APP_SECRET=smoke-test-secret-smoke-test-secret -e APP_URL=http://127.0.0.1 \
+    "$image" >/dev/null
   url=http://$(docker port "$name" 3000/tcp | head -1)
   for _ in $(seq 1 30); do
     if curl -fsS "$url/healthz" >/dev/null 2>&1; then
@@ -50,6 +52,17 @@ check_run() {
   [ -s "$data/mainquest.db" ] || fail "no mainquest.db in the data folder"
   [ "$(stat -c %u "$data/mainquest.db")" = 1000 ] || fail "the app did not run as node"
 }
+
+check_refuses() {
+  local output
+  if output=$(docker run --rm "$@" "$image" 2>&1); then
+    fail "started with $1 $2"
+  fi
+  grep -q "$expected" <<<"$output" || fail "no clear message for $1 $2: $output"
+}
+
+expected=APP_SECRET check_refuses -e APP_SECRET=change-me -e APP_URL=http://127.0.0.1
+expected=APP_URL check_refuses -e APP_SECRET=smoke-test-secret-smoke-test-secret
 
 start
 check_run

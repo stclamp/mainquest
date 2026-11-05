@@ -1,0 +1,33 @@
+import { contract } from "@mainquest/contracts";
+import type { Db } from "@mainquest/db";
+import { implement, ORPCError } from "@orpc/server";
+import type { SignInLimiter } from "./modules/auth/limiter.js";
+import type { AuthService } from "./modules/auth/service.js";
+
+export interface RequestContext {
+  db: Db;
+  auth: AuthService;
+  limiter: SignInLimiter;
+  requestHeaders: Headers;
+  responseHeaders: Headers;
+}
+
+// Validation runs after the access checks, so that a caller without a session
+// gets 401 and learns nothing about what a valid request looks like.
+const base = implement(contract)
+  .$context<RequestContext>()
+  .$config({ initialInputValidationIndex: Number.POSITIVE_INFINITY });
+
+/** Open to anyone. Every use of it has to be a deliberate exception to `signedIn`. */
+export const open = base;
+
+export const signedIn = base.use(async ({ context, next }) => {
+  const session = await context.auth.getSession(context.requestHeaders, context.responseHeaders);
+  if (!session) throw new ORPCError("UNAUTHORIZED");
+  return next({ context: { session } });
+});
+
+export const adminOnly = signedIn.use(({ context, next }) => {
+  if (context.session.user.role !== "admin") throw new ORPCError("FORBIDDEN");
+  return next();
+});

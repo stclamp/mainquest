@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseDataDir, parsePort, parseWebDir } from "./config.js";
+import { parseAppSecret, parseAppUrl, parseDataDir, parsePort, parseWebDir } from "./config.js";
 
 describe("parsePort", () => {
   it("defaults to 3000", () => {
@@ -35,5 +35,35 @@ describe("parseWebDir", () => {
 
   it("uses the given folder", () => {
     expect(parseWebDir("/app/web")).toBe("/app/web");
+  });
+});
+
+describe("parseAppSecret", () => {
+  it.each([undefined, "", "change-me", "a".repeat(31)])("rejects %s", (value) => {
+    expect(() => parseAppSecret(value)).toThrow("openssl rand -hex 32");
+  });
+
+  it("takes 32 characters", () => {
+    expect(parseAppSecret("a".repeat(32))).toBe("a".repeat(32));
+  });
+});
+
+describe("parseAppUrl", () => {
+  it.each([undefined, ""])("requires a value, not %s", (value) => {
+    expect(() => parseAppUrl(value)).toThrow("APP_URL must be the full address");
+  });
+
+  it.each(["games.example.com", "ftp://games.example.com", "https://example.com/games"])(
+    "rejects %s",
+    (value) => {
+      expect(() => parseAppUrl(value)).toThrow("APP_URL must be an http or https address");
+    },
+  );
+
+  it.each([
+    ["https://games.example.com/", "https://games.example.com"],
+    ["http://192.168.1.10:3000", "http://192.168.1.10:3000"],
+  ])("keeps the origin of %s", (value, origin) => {
+    expect(parseAppUrl(value)).toBe(origin);
   });
 });

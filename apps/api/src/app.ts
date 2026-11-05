@@ -1,18 +1,26 @@
 import { contract } from "@mainquest/contracts";
+import type { Db } from "@mainquest/db";
 import { OpenAPIGenerator } from "@orpc/openapi";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
 import { onError, ORPCError } from "@orpc/server";
 import { ZodToJsonSchemaConverter } from "@orpc/zod/zod4";
 import { Hono } from "hono";
 import packageJson from "../package.json" with { type: "json" };
+import { adminRouter } from "./modules/admin/router.js";
+import { createSignInLimiter } from "./modules/auth/limiter.js";
+import { authRouter } from "./modules/auth/router.js";
+import { createAuthService } from "./modules/auth/service.js";
 import { systemRouter } from "./modules/system/router.js";
+import type { RequestContext } from "./orpc.js";
 import { serveWeb } from "./web.js";
 
 const API_PREFIX = "/api";
 
-const router = { system: systemRouter };
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
-const handler = new OpenAPIHandler(router, {
+const router = { admin: adminRouter, auth: authRouter, system: systemRouter };
+
+const handler = new OpenAPIHandler<RequestContext>(router, {
   interceptors: [
     onError((error) => {
       // Client errors are part of the contract. Anything else would otherwise
@@ -29,12 +37,19 @@ const openApiGenerator = new OpenAPIGenerator({
 });
 
 export interface AppOptions {
+  db: Db;
+  appSecret: string;
+  /** Where people reach the server. Sets the only allowed origin and the cookie's Secure flag. */
+  appUrl: string;
   /** Folder with the built web app. Left out in development, where Vite serves it. */
   webDir?: string | undefined;
 }
 
-export function createApp({ webDir }: AppOptions = {}): Hono {
+export function createApp({ db, appSecret, appUrl, webDir }: AppOptions): Hono {
   const app = new Hono();
+  const auth = createAuthService({ db, secret: appSecret, baseUrl: appUrl });
+  const limiter = createSignInLimiter();
+  const allowedOrigin = new URL(appUrl).origin;
 
   app.get("/healthz", (c) => c.json({ status: "ok" }));
 
@@ -46,9 +61,28 @@ export function createApp({ webDir }: AppOptions = {}): Hono {
     return c.json(document);
   });
 
+  // SameSite stops most cross-site writes, but not ones from a sibling subdomain.
+  // Only browsers send Origin, so its absence means a client with no cookies to abuse.
+  app.use(`${API_PREFIX}/*`, async (c, next) => {
+    const origin = c.req.header("origin");
+    if (!SAFE_METHODS.has(c.req.method) && origin !== undefined && origin !== allowedOrigin) {
+      return c.json({ defined: false, code: "FORBIDDEN", status: 403, message: "Forbidden" }, 403);
+    }
+    return next();
+  });
+
   app.all(`${API_PREFIX}/*`, async (c) => {
-    const { matched, response } = await handler.handle(c.req.raw, { prefix: API_PREFIX });
-    return matched ? c.newResponse(response.body, response) : c.notFound();
+    const responseHeaders = new Headers();
+    const { matched, response } = await handler.handle(c.req.raw, {
+      prefix: API_PREFIX,
+      context: { db, auth, limiter, requestHeaders: c.req.raw.headers, responseHeaders },
+    });
+    if (!matched) return c.notFound();
+
+    for (const cookie of responseHeaders.getSetCookie()) {
+      response.headers.append("set-cookie", cookie);
+    }
+    return c.newResponse(response.body, response);
   });
 
   if (webDir !== undefined) {

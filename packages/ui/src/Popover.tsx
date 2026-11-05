@@ -74,3 +74,24 @@ export function PopoverLink(props: ComponentProps<"a">) {
     </li>
   );
 }
+
+export function PopoverButton(props: ComponentProps<"button">) {
+  return (
+    <li>
+      <button type="button" {...props} className={styles.link} />
+    </li>
+  );
+}
+
+export function PopoverAccount({ name, email }: { name: string; email: string }) {
+  return (
+    <div className={styles.account}>
+      <div className={styles.accountLine} title={name}>
+        {name}
+      </div>
+      <div className={styles.accountEmail} title={email}>
+        {email}
+      </div>
+    </div>
+  );
+}
