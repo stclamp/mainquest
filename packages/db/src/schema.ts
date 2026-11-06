@@ -1,5 +1,12 @@
 import { sql } from "drizzle-orm";
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import {
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 
 // Tables are added here by the modules that own them.
 
@@ -97,3 +104,67 @@ export const instanceSetting = sqliteTable("instance_setting", {
   key: text().primaryKey(),
   value: text().notNull(),
 });
+
+export interface GamePlatform {
+  slug: string;
+  name: string;
+}
+
+// Shared by everyone on the server, which is why deleting a person leaves it in place.
+export const game = sqliteTable(
+  "game",
+  {
+    id: text().primaryKey(),
+    name: text().notNull(),
+    releaseYear: integer("release_year"),
+    genres: text({ mode: "json" }).$type<string[]>().notNull(),
+    platforms: text({ mode: "json" }).$type<GamePlatform[]>().notNull(),
+    summary: text(),
+    igdbUrl: text("igdb_url").notNull(),
+    coverImageId: text("cover_image_id"),
+    backgroundImageId: text("background_image_id"),
+    fetchedAt: integer("fetched_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    // Every image request looks its ID up, and a page of covers is many requests.
+    index("game_cover_image_id_idx").on(table.coverImageId),
+    index("game_background_image_id_idx").on(table.backgroundImageId),
+  ],
+);
+
+export const gameExternalId = sqliteTable(
+  "game_external_id",
+  {
+    gameId: text("game_id")
+      .notNull()
+      .references(() => game.id, { onDelete: "cascade" }),
+    provider: text({ enum: ["igdb", "steam", "psn"] }).notNull(),
+    externalId: text("external_id").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.provider, table.externalId] }),
+    index("game_external_id_game_id_idx").on(table.gameId),
+  ],
+);
+
+export const libraryEntry = sqliteTable(
+  "library_entry",
+  {
+    id: text().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    gameId: text("game_id")
+      .notNull()
+      .references(() => game.id),
+    status: text({ enum: ["unsorted", "playing", "completed", "want", "dropped"] }).notNull(),
+    rating: integer(),
+    note: text().notNull().default(""),
+    addedAt: integer("added_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("library_entry_user_game_idx").on(table.userId, table.gameId),
+    index("library_entry_user_updated_idx").on(table.userId, table.updatedAt),
+  ],
+);

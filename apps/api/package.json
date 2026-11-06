@@ -18,6 +18,7 @@
     "@mainquest/config": "workspace:*",
     "@mainquest/contracts": "workspace:*",
     "@mainquest/db": "workspace:*",
+    "@mainquest/domain": "workspace:*",
     "@orpc/client": "^1.16.1",
     "@orpc/openapi-client": "^1.16.1",
     "@types/node": "catalog:",

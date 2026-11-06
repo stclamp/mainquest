@@ -1,4 +1,5 @@
-import { contract } from "@mainquest/contracts";
+import { contract, imageIdSchema, imageKindSchema } from "@mainquest/contracts";
+import { isBackgroundInLibrary, isCoverKnown } from "@mainquest/db";
 import type { Db } from "@mainquest/db";
 import { OpenAPIGenerator } from "@orpc/openapi";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
@@ -12,6 +13,9 @@ import { adminRouter } from "./modules/admin/router.js";
 import { createSignInLimiter } from "./modules/auth/limiter.js";
 import { authRouter } from "./modules/auth/router.js";
 import { createAuthService } from "./modules/auth/service.js";
+import { createImageStore } from "./modules/catalog/images.js";
+import { catalogRouter } from "./modules/catalog/router.js";
+import { createCatalog } from "./modules/catalog/service.js";
 import { systemRouter } from "./modules/system/router.js";
 import type { RequestContext } from "./orpc.js";
 import type { Fetch } from "./providers/key-check.js";
@@ -21,7 +25,12 @@ const API_PREFIX = "/api";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
-const router = { admin: adminRouter, auth: authRouter, system: systemRouter };
+const router = {
+  admin: adminRouter,
+  auth: authRouter,
+  catalog: catalogRouter,
+  system: systemRouter,
+};
 
 const handler = new OpenAPIHandler<RequestContext>(router, {
   interceptors: [
@@ -44,11 +53,13 @@ export interface AppOptions {
   appSecret: string;
   /** Where people reach the server. Sets the only allowed origin and the cookie's Secure flag. */
   appUrl: string;
+  /** Where downloaded pictures are kept, beside the database. */
+  dataDir: string;
   /** Folder with the built web app. Left out in development, where Vite serves it. */
   webDir?: string | undefined;
   /** Keys set by the person running the server, which win over anything stored. */
   environmentKeys?: EnvironmentKeys;
-  /** How the key checks reach outside services. */
+  /** How the server reaches outside services. */
   fetch?: Fetch;
 }
 
@@ -56,6 +67,7 @@ export function createApp({
   db,
   appSecret,
   appUrl,
+  dataDir,
   webDir,
   environmentKeys = {},
   fetch = globalThis.fetch.bind(globalThis),
@@ -64,6 +76,8 @@ export function createApp({
   const auth = createAuthService({ db, secret: appSecret, baseUrl: appUrl });
   const limiter = createSignInLimiter();
   const keys = createKeyStore({ db, appSecret, environment: environmentKeys });
+  const catalog = createCatalog({ db, keys, fetch });
+  const images = createImageStore({ dataDir, fetch });
   const allowedOrigin = new URL(appUrl).origin;
 
   app.get("/healthz", (c) => c.json({ status: "ok" }));
@@ -86,6 +100,30 @@ export function createApp({
     return next();
   });
 
+  // Outside oRPC because it answers with a file. A session is required since the server is
+  // invite-only, and only known IDs pass, so this can't serve as an open proxy to the CDN.
+  app.get(`${API_PREFIX}/images/:kind/:imageId`, async (c) => {
+    const responseHeaders = new Headers();
+    const session = await auth.getSession(c.req.raw.headers, responseHeaders);
+    if (!session) return c.json({ code: "UNAUTHORIZED", status: 401 }, 401);
+
+    const kind = imageKindSchema.safeParse(c.req.param("kind"));
+    const imageId = imageIdSchema.safeParse(c.req.param("imageId"));
+    if (!kind.success || !imageId.success) return c.notFound();
+
+    const allowed =
+      kind.data === "covers"
+        ? isCoverKnown(db, imageId.data)
+        : isBackgroundInLibrary(db, session.user.id, imageId.data);
+    const bytes = allowed ? await images.read(kind.data, imageId.data) : undefined;
+    if (bytes === undefined) return c.notFound();
+
+    responseHeaders.set("content-type", "image/jpeg");
+    // A changed picture gets a new ID at IGDB, so the address never needs revalidating.
+    responseHeaders.set("cache-control", "private, max-age=31536000, immutable");
+    return new Response(new Uint8Array(bytes), { headers: responseHeaders });
+  });
+
   app.all(`${API_PREFIX}/*`, async (c) => {
     const responseHeaders = new Headers();
     const { matched, response } = await handler.handle(c.req.raw, {
@@ -95,6 +133,7 @@ export function createApp({
         auth,
         limiter,
         keys,
+        catalog,
         appUrl,
         fetch,
         requestHeaders: c.req.raw.headers,

@@ -71,7 +71,12 @@ describe("setup steps", () => {
   });
 
   it("stays finished after a key leaves the environment", async () => {
-    const options = { db: server.db, appSecret: "s".repeat(40), appUrl: TEST_URL };
+    const options = {
+      db: server.db,
+      appSecret: "s".repeat(40),
+      appUrl: TEST_URL,
+      dataDir: server.dir,
+    };
     const env = { igdbClientId: "a", igdbClientSecret: "b", steamApiKey: "c" };
     const before = createApp({ ...options, environmentKeys: env });
     await before.request(`${TEST_URL}/api/auth/state`);
@@ -207,6 +212,7 @@ describe("API keys", () => {
       db: server.db,
       appSecret: "x".repeat(40),
       appUrl: TEST_URL,
+      dataDir: server.dir,
     });
     const signIn = await rotated.request(`${TEST_URL}/api/auth/sign-in`, {
       method: "POST",
