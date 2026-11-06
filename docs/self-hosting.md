@@ -35,7 +35,7 @@ The image is built for `linux/amd64` and `linux/arm64`. Tags:
 | `APP_SECRET`                           | required   | Signs sessions, at least 32 characters                       |
 | `APP_URL`                              | required   | Full address of the server, with no path                     |
 | `PORT`                                 | `3000`     | Port the server listens on inside the container              |
-| `DATA_DIR`                             | `/data`    | Folder for the database and its backups                      |
+| `DATA_DIR`                             | `/data`    | Folder for the database, its backups and downloaded images   |
 | `WEB_DIR`                              | `/app/web` | Folder with the built web app; unset, only the API is served |
 | `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET` |            | Game catalog keys, see [API keys](#api-keys)                 |
 | `STEAM_API_KEY`                        |            | Steam key, see [API keys](#api-keys)                         |

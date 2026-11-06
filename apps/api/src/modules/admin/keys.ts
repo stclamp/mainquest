@@ -2,6 +2,7 @@ import type { KeyProvider, KeyStatus } from "@mainquest/contracts";
 import { deleteSetting, getSetting, setSetting } from "@mainquest/db";
 import type { Db } from "@mainquest/db";
 import type { EnvironmentKeys } from "../../config.js";
+import type { IgdbKeys } from "../../providers/igdb.js";
 import { createSettingCipher } from "./secrets.js";
 
 const SETTINGS = {
@@ -49,6 +50,26 @@ export function createKeyStore({ db, appSecret, environment }: KeyStoreOptions) 
       fromEnvironment[provider] ? "environment" : storedStatus(provider),
 
     isInEnvironment: (provider: KeyProvider): boolean => fromEnvironment[provider],
+
+    /** Unusable stored keys count as none: the catalog then asks for them to be set again. */
+    igdb(): IgdbKeys | undefined {
+      const { igdbClientId, igdbClientSecret } = environment;
+      if (igdbClientId !== undefined && igdbClientSecret !== undefined) {
+        return { clientId: igdbClientId, clientSecret: igdbClientSecret };
+      }
+      const [idName, secretName] = SETTINGS.igdb;
+      const storedId = getSetting(db, idName);
+      const storedSecret = getSetting(db, secretName);
+      if (storedId === undefined || storedSecret === undefined) return undefined;
+      try {
+        return {
+          clientId: cipher.decrypt(idName, storedId),
+          clientSecret: cipher.decrypt(secretName, storedSecret),
+        };
+      } catch {
+        return undefined;
+      }
+    },
 
     saveIgdb(clientId: string, clientSecret: string): void {
       const [idName, secretName] = SETTINGS.igdb;

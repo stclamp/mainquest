@@ -14,7 +14,27 @@ export {
   listActiveInvites,
   markLinkUsed,
 } from "./auth-links.js";
-export { account, authLink, instanceSetting, session, user, verification } from "./schema.js";
+export {
+  account,
+  authLink,
+  game,
+  gameExternalId,
+  instanceSetting,
+  libraryEntry,
+  session,
+  user,
+  verification,
+} from "./schema.js";
+export type { GamePlatform } from "./schema.js";
+export {
+  findGame,
+  findGames,
+  isBackgroundInLibrary,
+  isCoverKnown,
+  isInLibrary,
+  saveIgdbGames,
+} from "./games.js";
+export type { NewIgdbGame } from "./games.js";
 export { deleteSetting, getSetting, setSetting } from "./settings.js";
 export { findUserIdByEmail, hasUsers, listUsers } from "./users.js";
 export type { MigrateOptions } from "./migrate.js";

@@ -36,7 +36,7 @@ const db = initDatabase(dataDir);
 
 const environmentKeys = parseEnvironmentKeys(process.env);
 
-const app = createApp({ db, appSecret, appUrl, webDir, environmentKeys });
+const app = createApp({ db, appSecret, appUrl, dataDir, webDir, environmentKeys });
 
 const server = serve({ fetch: app.fetch, hostname: "0.0.0.0", port }, (info) => {
   console.log(`Listening on port ${String(info.port)}`);

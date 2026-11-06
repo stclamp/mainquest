@@ -34,6 +34,7 @@ export function createTestServer(options: Partial<AppOptions> = {}) {
     db,
     appSecret: "test-secret-test-secret-test-secret",
     appUrl: TEST_URL,
+    dataDir: dir,
     ...options,
   });
 
@@ -55,6 +56,7 @@ export function createTestServer(options: Partial<AppOptions> = {}) {
   return {
     app,
     db,
+    dir,
     request,
     admin: ADMIN,
     async createFirstAdmin() {
