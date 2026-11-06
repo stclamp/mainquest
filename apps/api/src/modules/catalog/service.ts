@@ -15,7 +15,7 @@ interface CatalogOptions {
   fetch: Fetch;
 }
 
-const imageUrl = (kind: ImageKind, imageId: string | null) =>
+export const imageUrl = (kind: ImageKind, imageId: string | null) =>
   imageId === null ? null : `/api/images/${kind}/${imageId}`;
 
 function toRow(game: IgdbGame): NewIgdbGame {
@@ -46,6 +46,8 @@ export function createCatalog({ db, keys, fetch }: CatalogOptions) {
   }
 
   return {
+    hasGame: (gameId: string) => findGame(db, gameId) !== undefined,
+
     async search(text: string, limit: number) {
       const igdbKeys = keys.igdb();
       if (igdbKeys === undefined) return { games: [], state: "unconfigured" as const };

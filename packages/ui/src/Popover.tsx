@@ -10,6 +10,10 @@ interface PopoverProps {
   onOpenChange: (open: boolean) => void;
   /** The bottom menu has no room below it, so its popups open upwards. */
   side?: "bottom" | "top";
+  /** For content wider than a menu. */
+  wide?: boolean;
+  /** A click outside only closes it, instead of also acting on what lies beneath. */
+  modal?: boolean;
   children: ReactNode;
 }
 
@@ -19,6 +23,8 @@ export function Popover({
   open,
   onOpenChange,
   side = "bottom",
+  wide = false,
+  modal = false,
   children,
 }: PopoverProps) {
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -40,6 +46,7 @@ export function Popover({
 
   return (
     <BasePopover.Root
+      modal={modal}
       open={open}
       onOpenChange={(next) => {
         onOpenChange(next);
@@ -54,7 +61,7 @@ export function Popover({
           sideOffset={8}
           collisionPadding={8}
         >
-          <BasePopover.Popup className={styles.popup} aria-label={label}>
+          <BasePopover.Popup className={wide ? styles.wide : styles.popup} aria-label={label}>
             {children}
           </BasePopover.Popup>
         </BasePopover.Positioner>

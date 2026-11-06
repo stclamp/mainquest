@@ -12,6 +12,15 @@ export function openSqlite(file: string): Database.Database {
   const sqlite = new Database(file);
   sqlite.pragma("journal_mode = WAL");
   sqlite.pragma("foreign_keys = ON");
+  // SQLite's own lower() and NOCASE only know ASCII, which would leave non-Latin titles
+  // case-sensitive and put every accented letter after "z".
+  sqlite.function("unicode_lower", { deterministic: true }, (text) => String(text).toLowerCase());
+  sqlite.function("title_sort_key", { deterministic: true }, (text) =>
+    String(text)
+      .normalize("NFD")
+      .replace(/\p{Mark}/gu, "")
+      .toLowerCase(),
+  );
   return sqlite;
 }
 

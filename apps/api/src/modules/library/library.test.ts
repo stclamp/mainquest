@@ -1,0 +1,379 @@
+import { randomUUIDv7 } from "node:crypto";
+import { game, libraryEntry } from "@mainquest/db";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createTestServer } from "../../test-server.js";
+import type { TestServer } from "../../test-server.js";
+
+interface ListBody {
+  items: { gameId: string; name: string; status: string; rating: number | null }[];
+  nextCursor: string | null;
+}
+
+let server: TestServer;
+let cookie: string;
+let adminId: string;
+
+function addGame(name: string, fields: Partial<typeof game.$inferInsert> = {}) {
+  const id = randomUUIDv7();
+  server.db
+    .insert(game)
+    .values({
+      id,
+      name,
+      genres: [],
+      platforms: [],
+      igdbUrl: "https://www.igdb.com/games/test",
+      fetchedAt: new Date(),
+      ...fields,
+    })
+    .run();
+  return id;
+}
+
+/** Writes rows straight to the table, for lists no one would build through the API. */
+function addEntry(
+  userId: string,
+  gameId: string,
+  fields: Partial<typeof libraryEntry.$inferInsert> = {},
+) {
+  const now = new Date();
+  server.db
+    .insert(libraryEntry)
+    .values({
+      id: randomUUIDv7(),
+      userId,
+      gameId,
+      status: "want",
+      addedAt: now,
+      updatedAt: now,
+      ...fields,
+    })
+    .run();
+}
+
+async function set(body: object, as = cookie) {
+  return server.request("/api/library/set", { body, cookie: as });
+}
+
+async function list(query = "", as = cookie) {
+  const response = await server.request(`/api/library${query}`, { cookie: as });
+  expect(response.status).toBe(200);
+  return (await response.json()) as ListBody;
+}
+
+const names = async (query: string) => (await list(query)).items.map(({ name }) => name);
+
+beforeEach(async () => {
+  server = createTestServer();
+  ({ cookie } = await server.createFirstAdmin());
+  const state = await server.request("/api/auth/state", { cookie });
+  adminId = ((await state.json()) as { user: { id: string } }).user.id;
+});
+
+afterEach(() => {
+  server.close();
+});
+
+describe("library.set", () => {
+  it("adds a game with the chosen status", async () => {
+    const gameId = addGame("Hades");
+    const response = await set({ gameId, status: "want" });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ gameId, status: "want", rating: null, note: "" });
+  });
+
+  it("files a new game as completed when it is only rated", async () => {
+    const gameId = addGame("Hades");
+    const response = await set({ gameId, rating: 9 });
+
+    expect(await response.json()).toMatchObject({ status: "completed", rating: 9 });
+  });
+
+  it("clears the rating and keeps the status", async () => {
+    const gameId = addGame("Hades");
+    await set({ gameId, status: "playing", rating: 9 });
+    const response = await set({ gameId, rating: null });
+
+    expect(await response.json()).toMatchObject({ status: "playing", rating: null });
+  });
+
+  it("refuses a change with nothing in it", async () => {
+    expect((await set({ gameId: addGame("Hades") })).status).toBe(400);
+  });
+
+  it("refuses to clear the rating of a game that isn't in the collection", async () => {
+    expect((await set({ gameId: addGame("Hades"), rating: null })).status).toBe(400);
+  });
+
+  it("refuses the unsorted status, which only an import may give", async () => {
+    expect((await set({ gameId: addGame("Hades"), status: "unsorted" })).status).toBe(400);
+  });
+
+  it.each([0, 11, 2.5])("refuses a rating of %d", async (rating) => {
+    expect((await set({ gameId: addGame("Hades"), rating })).status).toBe(400);
+  });
+
+  it("answers 404 for an unknown game", async () => {
+    expect((await set({ gameId: "nope", status: "want" })).status).toBe(404);
+  });
+
+  it("moves a game up the recent order only when something changed", async () => {
+    const first = addGame("First");
+    const second = addGame("Second");
+    addEntry(adminId, first, { status: "playing", updatedAt: new Date(1000) });
+    addEntry(adminId, second, { status: "playing", updatedAt: new Date(2000) });
+
+    await set({ gameId: first, status: "playing" });
+    expect(await names("")).toEqual(["Second", "First"]);
+
+    await set({ gameId: first, status: "dropped" });
+    expect(await names("")).toEqual(["First", "Second"]);
+  });
+});
+
+describe("library.list", () => {
+  it("filters by status", async () => {
+    addEntry(adminId, addGame("Hades"), { status: "playing" });
+    addEntry(adminId, addGame("Celeste"), { status: "want" });
+
+    expect(await names("?status=want")).toEqual(["Celeste"]);
+  });
+
+  it("sorts by name without regard to case or accents", async () => {
+    for (const name of ["zork", "Éclair", "Hades", "écho"]) addEntry(adminId, addGame(name));
+
+    expect(await names("?sort=name")).toEqual(["écho", "Éclair", "Hades", "zork"]);
+  });
+
+  it("puts games without a rating last", async () => {
+    addEntry(adminId, addGame("Unrated"));
+    addEntry(adminId, addGame("Low"), { rating: 2 });
+    addEntry(adminId, addGame("High"), { rating: 9 });
+
+    expect(await names("?sort=rating")).toEqual(["High", "Low", "Unrated"]);
+  });
+
+  it("puts games without a year last", async () => {
+    addEntry(adminId, addGame("Undated"));
+    addEntry(adminId, addGame("Old", { releaseYear: 1998 }));
+    addEntry(adminId, addGame("New", { releaseYear: 2024 }));
+
+    expect(await names("?sort=year")).toEqual(["New", "Old", "Undated"]);
+  });
+
+  it("finds games by name in any case, beyond ASCII too", async () => {
+    addEntry(adminId, addGame("Éclair 3"));
+    addEntry(adminId, addGame("Hades"));
+
+    expect(await names("?q=%C3%A9cl")).toEqual(["Éclair 3"]);
+    expect(await names("?q=HAD")).toEqual(["Hades"]);
+  });
+
+  it("keeps paging past a game with a very long title", async () => {
+    for (const index of [0, 1, 2]) addEntry(adminId, addGame("é".repeat(1000) + String(index)));
+
+    const first = await list("?sort=name&limit=1");
+    expect(first.nextCursor).not.toBeNull();
+    const second = await list(`?sort=name&limit=1&cursor=${String(first.nextCursor)}`);
+
+    expect(second.items).toHaveLength(1);
+    expect(second.items[0]?.gameId).not.toBe(first.items[0]?.gameId);
+  });
+
+  it("treats wildcard characters in a search as plain text", async () => {
+    addEntry(adminId, addGame("Hades"));
+
+    expect(await names("?q=%25")).toEqual([]);
+  });
+
+  it("refuses a cursor it did not issue", async () => {
+    const response = await server.request("/api/library?cursor=nonsense", { cookie });
+    expect(response.status).toBe(400);
+  });
+
+  it.each(["recent", "name", "rating", "year", "added"])(
+    "pages through 800 games sorted by %s with no repeats or gaps",
+    async (sort) => {
+      const expected = new Set<string>();
+      for (let index = 0; index < 800; index += 1) {
+        const gameId = addGame(`Game ${String(index % 7)}`, {
+          releaseYear: index % 3 === 0 ? null : 2000 + (index % 5),
+        });
+        expected.add(gameId);
+        addEntry(adminId, gameId, {
+          rating: index % 4 === 0 ? null : (index % 10) + 1,
+          // Shared moments, so that the order depends on the tie-break.
+          updatedAt: new Date(index % 3),
+          addedAt: new Date(index % 3),
+        });
+      }
+
+      const seen: string[] = [];
+      let cursor: string | null = null;
+      let pages = 0;
+      do {
+        const query: string = cursor === null ? "" : `&cursor=${cursor}`;
+        const page: ListBody = await list(`?sort=${sort}${query}`);
+        expect(page.items.length).toBeLessThanOrEqual(100);
+        seen.push(...page.items.map(({ gameId }) => gameId));
+        cursor = page.nextCursor;
+        pages += 1;
+      } while (cursor !== null);
+
+      expect(pages).toBe(8);
+      expect(seen).toHaveLength(800);
+      expect(new Set(seen)).toEqual(expected);
+    },
+  );
+});
+
+describe("library.counts", () => {
+  it("counts every status and the total", async () => {
+    addEntry(adminId, addGame("A"), { status: "playing" });
+    addEntry(adminId, addGame("B"), { status: "playing" });
+    addEntry(adminId, addGame("C"), { status: "unsorted" });
+
+    const response = await server.request("/api/library/counts", { cookie });
+
+    expect(await response.json()).toEqual({
+      all: 3,
+      unsorted: 1,
+      playing: 2,
+      completed: 0,
+      want: 0,
+      dropped: 0,
+    });
+  });
+});
+
+describe("library.setNote", () => {
+  it("saves the note and answers when", async () => {
+    const gameId = addGame("Hades");
+    await set({ gameId, status: "playing" });
+    const response = await server.request("/api/library/note", {
+      body: { gameId, note: "Third run" },
+      cookie,
+    });
+
+    expect(response.status).toBe(200);
+    const entry = await server.request(`/api/library/entry?gameId=${gameId}`, { cookie });
+    expect(await entry.json()).toMatchObject({ note: "Third run" });
+  });
+
+  it("refuses a note over the limit", async () => {
+    const gameId = addGame("Hades");
+    await set({ gameId, status: "playing" });
+    const response = await server.request("/api/library/note", {
+      body: { gameId, note: "x".repeat(10_001) },
+      cookie,
+    });
+
+    expect(response.status).toBe(400);
+  });
+
+  it("answers 404 for a game outside the collection", async () => {
+    const response = await server.request("/api/library/note", {
+      body: { gameId: addGame("Hades"), note: "Hello" },
+      cookie,
+    });
+
+    expect(response.status).toBe(404);
+  });
+});
+
+describe("library.remove", () => {
+  it("removes the entry and keeps the game", async () => {
+    const gameId = addGame("Hades");
+    await set({ gameId, status: "playing" });
+    const response = await server.request("/api/library/remove", { body: { gameId }, cookie });
+
+    expect(response.status).toBe(200);
+    expect((await list()).items).toEqual([]);
+    expect((await set({ gameId, status: "want" })).status).toBe(200);
+  });
+
+  it("answers 404 for a game outside the collection", async () => {
+    const response = await server.request("/api/library/remove", {
+      body: { gameId: addGame("Hades") },
+      cookie,
+    });
+
+    expect(response.status).toBe(404);
+  });
+});
+
+describe("two people on one server", () => {
+  let gameId: string;
+  let otherCookie: string;
+
+  beforeEach(async () => {
+    gameId = addGame("Hades");
+    await set({ gameId, status: "playing", rating: 9 });
+    await server.request("/api/library/note", { body: { gameId, note: "Mine" }, cookie });
+    ({ cookie: otherCookie } = await server.createMember(cookie));
+  });
+
+  const adminEntry = async () => {
+    const response = await server.request(`/api/library/entry?gameId=${gameId}`, { cookie });
+    return response.json();
+  };
+
+  it("list shows only your own games", async () => {
+    expect((await list("", otherCookie)).items).toEqual([]);
+  });
+
+  it("counts count only your own games", async () => {
+    const response = await server.request("/api/library/counts", { cookie: otherCookie });
+    expect(await response.json()).toMatchObject({ all: 0, playing: 0 });
+  });
+
+  it("entry shows nothing of someone else's record", async () => {
+    const response = await server.request(`/api/library/entry?gameId=${gameId}`, {
+      cookie: otherCookie,
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toBeNull();
+  });
+
+  it("set makes a separate record and leaves the other one alone", async () => {
+    const response = await set({ gameId, status: "want" }, otherCookie);
+
+    expect(await response.json()).toMatchObject({ status: "want", rating: null, note: "" });
+    expect(await adminEntry()).toMatchObject({ status: "playing", rating: 9, note: "Mine" });
+  });
+
+  it("setNote answers 404 on someone else's record", async () => {
+    const response = await server.request("/api/library/note", {
+      body: { gameId, note: "Theirs" },
+      cookie: otherCookie,
+    });
+
+    expect(response.status).toBe(404);
+    expect(await adminEntry()).toMatchObject({ note: "Mine" });
+  });
+
+  it("remove answers 404 on someone else's record", async () => {
+    const response = await server.request("/api/library/remove", {
+      body: { gameId },
+      cookie: otherCookie,
+    });
+
+    expect(response.status).toBe(404);
+    expect(await adminEntry()).toMatchObject({ status: "playing" });
+  });
+});
+
+describe("without a session", () => {
+  it.each([
+    ["GET", "/api/library"],
+    ["GET", "/api/library/counts"],
+    ["GET", "/api/library/entry?gameId=x"],
+    ["POST", "/api/library/set"],
+    ["POST", "/api/library/note"],
+    ["POST", "/api/library/remove"],
+  ])("%s %s answers 401", async (method, target) => {
+    const response = await server.request(target, { method });
+    expect(response.status).toBe(401);
+  });
+});
