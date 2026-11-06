@@ -75,3 +75,25 @@ export const verification = sqliteTable(
   },
   (table) => [index("verification_identifier_idx").on(table.identifier)],
 );
+
+export const authLink = sqliteTable(
+  "auth_link",
+  {
+    id: text().primaryKey(),
+    kind: text({ enum: ["invite", "reset"] }).notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    // Set on password resets only: an invite has nobody to point at yet.
+    userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+    // Empty for links made from the command line, and for admins deleted since.
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    usedAt: integer("used_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [index("auth_link_user_id_idx").on(table.userId)],
+);
+
+export const instanceSetting = sqliteTable("instance_setting", {
+  key: text().primaryKey(),
+  value: text().notNull(),
+});

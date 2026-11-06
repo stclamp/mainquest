@@ -19,14 +19,28 @@ export function authStateOptions(api: ApiClient) {
   });
 }
 
+function currentSetup(queryClient: QueryClient): AuthState["setup"] {
+  return queryClient.getQueryData<AuthState>(AUTH_STATE_KEY)?.setup ?? "done";
+}
+
+export function setAuthState(queryClient: QueryClient, state: AuthState): void {
+  queryClient.setQueryData<AuthState>(AUTH_STATE_KEY, state);
+}
+
+/** Leaves the setup stage alone: signing in halfway through setup doesn't finish it. */
 export function setSignedIn(queryClient: QueryClient, user: SessionUser): void {
-  queryClient.setQueryData<AuthState>(AUTH_STATE_KEY, { setup: "done", user });
+  setAuthState(queryClient, { setup: currentSetup(queryClient), user });
 }
 
 /** Also forgets everything loaded so far, which belonged to the person who left. */
 export function setSignedOut(queryClient: QueryClient): void {
+  const setup = currentSetup(queryClient);
   queryClient.clear();
-  queryClient.setQueryData<AuthState>(AUTH_STATE_KEY, { setup: "done", user: null });
+  setAuthState(queryClient, { setup, user: null });
+}
+
+export function setSetupDone(queryClient: QueryClient, user: SessionUser): void {
+  setAuthState(queryClient, { setup: "done", user });
 }
 
 export function useApi() {

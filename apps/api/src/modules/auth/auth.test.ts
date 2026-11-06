@@ -31,7 +31,7 @@ describe("first run", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ email: server.admin.email, role: "admin" });
     expect(await state(cookie)).toMatchObject({
-      setup: "done",
+      setup: "keys",
       user: { email: server.admin.email },
     });
   });
@@ -80,7 +80,15 @@ describe("first run", () => {
 });
 
 describe("access", () => {
-  const openMethods = new Set(["get /auth/state", "post /auth/sign-in", "post /auth/first-admin"]);
+  const openMethods = new Set([
+    "get /auth/state",
+    "post /auth/sign-in",
+    "post /auth/first-admin",
+    "post /auth/invite-preview",
+    "post /auth/accept-invite",
+    "post /auth/reset-preview",
+    "post /auth/reset-password",
+  ]);
 
   it("asks for a session on every method but the listed ones", async () => {
     const openapi = await server.request("/api/openapi.json");

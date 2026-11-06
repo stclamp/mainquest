@@ -92,8 +92,8 @@ export function PasswordField({ showLabel, ...field }: PasswordFieldProps) {
 }
 
 interface ButtonProps extends ComponentProps<"button"> {
-  /** One main button per screen. Everything else stays neutral. */
-  variant?: "main" | "neutral";
+  /** One main button per screen, and danger only for what cannot be undone. */
+  variant?: "main" | "neutral" | "danger";
   /** Blocks it while keeping focus on it, which the disabled attribute would drop. */
   busy?: boolean;
 }
@@ -140,6 +140,6 @@ export function FormSection({ title, children }: { title: string; children: Reac
 }
 
 /** Keeps sections to a readable width, while the page around them stays wide. */
-export function FormColumn({ children }: { children: ReactNode }) {
-  return <div className={styles.sections}>{children}</div>;
+export function FormColumn({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
+  return <div className={wide ? styles.wideSections : styles.sections}>{children}</div>;
 }

@@ -64,13 +64,21 @@ describe("addresses", () => {
     ["/stats", "Statistics", "Statistics — MainQuest"],
     ["/search", "Search", "Search — MainQuest"],
     ["/connections", "Connections", "Connections — MainQuest"],
-    ["/admin", "Server management", "Server management — MainQuest"],
   ])("opens %s directly", async (path, heading, title) => {
     await open(path);
 
     expect(await screen.findByRole("heading", { level: 1, name: heading })).toBeTruthy();
     expect(screen.getByText("This section is empty for now.")).toBeTruthy();
     expect(document.title).toBe(title);
+  });
+
+  it("opens /admin directly", async () => {
+    await open("/admin");
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Server management" }),
+    ).toBeTruthy();
+    expect(document.title).toBe("Server management — MainQuest");
   });
 
   it("offers two equal first steps on the home screen", async () => {

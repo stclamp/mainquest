@@ -1,6 +1,8 @@
 import { contract } from "@mainquest/contracts";
 import type { Db } from "@mainquest/db";
 import { implement, ORPCError } from "@orpc/server";
+import type { Fetch } from "./providers/key-check.js";
+import type { KeyStore } from "./modules/admin/keys.js";
 import type { SignInLimiter } from "./modules/auth/limiter.js";
 import type { AuthService } from "./modules/auth/service.js";
 
@@ -8,6 +10,10 @@ export interface RequestContext {
   db: Db;
   auth: AuthService;
   limiter: SignInLimiter;
+  keys: KeyStore;
+  appUrl: string;
+  /** Replaced in tests, so that they never reach the real services. */
+  fetch: Fetch;
   requestHeaders: Headers;
   responseHeaders: Headers;
 }

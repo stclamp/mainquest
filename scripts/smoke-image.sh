@@ -53,6 +53,21 @@ check_run() {
   [ "$(stat -c %u "$data/mainquest.db")" = 1000 ] || fail "the app did not run as node"
 }
 
+check_reset_command() {
+  # Run the documented way, next to the running server.
+  local output
+  curl -fsS -H 'content-type: application/json' \
+    -d '{"name":"Smoke","email":"smoke@example.com","password":"smoke test password"}' \
+    "$url/api/auth/first-admin" >/dev/null || fail "could not create the first admin"
+  output=$(docker exec -u node "$name" node dist/cli.mjs reset-password smoke@example.com) ||
+    fail "reset-password failed for a known address"
+  grep -q '/reset/' <<<"$output" || fail "reset-password printed no link: $output"
+  if output=$(docker exec -u node "$name" node dist/cli.mjs reset-password nobody@example.com 2>&1); then
+    fail "reset-password accepted an unknown address"
+  fi
+  grep -q 'User not found' <<<"$output" || fail "no clear message for an unknown address: $output"
+}
+
 check_refuses() {
   local output
   if output=$(docker run --rm "$@" "$image" 2>&1); then
@@ -66,6 +81,7 @@ expected=APP_URL check_refuses -e APP_SECRET=smoke-test-secret-smoke-test-secret
 
 start
 check_run
+check_reset_command
 stop
 
 start

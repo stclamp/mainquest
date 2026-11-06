@@ -109,7 +109,8 @@
 }
 
 .main,
-.neutral {
+.neutral,
+.danger {
   min-height: 44px;
   padding: 0 var(--space-16);
   border-radius: var(--radius-6);
@@ -125,6 +126,17 @@
   color: var(--bg);
 }
 
+.danger {
+  border: 0;
+  background: var(--danger);
+  color: var(--bg);
+}
+
+.danger:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 .neutral {
   align-self: flex-start;
   border: 1px solid var(--border-2);
@@ -136,7 +148,8 @@
 }
 
 .main[aria-disabled="true"],
-.neutral[aria-disabled="true"] {
+.neutral[aria-disabled="true"],
+.danger[aria-disabled="true"] {
   opacity: 0.6;
   cursor: default;
 }
@@ -162,6 +175,13 @@
   flex-direction: column;
   gap: var(--space-32);
   max-width: 360px;
+}
+
+.wideSections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-32);
+  max-width: 720px;
 }
 
 .section {
