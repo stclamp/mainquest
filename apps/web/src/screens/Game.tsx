@@ -1,20 +1,26 @@
 import { NOTE_MAX_LENGTH } from "@mainquest/contracts";
 import type { EntryState } from "@mainquest/domain";
+import { groupPlatforms } from "@mainquest/domain";
+import type { PlatformSource } from "@mainquest/domain";
 import {
   CoverImage,
-  GameBanner,
+  GameActions,
   GameBody,
   GameColumn,
+  GameFacts,
   GameFoot,
   GameHead,
-  GameLine,
+  GameName,
   GameSkeleton,
   GameStatusButton,
-  GameTitle,
+  GameTint,
+  Hero,
   LongText,
   MutedText,
   NoteField,
-  Stars,
+  PlatformIcon,
+  PlatformWord,
+  RatingInput,
   TextButton,
   TextLink,
 } from "@mainquest/ui";
@@ -28,12 +34,15 @@ import { useReportSaveFailed } from "../library/SaveNotice.js";
 import { entryOptions, gameOptions } from "../library/queries.js";
 import { QuickStatus } from "../library/QuickStatus.js";
 import { RemoveDialog } from "../library/RemoveDialog.js";
+import { useCoverTint } from "../library/useCoverTint.js";
 import { useEntryChange } from "../library/useEntryChange.js";
 import { useNote } from "../library/useNote.js";
 import { NotFound } from "./NotFound.js";
 import { useTitle } from "./useTitle.js";
 
 const NOTE_COUNTER_FROM = 9000;
+/** Long enough for the window to have put focus back wherever it can. */
+const CLOSE_SETTLE_MS = 50;
 
 function Note({ gameId, stored }: { gameId: string; stored: string }) {
   const { t, i18n } = useTranslation();
@@ -59,6 +68,7 @@ function Note({ gameId, stored }: { gameId: string; stored: string }) {
     <NoteField
       messageRef={message}
       label={t("game.note")}
+      placeholder={t("game.notePlaceholder")}
       value={note.text}
       invalid={note.isTooLong}
       onChange={({ target }) => {
@@ -93,9 +103,10 @@ interface RemoveProps {
   gameId: string;
   name: string;
   entry: EntryState | null;
+  igdbUrl: string;
 }
 
-function Remove({ gameId, name, entry }: RemoveProps) {
+function Remove({ gameId, name, entry, igdbUrl }: RemoveProps) {
   const { t } = useTranslation();
   const [isAsking, setIsAsking] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -110,6 +121,21 @@ function Remove({ gameId, name, entry }: RemoveProps) {
   }, []);
   // Follows the button, which goes while the removal is on its way and may come back as a new one.
   const button = useRef<HTMLButtonElement>(null);
+  const wasRemoved = useRef(false);
+
+  // The button that opened the window went with the game, so nothing is left to return to.
+  useEffect(() => {
+    if (isAsking || !wasRemoved.current) return;
+    wasRemoved.current = false;
+    const timer = setTimeout(() => {
+      if (document.activeElement === document.body) {
+        document.querySelector<HTMLElement>("main")?.focus({ preventScroll: true });
+      }
+    }, CLOSE_SETTLE_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [isAsking]);
   const change = useEntryChange({
     gameId,
     entry,
@@ -121,8 +147,11 @@ function Remove({ gameId, name, entry }: RemoveProps) {
 
   return (
     <>
-      {entry ? (
-        <GameFoot>
+      <GameFoot>
+        <TextLink href={igdbUrl} target="_blank" rel="noreferrer">
+          {t("game.source")}
+        </TextLink>
+        {entry ? (
           <TextButton
             ref={button}
             onClick={() => {
@@ -132,8 +161,8 @@ function Remove({ gameId, name, entry }: RemoveProps) {
           >
             {t("game.removeFromMine")}
           </TextButton>
-        </GameFoot>
-      ) : null}
+        ) : null}
+      </GameFoot>
       <RemoveDialog
         name={name}
         open={isAsking}
@@ -148,13 +177,8 @@ function Remove({ gameId, name, entry }: RemoveProps) {
           setFailed(false);
           change.mutate(null, {
             onSuccess: () => {
+              wasRemoved.current = true;
               setIsAsking(false);
-              // The button that opened the window has gone with the game.
-              requestAnimationFrame(() => {
-                if (document.activeElement === document.body) {
-                  document.querySelector<HTMLElement>("main")?.focus();
-                }
-              });
             },
           });
         }}
@@ -163,11 +187,51 @@ function Remove({ gameId, name, entry }: RemoveProps) {
   );
 }
 
-function GameView({ gameId }: { gameId: string }) {
+function Platforms({ platforms }: { platforms: PlatformSource[] }) {
+  const { families, hasSwitch, switchNames, words, moreWords } = groupPlatforms(platforms);
+
+  return (
+    <>
+      {families.map(({ family, names }) => (
+        <PlatformIcon key={family} mark={family} label={names.join(", ")} />
+      ))}
+      {hasSwitch ? <PlatformWord title={switchNames.join(", ")}>Switch</PlatformWord> : null}
+      {words.map((word) => (
+        <PlatformWord key={word}>{word}</PlatformWord>
+      ))}
+      {moreWords.length > 0 ? (
+        <PlatformWord title={moreWords.join(", ")}>+{moreWords.length}</PlatformWord>
+      ) : null}
+    </>
+  );
+}
+
+function Rating({ gameId, entry }: { gameId: string; entry: EntryState | null }) {
   const { t, i18n } = useTranslation();
+  const reportSaveFailed = useReportSaveFailed();
+  const number = new Intl.NumberFormat(i18n.language);
+  const change = useEntryChange({ gameId, entry, onFailed: reportSaveFailed });
+
+  return (
+    <RatingInput
+      onPicture
+      label={t("library.ratingGroup")}
+      value={entry?.rating ?? null}
+      onChange={(rating) => {
+        change.mutate({ rating });
+      }}
+      valueLabel={(value) => t("library.ratingValue", { value: number.format(value / 2) })}
+      clearLabel={t("library.clearRating")}
+    />
+  );
+}
+
+function GameView({ gameId }: { gameId: string }) {
+  const { t } = useTranslation();
   const { api } = useApi();
   const game = useQuery(gameOptions(api, gameId));
   const entry = useQuery(entryOptions(api, gameId));
+  const tint = useCoverTint(game.data?.coverUrl ?? null);
   useTitle(game.data?.name);
 
   if (game.error instanceof ORPCError && game.error.code === "GAME_NOT_FOUND") return <NotFound />;
@@ -193,55 +257,48 @@ function GameView({ gameId }: { gameId: string }) {
     );
   }
 
-  const { name, releaseYear, genres, platforms, summary, igdbUrl, coverUrl, backgroundUrl } =
-    game.data;
+  const { name, releaseYear, genres, platforms, summary, igdbUrl, coverUrl } = game.data;
+  const { backgroundUrl, logoUrl } = game.data;
   const facts = [
     ...(releaseYear === null ? [] : [String(releaseYear)]),
     ...genres.map((slug) => t(`genres.${slug}`, { defaultValue: slug })),
   ];
-  const rating = entry.data?.rating ?? null;
-  const number = new Intl.NumberFormat(i18n.language);
 
   return (
     <>
-      {backgroundUrl === null ? null : <GameBanner src={backgroundUrl} />}
-      <GameHead cover={<CoverImage src={coverUrl} name={name} />}>
-        <GameTitle>{name}</GameTitle>
-        {facts.length > 0 ? <GameLine>{facts.join(" · ")}</GameLine> : null}
-        {platforms.length > 0 ? (
-          <GameLine>{platforms.map((platform) => platform.name).join(", ")}</GameLine>
-        ) : null}
-        <QuickStatus
-          gameId={gameId}
-          name={name}
-          entry={entry.data}
-          trigger={
-            <GameStatusButton isNew={entry.data === null}>
-              {entry.data ? t(`library.status.${entry.data.status}`) : t("game.addToMine")}
-              {rating === null ? null : (
-                <Stars
-                  value={rating}
-                  label={t("library.ratingValue", { value: number.format(rating / 2) })}
-                />
-              )}
-            </GameStatusButton>
-          }
-        />
-      </GameHead>
+      <GameTint color={tint} />
+      <Hero src={backgroundUrl} tint={tint} size="page">
+        <GameHead cover={<CoverImage src={coverUrl} name={name} />}>
+          <GameName name={name} logoUrl={logoUrl} />
+          <GameFacts>
+            {facts.length > 0 ? <span>{facts.join(" · ")}</span> : null}
+            <Platforms platforms={platforms} />
+          </GameFacts>
+          <GameActions>
+            <QuickStatus
+              gameId={gameId}
+              name={name}
+              entry={entry.data}
+              statusOnly
+              trigger={
+                <GameStatusButton isNew={entry.data === null}>
+                  {entry.data ? t(`library.status.${entry.data.status}`) : t("game.addToMine")}
+                </GameStatusButton>
+              }
+            />
+            <Rating gameId={gameId} entry={entry.data} />
+          </GameActions>
+        </GameHead>
+      </Hero>
       <GameBody>
         <GameColumn>
           {summary ? <LongText moreLabel={t("game.showAll")}>{summary}</LongText> : null}
-          <TextLink href={igdbUrl} target="_blank" rel="noreferrer">
-            {t("game.source")}
-          </TextLink>
+          {entry.data ? <Note gameId={gameId} stored={entry.data.note} /> : null}
         </GameColumn>
-        {entry.data ? (
-          <GameColumn>
-            <Note gameId={gameId} stored={entry.data.note} />
-          </GameColumn>
-        ) : null}
+        <GameColumn>
+          <Remove gameId={gameId} name={name} entry={entry.data} igdbUrl={igdbUrl} />
+        </GameColumn>
       </GameBody>
-      <Remove gameId={gameId} name={name} entry={entry.data} />
     </>
   );
 }

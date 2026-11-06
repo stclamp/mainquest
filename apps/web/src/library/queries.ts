@@ -56,6 +56,32 @@ export function countsOptions(api: ApiClient) {
   });
 }
 
+const SPOTLIGHT_KEY = ["library", "spotlight"];
+export const VIEW_KEY = ["library", "view"];
+
+export function spotlightOptions(api: ApiClient) {
+  return queryOptions({
+    queryKey: SPOTLIGHT_KEY,
+    queryFn: () => api.library.spotlight(),
+    retry: false,
+  });
+}
+
+export function viewOptions(api: ApiClient) {
+  return queryOptions({
+    queryKey: VIEW_KEY,
+    queryFn: () => api.library.view(),
+    retry: false,
+    // A wrong guess only costs a moment of the default view.
+    staleTime: Infinity,
+  });
+}
+
+/** A change of status can change which game belongs at the top of the home screen. */
+export function reloadSpotlight(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: SPOTLIGHT_KEY });
+}
+
 export function entryOptions(api: ApiClient, gameId: string) {
   return queryOptions({
     queryKey: entryKey(gameId),

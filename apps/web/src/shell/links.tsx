@@ -5,11 +5,14 @@ import {
   PopoverLink,
   SearchMore,
   SearchRow,
+  SpotlightFill,
+  SpotlightLink,
   Tab,
   TextLink,
   TopBarLink,
 } from "@mainquest/ui";
 import { createLink } from "@tanstack/react-router";
+import type { ComponentProps } from "react";
 
 // The design system knows nothing about routing, so router links wrap its anchors here.
 export const LogoRouterLink = createLink(Logo);
@@ -18,6 +21,10 @@ export const BottomNavRouterLink = createLink(BottomNavLink);
 export const PopoverRouterLink = createLink(PopoverLink);
 export const TextRouterLink = createLink(TextLink);
 export const CoverRouterLink = createLink(CoverLink);
+const PlainLink = (props: ComponentProps<"a">) => <a {...props} />;
+export const CoverNameRouterLink = createLink(PlainLink);
+export const SpotlightRouterLink = createLink(SpotlightLink);
+export const SpotlightFillRouterLink = createLink(SpotlightFill);
 export const TabRouterLink = createLink(Tab);
 export const SearchRowRouterLink = createLink(SearchRow);
 export const SearchMoreRouterLink = createLink(SearchMore);

@@ -9,6 +9,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { Search } from "iconoir-react";
 import { MAX_QUERY_LENGTH } from "./SearchForm.js";
 import formStyles from "./SearchForm.module.css";
 import styles from "./SearchBox.module.css";
@@ -27,6 +28,8 @@ interface SearchBoxProps {
   onSubmit: () => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Shrinks to a mark while empty and out of focus. */
+  collapsible?: boolean;
   children: ReactNode;
 }
 
@@ -43,6 +46,7 @@ export function SearchBox({
   onSubmit,
   open,
   onOpenChange,
+  collapsible = false,
   children,
 }: SearchBoxProps) {
   const listId = useId();
@@ -110,7 +114,7 @@ export function SearchBox({
     <form
       ref={root}
       role="search"
-      className={formStyles.form}
+      className={[formStyles.form, collapsible ? styles.collapsible : ""].join(" ")}
       onKeyDown={onKey}
       onSubmit={(event) => {
         event.preventDefault();
@@ -119,6 +123,7 @@ export function SearchBox({
     >
       <label>
         <span className={formStyles.label}>{label}</span>
+        {collapsible ? <Search aria-hidden="true" className={styles.collapsedIcon} /> : null}
         <input
           ref={input}
           className={formStyles.input}

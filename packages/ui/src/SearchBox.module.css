@@ -118,3 +118,55 @@
   border-radius: var(--radius-4);
   background: var(--control);
 }
+
+/* Just the mark until wanted, so that the header stays out of the picture's way. */
+form.collapsible {
+  position: relative;
+  flex: none;
+  width: 44px;
+  transition: width var(--transition);
+}
+
+form.collapsible:focus-within,
+form.collapsible:has(input:not(:placeholder-shown)) {
+  flex: 0 1 360px;
+  width: auto;
+}
+
+.collapsible label {
+  display: block;
+}
+
+.collapsible input {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  padding-left: 40px;
+  border-color: transparent;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+}
+
+.collapsible:focus-within input {
+  cursor: text;
+}
+
+/* Its padding alone would keep it wider than the mark. */
+form.collapsible:not(:focus-within):has(input:placeholder-shown) input {
+  padding-right: 0;
+}
+
+.collapsible:not(:focus-within) input::placeholder {
+  color: transparent;
+}
+
+.collapsedIcon {
+  position: absolute;
+  z-index: 1;
+  top: 13px;
+  left: 13px;
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+}

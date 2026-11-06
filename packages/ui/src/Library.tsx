@@ -47,26 +47,118 @@ export function SortButton({ label, ...props }: SortButtonProps) {
   );
 }
 
-export function CoverGrid(props: ComponentProps<"ul">) {
-  return <ul {...props} className={styles.grid} />;
+interface CoverGridProps extends ComponentProps<"ul"> {
+  /** How many covers fit in a row on a computer. */
+  perRow?: 5 | 6;
+}
+
+export function CoverGrid({ perRow = 6, ...props }: CoverGridProps) {
+  return <ul {...props} className={perRow === 5 ? styles.grid5 : styles.grid} />;
 }
 
 interface CoverItemProps extends ComponentProps<"li"> {
   cover: ReactNode;
   button: ReactNode;
   caption: ReactNode;
+  /** The name under the cover, for those who want it. */
+  title?: string | undefined;
 }
 
-export function CoverItem({ cover, button, caption, ...props }: CoverItemProps) {
+export function CoverItem({ cover, button, caption, title, ...props }: CoverItemProps) {
   return (
     <li {...props} className={styles.item}>
       <div className={styles.cover}>
         {cover}
         {button}
       </div>
+      {title === undefined ? null : <p className={styles.itemTitle}>{title}</p>}
       <div className={styles.caption}>{caption}</div>
     </li>
   );
+}
+
+export function GameList(props: ComponentProps<"ul">) {
+  return <ul {...props} className={styles.list} />;
+}
+
+interface GameListRowProps extends ComponentProps<"li"> {
+  cover: ReactNode;
+  name: ReactNode;
+  year: number | null;
+  status: string;
+  rating: ReactNode;
+  button: ReactNode;
+}
+
+export function GameListRow({
+  cover,
+  name,
+  year,
+  status,
+  rating,
+  button,
+  ...props
+}: GameListRowProps) {
+  return (
+    <li {...props} className={styles.listRow}>
+      <div className={styles.listCover}>{cover}</div>
+      <div className={styles.listName}>
+        {name}
+        {year === null ? null : <span className={styles.listYear}>{year}</span>}
+      </div>
+      <span className={styles.listStatus}>{status}</span>
+      <span className={styles.listRating}>{rating}</span>
+      {button}
+    </li>
+  );
+}
+
+export function ViewButtons({ children, label }: { children: ReactNode; label: string }) {
+  return (
+    <div role="group" aria-label={label} className={styles.viewButtons}>
+      {children}
+    </div>
+  );
+}
+
+interface ViewButtonProps extends ComponentProps<"button"> {
+  label: string;
+  pressed: boolean;
+  /** A phone has one grid instead of a choice of row sizes. */
+  desktopOnly?: boolean;
+  phoneOnly?: boolean;
+}
+
+export function ViewButton({
+  label,
+  pressed,
+  desktopOnly,
+  phoneOnly,
+  children,
+  ...props
+}: ViewButtonProps) {
+  return (
+    <button
+      type="button"
+      {...props}
+      className={
+        desktopOnly ? styles.viewButtonWide : phoneOnly ? styles.viewButtonPhone : styles.viewButton
+      }
+      aria-label={label}
+      title={label}
+      aria-pressed={pressed}
+    >
+      {children}
+    </button>
+  );
+}
+
+interface ToggleButtonProps extends ComponentProps<"button"> {
+  pressed: boolean;
+}
+
+export function ToggleButton({ pressed, ...props }: ToggleButtonProps) {
+  return <button type="button" {...props} className={styles.toggle} aria-pressed={pressed} />;
 }
 
 export function CoverLink(props: ComponentProps<"a">) {
@@ -98,14 +190,21 @@ export function CoverImage({ src, name }: CoverImageProps) {
 
 interface CoverGridSkeletonProps {
   count: number;
+  perRow?: 5 | 6;
   /** Cut to the first row, however many covers fit across this screen. */
   oneRow?: boolean;
 }
 
 /** Holds the place of covers on their way, at the height they will take. */
-export function CoverGridSkeleton({ count, oneRow = false }: CoverGridSkeletonProps) {
+export function CoverGridSkeleton({ count, perRow = 6, oneRow = false }: CoverGridSkeletonProps) {
   return (
-    <div className={oneRow ? styles.gridSkeletonRow : styles.gridSkeleton} aria-hidden="true">
+    <div
+      className={[
+        oneRow ? styles.gridSkeletonRow : styles.gridSkeleton,
+        perRow === 5 ? styles.gridSkeleton5 : "",
+      ].join(" ")}
+      aria-hidden="true"
+    >
       {Array.from({ length: count }, (_, index) => (
         <div key={index} className={styles.coverSkeleton} />
       ))}
@@ -188,13 +287,22 @@ interface RatingInputProps {
   /** What a screen reader says for a value. */
   valueLabel: (value: number) => string;
   clearLabel: string;
+  /** Sits on a picture and not in a panel. */
+  onPicture?: boolean;
 }
 
 /**
  * Real radio buttons, one per half star, laid over the stars: arrows then step by half a
  * star by themselves. They can't clear a choice, which is why a separate button does.
  */
-export function RatingInput({ label, value, onChange, valueLabel, clearLabel }: RatingInputProps) {
+export function RatingInput({
+  label,
+  value,
+  onChange,
+  valueLabel,
+  clearLabel,
+  onPicture = false,
+}: RatingInputProps) {
   const name = useId();
   const group = useRef<HTMLDivElement>(null);
   const [hovered, setHovered] = useState<number | null>(null);
@@ -223,7 +331,7 @@ export function RatingInput({ label, value, onChange, valueLabel, clearLabel }: 
   );
 
   return (
-    <div className={styles.rating}>
+    <div className={onPicture ? styles.ratingOnPicture : styles.rating}>
       <div
         ref={group}
         role="radiogroup"

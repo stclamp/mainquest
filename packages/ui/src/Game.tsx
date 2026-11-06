@@ -1,26 +1,64 @@
 import { Plus } from "iconoir-react";
 import { useEffect, useId, useRef, useState } from "react";
-import type { ComponentProps, ReactNode, Ref } from "react";
+import type { ComponentProps, CSSProperties, ReactNode, Ref } from "react";
 import styles from "./Game.module.css";
 
-/** A frame from the game. A picture that won't load takes its whole strip away with it. */
-export function GameBanner({ src }: { src: string }) {
-  const [failed, setFailed] = useState(false);
+/** Colours the whole window behind the page, past the content column. */
+export function GameTint({ color }: { color: string | undefined }) {
+  return <div className={styles.tint} style={color ? { background: color } : undefined} />;
+}
 
-  if (failed) return null;
+/** Makes the whole picture a target for a pointer, without a second link for readers. */
+export function SpotlightFill(props: ComponentProps<"a">) {
+  return <a {...props} className={styles.spotlightFill} aria-hidden="true" tabIndex={-1} />;
+}
+
+interface HeroProps {
+  /** A frame from the game. Without one, the strip is filled with the tint. */
+  src: string | null;
+  tint?: string | undefined;
+  size: "page" | "home";
+  /** Laid over the picture. */
+  fill?: ReactNode;
+  children: ReactNode;
+}
+
+/**
+ * The picture is sized by the window and not by the content column, so that it reaches both
+ * edges and runs under the header. It sits behind the header because nothing above it is
+ * positioned. Unlike 100vw this leaves out the scrollbar, which would scroll the page sideways.
+ */
+export function Hero({ src, tint, size, fill, children }: HeroProps) {
+  const [failed, setFailed] = useState(false);
+  const shown = src !== null && !failed;
 
   return (
-    <div className={styles.banner}>
-      <div className={styles.bannerFill}>
-        <img
-          className={styles.bannerImage}
-          src={src}
-          alt=""
-          onError={() => {
-            setFailed(true);
-          }}
-        />
+    <div
+      className={size === "home" ? styles.heroHome : styles.hero}
+      style={
+        tint
+          ? ({
+              "--hero-tint": tint,
+              "--hero-fill": `color-mix(in srgb, ${tint} 90%, white)`,
+            } as CSSProperties)
+          : undefined
+      }
+      data-hero=""
+    >
+      <div className={shown ? styles.heroFill : styles.heroPlain}>
+        {shown ? (
+          <img
+            className={styles.heroImage}
+            src={src}
+            alt=""
+            onError={() => {
+              setFailed(true);
+            }}
+          />
+        ) : null}
+        {fill}
       </div>
+      <div className={styles.heroBody}>{children}</div>
     </div>
   );
 }
@@ -39,12 +77,55 @@ export function GameHead({ cover, children }: GameHeadProps) {
   );
 }
 
-export function GameTitle({ children }: { children: ReactNode }) {
-  return <h1 className={styles.title}>{children}</h1>;
+interface GameNameProps {
+  name: string;
+  logoUrl: string | null;
+  /** The page's own heading, or a mere label on the home screen. */
+  heading?: boolean;
+  size?: "page" | "home";
 }
 
-export function GameLine({ children }: { children: ReactNode }) {
-  return <p className={styles.line}>{children}</p>;
+const LONG_NAME = 40;
+
+/** A logo says the name in the game's own lettering, and the heading stays for readers. */
+export function GameName({ name, logoUrl, heading = true, size = "page" }: GameNameProps) {
+  const [failed, setFailed] = useState(false);
+  const Tag = heading ? "h1" : "p";
+  const hasLogo = logoUrl !== null && !failed;
+
+  return (
+    <>
+      <Tag
+        className={
+          hasLogo ? styles.hidden : name.length > LONG_NAME ? styles.nameLong : styles.name
+        }
+      >
+        {name}
+      </Tag>
+      {hasLogo ? (
+        <img
+          className={size === "home" ? styles.logoHome : styles.logo}
+          src={logoUrl}
+          alt=""
+          onError={() => {
+            setFailed(true);
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+export function GameFacts({ children }: { children: ReactNode }) {
+  return <div className={styles.facts}>{children}</div>;
+}
+
+export function PlatformWord(props: ComponentProps<"span">) {
+  return <span {...props} className={styles.platformWord} />;
+}
+
+export function GameActions({ children }: { children: ReactNode }) {
+  return <div className={styles.actions}>{children}</div>;
 }
 
 interface GameStatusButtonProps extends ComponentProps<"button"> {
@@ -52,7 +133,6 @@ interface GameStatusButtonProps extends ComponentProps<"button"> {
   ref?: Ref<HTMLButtonElement>;
 }
 
-/** Says what is chosen, where the small button on a cover could only hint at it. */
 export function GameStatusButton({ isNew, children, ...props }: GameStatusButtonProps) {
   return (
     <button type="button" {...props} className={styles.statusButton}>
@@ -60,6 +140,14 @@ export function GameStatusButton({ isNew, children, ...props }: GameStatusButton
       {children}
     </button>
   );
+}
+
+export function SpotlightLink(props: ComponentProps<"a">) {
+  return <a {...props} className={styles.spotlight} />;
+}
+
+export function SpotlightCaption({ children }: { children: ReactNode }) {
+  return <p className={styles.spotlightCaption}>{children}</p>;
 }
 
 export function GameBody({ children }: { children: ReactNode }) {
@@ -176,14 +264,18 @@ export function NoteField({
 export function GameSkeleton() {
   return (
     <div className={styles.skeleton} aria-hidden="true">
-      <div className={styles.head}>
-        <div className={styles.cover}>
-          <div className={styles.coverSkeleton} />
-        </div>
-        <div className={styles.info}>
-          <div className={styles.titleSkeleton} />
-          <div className={styles.lineSkeleton} />
-          <div className={styles.buttonSkeleton} />
+      <div className={styles.hero}>
+        <div className={styles.heroBody}>
+          <div className={styles.head}>
+            <div className={styles.cover}>
+              <div className={styles.coverSkeleton} />
+            </div>
+            <div className={styles.info}>
+              <div className={styles.titleSkeleton} />
+              <div className={styles.lineSkeleton} />
+              <div className={styles.buttonSkeleton} />
+            </div>
+          </div>
         </div>
       </div>
     </div>

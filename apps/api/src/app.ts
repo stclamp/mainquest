@@ -1,5 +1,5 @@
 import { contract, imageIdSchema, imageKindSchema } from "@mainquest/contracts";
-import { isBackgroundKnown, isCoverKnown } from "@mainquest/db";
+import { isBackgroundKnown, isCoverKnown, isLogoKnown } from "@mainquest/db";
 import type { Db } from "@mainquest/db";
 import { OpenAPIGenerator } from "@orpc/openapi";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
@@ -22,6 +22,7 @@ import { systemRouter } from "./modules/system/router.js";
 import type { RequestContext } from "./orpc.js";
 import type { Fetch } from "./providers/key-check.js";
 import { serveWeb } from "./web.js";
+import { IMAGE_FORMATS } from "./providers/igdb-images.js";
 
 const API_PREFIX = "/api";
 
@@ -115,12 +116,12 @@ export function createApp({
     const imageId = imageIdSchema.safeParse(c.req.param("imageId"));
     if (!kind.success || !imageId.success) return c.notFound();
 
-    const allowed =
-      kind.data === "covers" ? isCoverKnown(db, imageId.data) : isBackgroundKnown(db, imageId.data);
+    const isKnown = { covers: isCoverKnown, backgrounds: isBackgroundKnown, logos: isLogoKnown };
+    const allowed = isKnown[kind.data](db, imageId.data);
     const bytes = allowed ? await images.read(kind.data, imageId.data) : undefined;
     if (bytes === undefined) return c.notFound();
 
-    responseHeaders.set("content-type", "image/jpeg");
+    responseHeaders.set("content-type", IMAGE_FORMATS[kind.data].type);
     // A changed picture gets a new ID at IGDB, so the address never needs revalidating.
     responseHeaders.set("cache-control", "private, max-age=31536000, immutable");
     return new Response(new Uint8Array(bytes), { headers: responseHeaders });

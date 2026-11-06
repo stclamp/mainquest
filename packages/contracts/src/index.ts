@@ -27,9 +27,17 @@ export {
   librarySetNoteInput,
   librarySortSchema,
   libraryStatusSchema,
+  libraryViewSchema,
   NOTE_MAX_LENGTH,
 } from "./library.js";
-export type { LibraryEntry, LibraryItem, LibrarySort, LibraryStatus } from "./library.js";
+export type {
+  LibraryEntry,
+  LibraryItem,
+  LibrarySort,
+  LibraryStatus,
+  LibraryView,
+  ViewSettings,
+} from "./library.js";
 
 export const contract = {
   admin: adminContract,

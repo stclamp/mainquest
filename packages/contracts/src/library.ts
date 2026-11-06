@@ -58,6 +58,12 @@ export const librarySetNoteInput = gameTarget.extend({
   note: z.string().max(NOTE_MAX_LENGTH),
 });
 
+export const libraryViewSchema = z.enum(["grid6", "grid5", "list"]);
+export type LibraryView = z.infer<typeof libraryViewSchema>;
+
+const viewSettings = z.object({ view: libraryViewSchema, showNames: z.boolean() });
+export type ViewSettings = z.infer<typeof viewSettings>;
+
 export const libraryContract = {
   list: oc
     .route({ method: "GET", path: "/library" })
@@ -78,6 +84,21 @@ export const libraryContract = {
     .route({ method: "GET", path: "/library/entry" })
     .input(gameTarget)
     .output(entry.nullable()),
+  spotlight: oc.route({ method: "GET", path: "/library/spotlight" }).output(
+    z
+      .object({
+        gameId: z.string(),
+        name: z.string(),
+        backgroundUrl: z.string(),
+        logoUrl: z.string().nullable(),
+      })
+      .nullable(),
+  ),
+  view: oc.route({ method: "GET", path: "/library/view" }).output(viewSettings),
+  setView: oc
+    .route({ method: "POST", path: "/library/view" })
+    .input(viewSettings.partial())
+    .output(viewSettings),
   set: oc
     .route({ method: "POST", path: "/library/set" })
     .input(librarySetInput)

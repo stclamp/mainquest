@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { ImageKind } from "@mainquest/contracts";
-import { createIgdbImageFetcher } from "../../providers/igdb-images.js";
+import { createIgdbImageFetcher, IMAGE_FORMATS } from "../../providers/igdb-images.js";
 import type { Fetch } from "../../providers/key-check.js";
 
 const FAILURE_PAUSE_MS = 15 * 60 * 1000;
@@ -48,7 +48,7 @@ export function createImageStore({ dataDir, fetch }: ImageStoreOptions) {
   return {
     /** Answers `undefined` when there is no picture to give, for now or for good. */
     async read(kind: ImageKind, imageId: string): Promise<Buffer | undefined> {
-      const file = path.join(folder, kind, `${imageId}.jpg`);
+      const file = path.join(folder, kind, `${imageId}.${IMAGE_FORMATS[kind].extension}`);
       const stored = await readFile(file).catch(() => undefined);
       if (stored !== undefined) return stored;
 

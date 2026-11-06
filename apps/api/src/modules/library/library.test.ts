@@ -303,6 +303,73 @@ describe("library.remove", () => {
   });
 });
 
+describe("library.spotlight", () => {
+  const spotlight = async (as = cookie) =>
+    (await server.request("/api/library/spotlight", { cookie: as })).json() as Promise<{
+      gameId: string;
+      backgroundUrl: string;
+      logoUrl: string | null;
+    } | null>;
+
+  it("answers with nothing when no game being played has a picture", async () => {
+    addEntry(adminId, addGame("Plain"), { status: "playing" });
+    addEntry(adminId, addGame("Waiting", { backgroundImageId: "bg1" }), { status: "want" });
+
+    expect(await spotlight()).toBeNull();
+  });
+
+  it("takes the game changed last among those with a picture", async () => {
+    const older = addGame("Older", { backgroundImageId: "bg1" });
+    const newer = addGame("Newer", { backgroundImageId: "bg2", logoImageId: "lg2" });
+    addEntry(adminId, older, { status: "playing", updatedAt: new Date(1000) });
+    addEntry(adminId, newer, { status: "playing", updatedAt: new Date(2000) });
+    addEntry(adminId, addGame("Latest, no picture"), { status: "playing" });
+
+    expect(await spotlight()).toMatchObject({
+      gameId: newer,
+      backgroundUrl: "/api/images/backgrounds/bg2",
+      logoUrl: "/api/images/logos/lg2",
+    });
+  });
+
+  it("only looks at the person asking", async () => {
+    addEntry(adminId, addGame("Mine", { backgroundImageId: "bg1" }), { status: "playing" });
+    const member = await server.createMember(cookie);
+
+    expect(await spotlight(member.cookie)).toBeNull();
+  });
+});
+
+describe("library.view", () => {
+  const view = async (as = cookie) =>
+    (await server.request("/api/library/view", { cookie: as })).json();
+  const setView = async (body: object, as = cookie) =>
+    server.request("/api/library/view", { body, cookie: as });
+
+  it("starts at six in a row without titles", async () => {
+    expect(await view()).toEqual({ view: "grid6", showNames: false });
+  });
+
+  it("keeps each choice without touching the other", async () => {
+    await setView({ view: "list" });
+    await setView({ showNames: true });
+
+    expect(await view()).toEqual({ view: "list", showNames: true });
+  });
+
+  it("refuses a view that doesn't exist", async () => {
+    expect((await setView({ view: "grid9" })).status).toBe(400);
+  });
+
+  it("keeps a separate choice for each person", async () => {
+    const member = await server.createMember(cookie);
+    await setView({ view: "grid5" }, member.cookie);
+
+    expect(await view()).toEqual({ view: "grid6", showNames: false });
+    expect(await view(member.cookie)).toEqual({ view: "grid5", showNames: false });
+  });
+});
+
 describe("two people on one server", () => {
   let gameId: string;
   let otherCookie: string;

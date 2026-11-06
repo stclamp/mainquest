@@ -385,7 +385,10 @@ describe("catalog.game", () => {
         summary: "Defy the god of the dead.",
         genres: [{ slug: "role-playing-rpg" }],
         platforms: [{ slug: "win", name: "PC (Microsoft Windows)" }, { name: "No slug" }],
-        artworks: [{ image_id: "ar1", width: 1920 }],
+        artworks: [
+          { image_id: "ar1", width: 1920 },
+          { image_id: "lg1", width: 800, artwork_type: 7, alpha_channel: true },
+        ],
       }),
     ];
     const { body: found } = await search("hades");
@@ -401,6 +404,7 @@ describe("catalog.game", () => {
       igdbUrl: "https://www.igdb.com/games/1",
       coverUrl: null,
       backgroundUrl: "/api/images/backgrounds/ar1",
+      logoUrl: "/api/images/logos/lg1",
     });
   });
 
@@ -423,6 +427,7 @@ describe("images", () => {
       rawGame(1, "Hades", {
         cover: { image_id: "co1" },
         screenshots: [{ image_id: "sc1", width: 1920 }],
+        artworks: [{ image_id: "lg1", width: 800, artwork_type: 5, alpha_channel: true }],
       }),
     ];
     await search("hades");
@@ -562,6 +567,18 @@ describe("images", () => {
     expect((await image("backgrounds/sc1")).status).toBe(200);
     expect(outside.calls.images).toEqual([
       "https://images.igdb.com/igdb/image/upload/t_1080p/sc1.jpg",
+    ]);
+  });
+
+  it("fetches a logo as a PNG, which keeps its transparency", async () => {
+    outside.state.image = () => new Response(JPEG, { headers: { "content-type": "image/png" } });
+
+    const response = await image("logos/lg1");
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("image/png");
+    expect(outside.calls.images).toEqual([
+      "https://images.igdb.com/igdb/image/upload/t_1080p/lg1.png",
     ]);
   });
 

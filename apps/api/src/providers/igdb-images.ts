@@ -2,7 +2,18 @@ import type { ImageKind } from "@mainquest/contracts";
 import type { Fetch } from "./key-check.js";
 
 const IMAGE_URL = "https://images.igdb.com/igdb/image/upload";
-const SIZES: Record<ImageKind, string> = { covers: "t_cover_big_2x", backgrounds: "t_1080p" };
+const SIZES: Record<ImageKind, string> = {
+  covers: "t_cover_big_2x",
+  backgrounds: "t_1080p",
+  logos: "t_1080p",
+};
+
+/** Logos need their transparency, which a JPEG can't hold. */
+export const IMAGE_FORMATS: Record<ImageKind, { extension: string; type: string }> = {
+  covers: { extension: "jpg", type: "image/jpeg" },
+  backgrounds: { extension: "jpg", type: "image/jpeg" },
+  logos: { extension: "png", type: "image/png" },
+};
 const DOWNLOAD_TIMEOUT_MS = 10_000;
 const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_DOWNLOADS = 4;
@@ -44,7 +55,8 @@ export function createIgdbImageFetcher(fetch: Fetch) {
 
   async function download(kind: ImageKind, imageId: string) {
     // Built here from checked parts, so no request can steer it to another address.
-    const url = `${IMAGE_URL}/${SIZES[kind]}/${imageId}.jpg`;
+    const { extension, type: expected } = IMAGE_FORMATS[kind];
+    const url = `${IMAGE_URL}/${SIZES[kind]}/${imageId}.${extension}`;
     try {
       const response = await fetch(url, {
         redirect: "error",
@@ -52,7 +64,7 @@ export function createIgdbImageFetcher(fetch: Fetch) {
       });
       if (!response.ok) return undefined;
       const type = response.headers.get("content-type")?.split(";")[0]?.trim();
-      return type === "image/jpeg" ? await readLimited(response) : undefined;
+      return type === expected ? await readLimited(response) : undefined;
     } catch {
       // A slow or unreachable CDN is expected, and a page of covers would repeat it in the log.
       return undefined;

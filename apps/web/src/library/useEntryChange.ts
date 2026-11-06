@@ -11,6 +11,7 @@ import {
   reloadListsNextTime,
   reloadOpenList,
   reloadOpenListsAfterAdding,
+  reloadSpotlight,
   shownKey,
   type CatalogSearch,
   type LibraryCounts,
@@ -191,6 +192,7 @@ export function useEntryChange({ gameId, entry, onFailed }: EntryChangeOptions) 
       if (last?.wasAdded) reloadOpenListsAfterAdding(queryClient);
       tracked.delete(gameId);
       void queryClient.invalidateQueries({ queryKey: COUNTS_KEY });
+      reloadSpotlight(queryClient);
     },
   });
 }

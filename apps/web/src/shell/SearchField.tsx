@@ -141,6 +141,7 @@ export function SearchField() {
       }}
       open={isOpen && hasList}
       onOpenChange={setIsOpen}
+      collapsible
     >
       <Suggestions
         query={query}

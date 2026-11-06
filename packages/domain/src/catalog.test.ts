@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pickBackground, rankSearchResults } from "./catalog.js";
+import { pickBackground, pickLogo, rankSearchResults } from "./catalog.js";
 
 const entry = (igdbId: string, ratingCount = 0) => ({ igdbId, ratingCount });
 const picture = (imageId: string, width = 1920, animated = false) => ({ imageId, width, animated });
@@ -19,21 +19,52 @@ describe("rankSearchResults", () => {
 });
 
 describe("pickBackground", () => {
-  it("prefers a screenshot", () => {
-    expect(pickBackground([picture("shot")], [picture("art")])).toBe("shot");
+  it("prefers key art without a logo", () => {
+    const art = { ...picture("art"), artworkType: 1 };
+    const keyArt = { ...picture("key"), artworkType: 2 };
+
+    expect(pickBackground([art, keyArt], [picture("shot")])).toBe("key");
   });
 
-  it("falls back to an artwork", () => {
-    expect(pickBackground([], [picture("art")])).toBe("art");
+  it("takes a screenshot over any other artwork", () => {
+    expect(pickBackground([picture("art")], [picture("shot")])).toBe("shot");
+  });
+
+  it("falls back to an artwork, but not to a logo or an infographic", () => {
+    expect(pickBackground([picture("art")], [])).toBe("art");
+    const notScenic = [5, 7, 8, 12].map((artworkType) => ({ ...picture("no"), artworkType }));
+    expect(pickBackground(notScenic, [])).toBeUndefined();
   });
 
   it("skips animated and narrow pictures", () => {
-    const screenshots = [picture("gif", 1920, true), picture("narrow", 1279)];
+    const artworks = [picture("gif", 1920, true), picture("narrow", 1279)];
 
-    expect(pickBackground(screenshots, [picture("wide", 1280)])).toBe("wide");
+    expect(pickBackground(artworks, [picture("wide", 1280)])).toBe("wide");
   });
 
   it("leaves a game with nothing usable without a background", () => {
     expect(pickBackground([picture("narrow", 800)], [])).toBeUndefined();
+  });
+});
+
+describe("pickLogo", () => {
+  const logo = (id: string, artworkType: number, alpha = true) => ({
+    imageId: id,
+    animated: false,
+    width: 800,
+    artworkType,
+    alpha,
+  });
+
+  it("prefers white, which reads on any background", () => {
+    expect(pickLogo([logo("color", 7), logo("white", 5)])).toBe("white");
+  });
+
+  it("falls back to a colour logo", () => {
+    expect(pickLogo([logo("art", 1), logo("color", 7)])).toBe("color");
+  });
+
+  it("leaves out black logos and files without transparency", () => {
+    expect(pickLogo([logo("black", 6), logo("opaque", 7, false)])).toBeUndefined();
   });
 });

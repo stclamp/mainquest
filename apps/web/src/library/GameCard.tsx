@@ -1,10 +1,10 @@
 import type { LibraryItem, SearchGame } from "@mainquest/contracts";
 import type { EntryState } from "@mainquest/domain";
-import { CoverImage, CoverItem, Stars } from "@mainquest/ui";
+import { CoverImage, CoverItem, GameListRow, Stars } from "@mainquest/ui";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { memo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { CoverRouterLink } from "../shell/links.js";
+import { CoverNameRouterLink, CoverRouterLink } from "../shell/links.js";
 import { shownKey } from "./queries.js";
 import { QuickStatus } from "./QuickStatus.js";
 
@@ -46,13 +46,15 @@ interface CardProps {
   coverUrl: string | null;
   entry: EntryState | null;
   caption: ReactNode;
+  showName?: boolean;
   onFocus?: (() => void) | undefined;
 }
 
-function Card({ gameId, name, coverUrl, entry, caption, onFocus }: CardProps) {
+function Card({ gameId, name, coverUrl, entry, caption, showName, onFocus }: CardProps) {
   return (
     <CoverItem
       {...(onFocus ? { onFocus } : {})}
+      title={showName ? name : undefined}
       cover={
         <CoverRouterLink to="/games/$gameId" params={{ gameId }} aria-label={name} title={name}>
           <CoverImage src={coverUrl} name={name} />
@@ -66,22 +68,54 @@ function Card({ gameId, name, coverUrl, entry, caption, onFocus }: CardProps) {
 
 interface GameCardProps {
   game: LibraryItem;
+  showName: boolean;
   onFocus?: (() => void) | undefined;
 }
 
 // One game changing must not render the 800 others.
-export const GameCard = memo(function GameCard({ game, onFocus }: GameCardProps) {
+export const GameCard = memo(function GameCard({ game, showName, onFocus }: GameCardProps) {
   const { gameId, name, coverUrl, status, rating } = game;
-  const entry = { status, rating };
+  const ratingLabel = useRatingLabel();
 
   return (
     <Card
       gameId={gameId}
       name={name}
       coverUrl={coverUrl}
-      entry={entry}
-      caption={<EntrySummary {...entry} />}
+      entry={{ status, rating }}
+      caption={rating === null ? null : <Stars value={rating} label={ratingLabel(rating)} />}
+      showName={showName}
       onFocus={onFocus}
+    />
+  );
+});
+
+interface GameRowProps {
+  game: LibraryItem;
+  onFocus?: (() => void) | undefined;
+}
+
+export const GameRow = memo(function GameRow({ game, onFocus }: GameRowProps) {
+  const { t } = useTranslation();
+  const { gameId, name, coverUrl, releaseYear, status, rating } = game;
+  const ratingLabel = useRatingLabel();
+
+  return (
+    <GameListRow
+      {...(onFocus ? { onFocus } : {})}
+      // The name is right beside it, and a screen reader shouldn't hear it twice.
+      cover={<CoverImage src={coverUrl} name="" />}
+      name={
+        <CoverNameRouterLink to="/games/$gameId" params={{ gameId }}>
+          {name}
+        </CoverNameRouterLink>
+      }
+      year={releaseYear}
+      status={t(`library.status.${status}`)}
+      rating={rating === null ? null : <Stars value={rating} label={ratingLabel(rating)} />}
+      button={
+        <QuickStatus gameId={gameId} name={name} entry={{ status, rating }} onCover={false} />
+      }
     />
   );
 });

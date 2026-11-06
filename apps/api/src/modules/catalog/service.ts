@@ -2,7 +2,7 @@ import { SEARCH_LIMIT_MAX } from "@mainquest/contracts";
 import type { GameSummary, ImageKind } from "@mainquest/contracts";
 import { findEntries, findGame, findGames, saveIgdbGames } from "@mainquest/db";
 import type { Db, NewIgdbGame } from "@mainquest/db";
-import { pickBackground, rankSearchResults } from "@mainquest/domain";
+import { pickBackground, pickLogo, rankSearchResults } from "@mainquest/domain";
 import { createIgdbClient, IgdbError } from "../../providers/igdb.js";
 import type { IgdbGame } from "../../providers/igdb.js";
 import type { Fetch } from "../../providers/key-check.js";
@@ -28,7 +28,8 @@ function toRow(game: IgdbGame): NewIgdbGame {
     summary: game.summary ?? null,
     igdbUrl: game.url,
     coverImageId: game.coverImageId ?? null,
-    backgroundImageId: pickBackground(game.screenshots, game.artworks) ?? null,
+    backgroundImageId: pickBackground(game.artworks, game.screenshots) ?? null,
+    logoImageId: pickLogo(game.artworks) ?? null,
   };
 }
 
@@ -95,6 +96,7 @@ export function createCatalog({ db, keys, fetch }: CatalogOptions) {
         igdbUrl: game.igdbUrl,
         coverUrl: imageUrl("covers", game.coverImageId),
         backgroundUrl: imageUrl("backgrounds", game.backgroundImageId),
+        logoUrl: imageUrl("logos", game.logoImageId),
         fetchedAt: game.fetchedAt.toISOString(),
       };
     },

@@ -1,5 +1,5 @@
 import { randomUUIDv7 } from "node:crypto";
-import { and, count, eq, inArray, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 import type { Db } from "./client.js";
 import { game, libraryEntry } from "./schema.js";
@@ -100,6 +100,29 @@ const ownEntry = (userId: string, gameId: string) =>
 
 export function findEntry(db: Db, userId: string, gameId: string) {
   return db.select().from(libraryEntry).where(ownEntry(userId, gameId)).get();
+}
+
+/** The game someone is most likely in the middle of, among those with a picture to show. */
+export function findSpotlight(db: Db, userId: string) {
+  return db
+    .select({
+      gameId: game.id,
+      name: game.name,
+      backgroundImageId: game.backgroundImageId,
+      logoImageId: game.logoImageId,
+    })
+    .from(libraryEntry)
+    .innerJoin(game, eq(libraryEntry.gameId, game.id))
+    .where(
+      and(
+        eq(libraryEntry.userId, userId),
+        eq(libraryEntry.status, "playing"),
+        isNotNull(game.backgroundImageId),
+      ),
+    )
+    .orderBy(desc(libraryEntry.updatedAt))
+    .limit(1)
+    .get();
 }
 
 export function findEntries(db: Db, userId: string, gameIds: string[]) {

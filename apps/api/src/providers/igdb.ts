@@ -28,6 +28,8 @@ const FIELDS = [
   "artworks.image_id",
   "artworks.animated",
   "artworks.width",
+  "artworks.artwork_type",
+  "artworks.alpha_channel",
   "screenshots.image_id",
   "screenshots.animated",
   "screenshots.width",
@@ -69,6 +71,8 @@ interface RawPicture {
   image_id?: string;
   animated?: boolean;
   width?: number;
+  artwork_type?: number;
+  alpha_channel?: boolean;
 }
 
 interface RawGame {
@@ -86,9 +90,12 @@ interface RawGame {
 }
 
 function toPictures(raw: RawPicture[] = []): Picture[] {
-  return raw.flatMap(({ image_id: imageId, animated = false, width = 0 }) =>
-    imageId === undefined ? [] : [{ imageId, animated, width }],
-  );
+  return raw.flatMap((picture) => {
+    const { image_id: imageId, animated = false, width = 0 } = picture;
+    if (imageId === undefined) return [];
+    const { artwork_type: artworkType, alpha_channel: alpha } = picture;
+    return [{ imageId, animated, width, artworkType, alpha }];
+  });
 }
 
 /** Nothing guarantees these two, and one incomplete game shouldn't cost the whole answer. */
