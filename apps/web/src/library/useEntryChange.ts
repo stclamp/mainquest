@@ -27,6 +27,8 @@ interface Tracked {
   shown: State;
   /** Whether a change on its way made this game new to the collection. */
   wasAdded?: boolean;
+  /** The whole record of a game being removed, which holds the note a state can't. */
+  removed?: LibraryEntry | undefined;
 }
 
 const trackedByClient = new WeakMap<QueryClient, Map<string, Tracked>>();
@@ -148,6 +150,7 @@ export function useEntryChange({ gameId, entry, onFailed }: EntryChangeOptions) 
       }
       const current = tracked.get(gameId);
       if (current && stoppedGrid) current.wasAdded = true;
+      if (current && !change) current.removed = queryClient.getQueryData(entryKey(gameId));
       const shown = current?.shown ?? null;
       moveTo(change ? (applyEntryChange(shown ?? undefined, change) ?? null) : null);
     },
@@ -156,6 +159,7 @@ export function useEntryChange({ gameId, entry, onFailed }: EntryChangeOptions) 
       if (!current) return;
       const wasNew = current.confirmed === null;
       current.confirmed = saved && stateOf(saved);
+      if (!saved) current.removed = undefined;
       if (isLastChange()) moveTo(current.confirmed);
       if (wasNew && saved) current.wasAdded = true;
       // Lists loaded earlier either lack a game that is new or hold one that has gone.
@@ -175,8 +179,16 @@ export function useEntryChange({ gameId, entry, onFailed }: EntryChangeOptions) 
     },
     onSettled: () => {
       if (!isLastChange()) return;
+      const last = tracked.get(gameId);
+      // The game stayed, and without the network nothing else can bring its note back.
+      if (last?.removed && last.confirmed) {
+        queryClient.setQueryData<LibraryEntry>(entryKey(gameId), {
+          ...last.removed,
+          ...last.confirmed,
+        });
+      }
       // Waits for the last change, which would otherwise cancel this request.
-      if (tracked.get(gameId)?.wasAdded) reloadOpenListsAfterAdding(queryClient);
+      if (last?.wasAdded) reloadOpenListsAfterAdding(queryClient);
       tracked.delete(gameId);
       void queryClient.invalidateQueries({ queryKey: COUNTS_KEY });
     },

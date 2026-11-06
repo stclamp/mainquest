@@ -6,7 +6,7 @@ export const catalogRouter = {
   ),
 
   game: signedIn.catalog.game.handler(({ context, input, errors }) => {
-    const game = context.catalog.game(input.gameId, context.session.user.id);
+    const game = context.catalog.game(input.gameId);
     if (game === undefined) throw errors.GAME_NOT_FOUND();
     return game;
   }),

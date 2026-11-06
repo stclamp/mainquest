@@ -17,6 +17,19 @@ describe("createApiClient", () => {
     expect(request.url).toBe("http://localhost/api/system/ping?message=hi");
   });
 
+  it("lets a request outlive the page when asked to", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(() =>
+      Promise.resolve(Response.json({ message: "hi", at })),
+    );
+    const client = createApiClient({ url: "http://localhost/api", fetch });
+
+    await client.system.ping({ message: "hi" }, { context: { keepalive: true } });
+    await client.system.ping({ message: "hi" });
+
+    expect(fetch.mock.calls[0]?.[1]?.keepalive).toBe(true);
+    expect(fetch.mock.calls[1]?.[1]?.keepalive).toBeUndefined();
+  });
+
   it("takes its types from the contract", () => {
     const client = createApiClient({ url: "http://localhost/api", fetch: vi.fn() });
 

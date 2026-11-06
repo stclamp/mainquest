@@ -26,14 +26,7 @@ export {
   verification,
 } from "./schema.js";
 export type { GamePlatform } from "./schema.js";
-export {
-  findGame,
-  findGames,
-  isBackgroundInLibrary,
-  isCoverKnown,
-  isInLibrary,
-  saveIgdbGames,
-} from "./games.js";
+export { findGame, findGames, isBackgroundKnown, isCoverKnown, saveIgdbGames } from "./games.js";
 export type { NewIgdbGame } from "./games.js";
 export {
   countEntries,

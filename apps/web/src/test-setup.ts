@@ -12,3 +12,16 @@ window.IntersectionObserver = class {
 } as unknown as typeof IntersectionObserver;
 
 afterEach(cleanup);
+
+// Not in jsdom, and nothing here changes size anyway.
+globalThis.ResizeObserver = class {
+  observe() {
+    return undefined;
+  }
+  unobserve() {
+    return undefined;
+  }
+  disconnect() {
+    return undefined;
+  }
+};

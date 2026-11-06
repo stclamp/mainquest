@@ -678,11 +678,11 @@ describe("the game page", () => {
       fake.library.set.mockResolvedValue(saved("1", { status: "completed", rating: 8 }));
     });
 
-    await user.click(await screen.findByRole("button", { name: "Hades: add to my games" }));
+    await user.click(await screen.findByRole("button", { name: "Add to my games" }));
     await user.click(await screen.findByRole("radio", { name: "4 of 5" }));
 
     expect(api.library.set).toHaveBeenCalledWith({ gameId: "1", rating: 8 });
-    expect(await screen.findByRole("button", { name: "Hades: status and rating" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /Completed/ })).toBeTruthy();
   });
 });
 
@@ -697,13 +697,13 @@ describe("coming back after the first game was added", () => {
     act(() => {
       history.push("/games/1");
     });
-    await user.click(await screen.findByRole("button", { name: "Hades: add to my games" }));
+    await user.click(await screen.findByRole("button", { name: "Add to my games" }));
     await user.click(await screen.findByRole("radio", { name: "Want" }));
     await user.keyboard("{Escape}");
     await waitFor(() => {
       expect(api.library.set).toHaveBeenCalled();
     });
-    await screen.findByRole("button", { name: "Hades: status and rating" });
+    await screen.findByRole("button", { name: /Want/ });
     act(() => {
       history.back();
     });

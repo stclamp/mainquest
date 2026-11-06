@@ -19,18 +19,18 @@ describe("rankSearchResults", () => {
 });
 
 describe("pickBackground", () => {
-  it("prefers an artwork", () => {
-    expect(pickBackground([picture("art")], [picture("shot")])).toBe("art");
+  it("prefers a screenshot", () => {
+    expect(pickBackground([picture("shot")], [picture("art")])).toBe("shot");
   });
 
-  it("falls back to a screenshot", () => {
-    expect(pickBackground([], [picture("shot")])).toBe("shot");
+  it("falls back to an artwork", () => {
+    expect(pickBackground([], [picture("art")])).toBe("art");
   });
 
   it("skips animated and narrow pictures", () => {
-    const artworks = [picture("gif", 1920, true), picture("narrow", 1279)];
+    const screenshots = [picture("gif", 1920, true), picture("narrow", 1279)];
 
-    expect(pickBackground(artworks, [picture("wide", 1280)])).toBe("wide");
+    expect(pickBackground(screenshots, [picture("wide", 1280)])).toBe("wide");
   });
 
   it("leaves a game with nothing usable without a background", () => {
