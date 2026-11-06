@@ -4,7 +4,12 @@ import type { ContractRouterClient } from "@orpc/contract";
 import type { JsonifiedClient } from "@orpc/openapi-client";
 import { OpenAPILink } from "@orpc/openapi-client/fetch";
 
-export type ApiClient = JsonifiedClient<ContractRouterClient<typeof contract>>;
+export interface ApiContext {
+  /** Lets a request finish after the page that sent it has gone. */
+  keepalive?: boolean;
+}
+
+export type ApiClient = JsonifiedClient<ContractRouterClient<typeof contract, ApiContext>>;
 
 interface ApiClientOptions {
   url: string;
@@ -19,9 +24,10 @@ export function createApiClient({
   onSessionLost,
 }: ApiClientOptions): ApiClient {
   return createORPCClient(
-    new OpenAPILink(contract, {
+    new OpenAPILink<ApiContext>(contract, {
       url,
-      fetch: (request, init) => fetch(request, init),
+      fetch: (request, init, { context }) =>
+        fetch(request, context.keepalive ? { ...init, keepalive: true } : init),
       interceptors: [
         onError((error) => {
           if (error instanceof ORPCError && error.code === "UNAUTHORIZED") onSessionLost?.();

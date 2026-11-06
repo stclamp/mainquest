@@ -35,6 +35,19 @@ export {
   Tabs,
 } from "./Library.js";
 export {
+  GameBanner,
+  GameBody,
+  GameColumn,
+  GameFoot,
+  GameHead,
+  GameLine,
+  GameSkeleton,
+  GameStatusButton,
+  GameTitle,
+  LongText,
+  NoteField,
+} from "./Game.js";
+export {
   ActionRow,
   MutedText,
   PageTitle,

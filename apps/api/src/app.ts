@@ -1,5 +1,5 @@
 import { contract, imageIdSchema, imageKindSchema } from "@mainquest/contracts";
-import { isBackgroundInLibrary, isCoverKnown } from "@mainquest/db";
+import { isBackgroundKnown, isCoverKnown } from "@mainquest/db";
 import type { Db } from "@mainquest/db";
 import { OpenAPIGenerator } from "@orpc/openapi";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
@@ -116,9 +116,7 @@ export function createApp({
     if (!kind.success || !imageId.success) return c.notFound();
 
     const allowed =
-      kind.data === "covers"
-        ? isCoverKnown(db, imageId.data)
-        : isBackgroundInLibrary(db, session.user.id, imageId.data);
+      kind.data === "covers" ? isCoverKnown(db, imageId.data) : isBackgroundKnown(db, imageId.data);
     const bytes = allowed ? await images.read(kind.data, imageId.data) : undefined;
     if (bytes === undefined) return c.notFound();
 

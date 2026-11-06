@@ -1,0 +1,280 @@
+.banner {
+  /* A wide window would otherwise leave only a thin slice of the picture. */
+  --banner-height: clamp(280px, calc(35.7vw - 234px), 480px);
+
+  height: var(--banner-height);
+  /* Meets the header: the gap above a screen's content would show as a stripe here. */
+  margin-top: calc(-1 * var(--space-8));
+}
+
+/* Sized by the page and not by its column, so it reaches both edges of the window. Unlike
+   100vw this leaves out the scrollbar, which would otherwise scroll the page sideways. */
+.bannerFill {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: var(--banner-height);
+  overflow: hidden;
+  background: var(--surface-2);
+}
+
+.bannerImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* Faces tend to sit in the upper part of a frame. */
+  object-position: center 25%;
+}
+
+.bannerFill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  /* Darkens towards the page itself, so no colour comes from the picture. */
+  background: linear-gradient(to bottom, rgba(15, 16, 18, 0.1) 30%, var(--bg));
+}
+
+.head {
+  position: relative;
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: var(--space-24);
+  align-items: start;
+  padding-top: var(--space-16);
+}
+
+.banner + .head .cover {
+  margin-top: -120px;
+}
+
+.cover {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border-radius: var(--radius-4);
+  background: var(--surface-2);
+}
+
+.info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-22);
+  font-weight: var(--weight-semibold);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.line {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--font-13);
+}
+
+.statusButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 44px;
+  margin-top: var(--space-8);
+  padding: 0 var(--space-12);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-6);
+  background: none;
+  color: var(--text);
+  transition:
+    color var(--transition),
+    background-color var(--transition);
+}
+
+.statusButton:hover {
+  background: var(--hover);
+  color: var(--text-strong);
+}
+
+.statusIcon {
+  width: 18px;
+  height: 18px;
+}
+
+.body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-32);
+  margin-top: var(--space-32);
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+/* A game outside the collection has no note, and the text shouldn't run across the page. */
+.column:only-child {
+  grid-column: 1 / -1;
+  max-width: 720px;
+}
+
+.text,
+.textCut {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.textCut {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  line-clamp: 6;
+}
+
+.more {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font-size: var(--font-13);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.more:hover {
+  color: var(--text-strong);
+}
+
+.note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  width: 100%;
+}
+
+.noteLabel {
+  font-size: var(--font-15);
+  font-weight: var(--weight-medium);
+}
+
+.noteInput {
+  width: 100%;
+  min-height: 120px;
+  /* A long note scrolls inside, so the removal button stays within reach. */
+  max-height: 480px;
+  padding: var(--space-8) var(--space-12);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-6);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  line-height: 1.45;
+  resize: vertical;
+  field-sizing: content;
+}
+
+.noteFoot {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-16);
+  min-height: 44px;
+  color: var(--text-2);
+  font-size: var(--font-13);
+}
+
+.noteMessage {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.noteCounter {
+  flex: none;
+  align-self: center;
+  color: var(--text-3);
+}
+
+.foot {
+  margin-top: var(--space-32);
+  padding-top: var(--space-8);
+  border-top: 1px solid var(--border);
+}
+
+.skeleton {
+  opacity: 0;
+  animation: appear 1ms 200ms forwards;
+}
+
+@keyframes appear {
+  to {
+    opacity: 1;
+  }
+}
+
+.coverSkeleton {
+  height: 100%;
+}
+
+.titleSkeleton,
+.lineSkeleton,
+.buttonSkeleton {
+  border-radius: var(--radius-4);
+  background: var(--surface);
+}
+
+.titleSkeleton {
+  width: min(320px, 100%);
+  height: 28px;
+}
+
+.lineSkeleton {
+  width: min(200px, 100%);
+  height: 18px;
+}
+
+.buttonSkeleton {
+  width: 160px;
+  height: 44px;
+  margin-top: var(--space-8);
+}
+
+@media (max-width: 767px) {
+  .banner {
+    --banner-height: 160px;
+  }
+
+  .head {
+    grid-template-columns: 120px minmax(0, 1fr);
+    gap: var(--space-16);
+  }
+
+  .banner + .head .cover {
+    margin-top: -64px;
+  }
+
+  .body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-24);
+    margin-top: var(--space-24);
+  }
+
+  .noteInput {
+    font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .statusButton {
+    transition: none;
+  }
+}

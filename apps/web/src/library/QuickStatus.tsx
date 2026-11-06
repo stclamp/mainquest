@@ -1,19 +1,10 @@
 import type { EntryChange, EntryState } from "@mainquest/domain";
-import {
-  Button,
-  Dialog,
-  DialogActions,
-  MutedText,
-  PanelMessage,
-  Popover,
-  QuickButton,
-  RatingInput,
-  StatusOptions,
-} from "@mainquest/ui";
-import { useEffect, useRef, useState } from "react";
+import { PanelMessage, Popover, QuickButton, RatingInput, StatusOptions } from "@mainquest/ui";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "../auth/session.js";
 import { entryOptions } from "./queries.js";
+import { RemoveDialog } from "./RemoveDialog.js";
 import { useReportSaveFailed } from "./SaveNotice.js";
 import { useEntryChange } from "./useEntryChange.js";
 
@@ -114,32 +105,16 @@ function QuickPanel({ gameId, name, entry }: PanelProps) {
         clearLabel={t("library.clearRating")}
       />
       <PanelMessage>{saveFailed ? t("library.notSaved") : null}</PanelMessage>
-      <Dialog
-        title={t("library.removeTitle", { name })}
+      <RemoveDialog
+        name={name}
         open={isAsking}
         onOpenChange={setIsAsking}
         returnFocus={returnFocus}
-      >
-        <MutedText>{t("library.removeHint")}</MutedText>
-        <DialogActions>
-          <Button
-            variant="danger"
-            onClick={() => {
-              setIsAsking(false);
-              remove();
-            }}
-          >
-            {t("library.remove")}
-          </Button>
-          <Button
-            onClick={() => {
-              setIsAsking(false);
-            }}
-          >
-            {t("library.cancel")}
-          </Button>
-        </DialogActions>
-      </Dialog>
+        onConfirm={() => {
+          setIsAsking(false);
+          remove();
+        }}
+      />
     </>
   );
 }
@@ -150,9 +125,11 @@ interface QuickStatusProps {
   entry: EntryState | null;
   /** Whether the button sits over a cover. */
   onCover?: boolean;
+  /** Replaces the small round button, where there is room to say what is chosen. */
+  trigger?: ReactElement;
 }
 
-export function QuickStatus({ gameId, name, entry, onCover }: QuickStatusProps) {
+export function QuickStatus({ gameId, name, entry, onCover, trigger }: QuickStatusProps) {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const label = t(entry ? "library.quick" : "library.add", { name });
@@ -181,11 +158,13 @@ export function QuickStatus({ gameId, name, entry, onCover }: QuickStatusProps) 
       open={isOpen}
       onOpenChange={setIsOpen}
       trigger={
-        <QuickButton
-          aria-label={label}
-          isNew={entry === null}
-          {...(onCover === undefined ? {} : { onCover })}
-        />
+        trigger ?? (
+          <QuickButton
+            aria-label={label}
+            isNew={entry === null}
+            {...(onCover === undefined ? {} : { onCover })}
+          />
+        )
       }
     >
       <QuickPanel gameId={gameId} name={name} entry={entry} />

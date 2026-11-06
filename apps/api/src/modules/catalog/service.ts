@@ -1,6 +1,6 @@
 import { SEARCH_LIMIT_MAX } from "@mainquest/contracts";
 import type { GameSummary, ImageKind } from "@mainquest/contracts";
-import { findEntries, findGame, findGames, isInLibrary, saveIgdbGames } from "@mainquest/db";
+import { findEntries, findGame, findGames, saveIgdbGames } from "@mainquest/db";
 import type { Db, NewIgdbGame } from "@mainquest/db";
 import { pickBackground, rankSearchResults } from "@mainquest/domain";
 import { createIgdbClient, IgdbError } from "../../providers/igdb.js";
@@ -28,7 +28,7 @@ function toRow(game: IgdbGame): NewIgdbGame {
     summary: game.summary ?? null,
     igdbUrl: game.url,
     coverImageId: game.coverImageId ?? null,
-    backgroundImageId: pickBackground(game.artworks, game.screenshots) ?? null,
+    backgroundImageId: pickBackground(game.screenshots, game.artworks) ?? null,
   };
 }
 
@@ -82,7 +82,7 @@ export function createCatalog({ db, keys, fetch }: CatalogOptions) {
       }
     },
 
-    game(gameId: string, userId: string) {
+    game(gameId: string) {
       const game = findGame(db, gameId);
       if (game === undefined) return undefined;
       return {
@@ -94,10 +94,7 @@ export function createCatalog({ db, keys, fetch }: CatalogOptions) {
         summary: game.summary,
         igdbUrl: game.igdbUrl,
         coverUrl: imageUrl("covers", game.coverImageId),
-        // Backgrounds are only served for games in the person's collection.
-        backgroundUrl: isInLibrary(db, userId, game.id)
-          ? imageUrl("backgrounds", game.backgroundImageId)
-          : null,
+        backgroundUrl: imageUrl("backgrounds", game.backgroundImageId),
         fetchedAt: game.fetchedAt.toISOString(),
       };
     },

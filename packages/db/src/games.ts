@@ -1,7 +1,7 @@
 import { randomUUIDv7 } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import type { Db } from "./client.js";
-import { game, gameExternalId, libraryEntry } from "./schema.js";
+import { game, gameExternalId } from "./schema.js";
 
 const PROVIDER_IGDB = "igdb";
 
@@ -63,21 +63,11 @@ export function isCoverKnown(db: Db, imageId: string): boolean {
   return row !== undefined;
 }
 
-export function isInLibrary(db: Db, userId: string, gameId: string): boolean {
+export function isBackgroundKnown(db: Db, imageId: string): boolean {
   const row = db
-    .select({ id: libraryEntry.id })
-    .from(libraryEntry)
-    .where(and(eq(libraryEntry.userId, userId), eq(libraryEntry.gameId, gameId)))
-    .get();
-  return row !== undefined;
-}
-
-export function isBackgroundInLibrary(db: Db, userId: string, imageId: string): boolean {
-  const row = db
-    .select({ id: libraryEntry.id })
-    .from(libraryEntry)
-    .innerJoin(game, eq(libraryEntry.gameId, game.id))
-    .where(and(eq(libraryEntry.userId, userId), eq(game.backgroundImageId, imageId)))
+    .select({ id: game.id })
+    .from(game)
+    .where(eq(game.backgroundImageId, imageId))
     .limit(1)
     .get();
   return row !== undefined;

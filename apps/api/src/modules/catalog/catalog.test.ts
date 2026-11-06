@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { game, gameExternalId, libraryEntry, user } from "@mainquest/db";
+import { game, gameExternalId, libraryEntry } from "@mainquest/db";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestServer } from "../../test-server.js";
@@ -108,8 +108,6 @@ const addToLibrary = (gameId: string, userId: string) => {
     })
     .run();
 };
-
-const adminId = () => server.db.select({ id: user.id }).from(user).get()?.id ?? "";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -402,11 +400,8 @@ describe("catalog.game", () => {
       platforms: [{ slug: "win", name: "PC (Microsoft Windows)" }],
       igdbUrl: "https://www.igdb.com/games/1",
       coverUrl: null,
-      backgroundUrl: null,
+      backgroundUrl: "/api/images/backgrounds/ar1",
     });
-
-    addToLibrary(id, adminId());
-    expect((await open(id)).body.backgroundUrl).toBe("/api/images/backgrounds/ar1");
   });
 
   it("gives an empty list for a game with no platforms", async () => {
@@ -434,7 +429,6 @@ describe("images", () => {
     outside.calls.images.length = 0;
   });
 
-  const gameId = () => server.db.select({ id: game.id }).from(game).get()?.id ?? "";
   const stored = (kind: string) => {
     const folder = path.join(server.dir, "images", kind);
     return existsSync(folder) ? readdirSync(folder) : [];
@@ -564,24 +558,16 @@ describe("images", () => {
     expect(outside.calls.images).toHaveLength(2);
   });
 
-  it("keeps a background out of reach until the game is in the collection", async () => {
-    expect((await image("backgrounds/sc1")).status).toBe(404);
-    expect(outside.calls.images).toEqual([]);
-
-    addToLibrary(gameId(), adminId());
-
+  it("fetches the background of a game nobody has in their collection", async () => {
     expect((await image("backgrounds/sc1")).status).toBe(200);
     expect(outside.calls.images).toEqual([
       "https://images.igdb.com/igdb/image/upload/t_1080p/sc1.jpg",
     ]);
   });
 
-  it("checks the collection of the person asking, not of anyone else", async () => {
-    addToLibrary(gameId(), adminId());
-    await image("backgrounds/sc1");
-    const member = await server.createMember(cookie);
-
-    expect((await image("backgrounds/sc1", member.cookie)).status).toBe(404);
+  it("doesn't fetch a background no game points to", async () => {
+    expect((await image("backgrounds/sc404")).status).toBe(404);
+    expect(outside.calls.images).toEqual([]);
   });
 });
 

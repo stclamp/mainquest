@@ -26,8 +26,8 @@ export interface Picture {
 
 const MIN_BACKGROUND_WIDTH = 1280;
 
-/** Artworks are made to be looked at, so a screenshot only stands in when there is none. */
-export function pickBackground(artworks: Picture[], screenshots: Picture[]): string | undefined {
+/** Artworks often carry slogans and logos, which a wide crop turns into stray text. */
+export function pickBackground(screenshots: Picture[], artworks: Picture[]): string | undefined {
   const usable = ({ animated, width }: Picture) => !animated && width >= MIN_BACKGROUND_WIDTH;
-  return (artworks.find(usable) ?? screenshots.find(usable))?.imageId;
+  return (screenshots.find(usable) ?? artworks.find(usable))?.imageId;
 }

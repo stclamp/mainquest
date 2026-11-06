@@ -64,6 +64,14 @@ export function entryOptions(api: ApiClient, gameId: string) {
   });
 }
 
+export function gameOptions(api: ApiClient, gameId: string) {
+  return queryOptions({
+    queryKey: ["catalog", "game", gameId],
+    queryFn: () => api.catalog.game({ gameId }),
+    retry: false,
+  });
+}
+
 /** Every list loads afresh the next time it is opened, and the open one stays as it is. */
 export function reloadListsNextTime(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: LIST_KEY, refetchType: "none" });
