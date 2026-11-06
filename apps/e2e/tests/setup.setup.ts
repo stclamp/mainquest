@@ -1,10 +1,11 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test as setup } from "@playwright/test";
-import { ADMIN, SIGNED_IN, WCAG_22_AA } from "./shared.js";
+import { ADMIN, SIGNED_IN, WCAG_22_AA, watchPolicyViolations } from "./shared.js";
 
 // The server starts empty and only one person can ever go through this, so it runs
 // once ahead of the other tests, which reuse the session it leaves behind.
 setup("creates the first account", async ({ page }) => {
+  const policyViolations = watchPolicyViolations(page);
   await page.goto("/stats");
   await expect(page).toHaveURL(/\/setup$/);
   await expect(page.getByRole("main")).toBeVisible();
@@ -23,5 +24,6 @@ setup("creates the first account", async ({ page }) => {
   await page.getByRole("button", { name: "Skip" }).click();
 
   await expect(page.getByRole("heading", { name: "My games" })).toBeVisible();
+  expect(policyViolations).toEqual([]);
   await page.context().storageState({ path: SIGNED_IN });
 });
