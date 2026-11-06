@@ -123,12 +123,14 @@ export const game = sqliteTable(
     igdbUrl: text("igdb_url").notNull(),
     coverImageId: text("cover_image_id"),
     backgroundImageId: text("background_image_id"),
+    logoImageId: text("logo_image_id"),
     fetchedAt: integer("fetched_at", { mode: "timestamp_ms" }).notNull(),
   },
   (table) => [
     // Every image request looks its ID up, and a page of covers is many requests.
     index("game_cover_image_id_idx").on(table.coverImageId),
     index("game_background_image_id_idx").on(table.backgroundImageId),
+    index("game_logo_image_id_idx").on(table.logoImageId),
   ],
 );
 
@@ -168,3 +170,14 @@ export const libraryEntry = sqliteTable(
     index("library_entry_user_updated_idx").on(table.userId, table.updatedAt),
   ],
 );
+
+// Apart from `user`, whose columns belong to the auth library.
+export const userSetting = sqliteTable("user_setting", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  libraryView: text("library_view", { enum: ["grid6", "grid5", "list"] })
+    .notNull()
+    .default("grid6"),
+  showNames: integer("show_names", { mode: "boolean" }).notNull().default(false),
+});

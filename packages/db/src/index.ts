@@ -26,20 +26,35 @@ export {
   verification,
 } from "./schema.js";
 export type { GamePlatform } from "./schema.js";
-export { findGame, findGames, isBackgroundKnown, isCoverKnown, saveIgdbGames } from "./games.js";
+export {
+  findGame,
+  findGames,
+  isBackgroundKnown,
+  isCoverKnown,
+  isLogoKnown,
+  saveIgdbGames,
+} from "./games.js";
 export type { NewIgdbGame } from "./games.js";
 export {
   countEntries,
   deleteEntry,
   findEntries,
   findEntry,
+  findSpotlight,
   insertEntry,
   listEntries,
   updateEntry,
   updateEntryNote,
 } from "./library.js";
 export type { EntryFields, EntryListOptions, EntryPosition } from "./library.js";
-export { deleteSetting, getSetting, setSetting } from "./settings.js";
+export {
+  deleteSetting,
+  getSetting,
+  getUserSetting,
+  setSetting,
+  setUserSetting,
+} from "./settings.js";
+export type { UserSetting } from "./settings.js";
 export { findUserIdByEmail, hasUsers, listUsers } from "./users.js";
 export type { MigrateOptions } from "./migrate.js";
 

@@ -25,8 +25,12 @@
   --font-15: 15px;
   --font-18: 18px;
   --font-22: 22px;
+  --font-36: 36px;
+  --font-44: 44px;
+  --font-64: 64px;
   --weight-medium: 500;
   --weight-semibold: 600;
+  --weight-bold: 700;
 
   --space-4: 4px;
   --space-8: 8px;
@@ -41,11 +45,17 @@
   --radius-4: 4px;
   --radius-6: 6px;
   --radius-8: 8px;
+  --radius-10: 10px;
 
   --shadow-popup: 0 16px 40px rgba(0, 0, 0, 0.5);
+  --shadow-cover: 0 20px 48px rgba(0, 0, 0, 0.5);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.24);
+  --on-picture: rgba(255, 255, 255, 0.86);
+  --on-picture-empty: rgba(255, 255, 255, 0.3);
   --transition: 150ms ease;
 
   --content-width: 1320px;
   --page-gutter: clamp(16px, 3vw, 32px);
   --bottom-nav-height: 60px;
+  --top-bar-height: 68px;
 }

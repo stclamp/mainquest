@@ -63,6 +63,16 @@ export function isCoverKnown(db: Db, imageId: string): boolean {
   return row !== undefined;
 }
 
+export function isLogoKnown(db: Db, imageId: string): boolean {
+  const row = db
+    .select({ id: game.id })
+    .from(game)
+    .where(eq(game.logoImageId, imageId))
+    .limit(1)
+    .get();
+  return row !== undefined;
+}
+
 export function isBackgroundKnown(db: Db, imageId: string): boolean {
   const row = db
     .select({ id: game.id })

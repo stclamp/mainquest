@@ -1,4 +1,7 @@
 .bar {
+  position: relative;
+  /* Above the block over the picture, for the search list that opens from here. */
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: var(--space-12) var(--space-24);
@@ -31,16 +34,23 @@
   font-weight: var(--weight-medium);
 }
 
+/* Over a picture a thin grey would sink into it. */
+:global(body):has([data-hero]) .link:not([aria-current="page"]) {
+  color: var(--on-picture);
+}
+
 .tools {
   display: flex;
   flex: 1;
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-24);
+  min-width: 0;
 }
 
 .avatar {
   display: grid;
+  flex: none;
   place-items: center;
   width: 36px;
   height: 36px;

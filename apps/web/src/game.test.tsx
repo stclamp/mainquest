@@ -53,7 +53,7 @@ async function open(game: object = GAME, entry: object | null = ENTRY) {
   return { api, router, container, queryClient, user: userEvent.setup() };
 }
 
-const noteField = () => screen.findByRole("textbox", { name: "Note" });
+const noteField = () => screen.findByRole("textbox", { name: "My note" });
 const banner = (container: HTMLElement) =>
   container.querySelector('img[src="/api/images/backgrounds/ar1"]');
 
@@ -71,7 +71,8 @@ describe("the page of a game", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: "Hades" })).toBeTruthy();
     expect(screen.getByText("2020 · Role-playing · strange-new-genre")).toBeTruthy();
-    expect(screen.getByText("PC (Microsoft Windows), Nintendo Switch")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "PC (Microsoft Windows)" })).toBeTruthy();
+    expect(screen.getByText("Switch")).toBeTruthy();
     expect(screen.getByText("Defy the god of the dead.")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Data: IGDB" }).getAttribute("href")).toBe(
       GAME.igdbUrl,
@@ -112,11 +113,49 @@ describe("the page of a game", () => {
     expect(banner(container)).toBeNull();
   });
 
-  it("shows the status and rating on its button", async () => {
-    await open();
+  it("shows the status on its button and rates on the picture", async () => {
+    const { api, user } = await open();
+    api.library.set.mockResolvedValue({ ...ENTRY, rating: 8 });
 
-    expect(await screen.findByRole("button", { name: /Playing/ })).toBeTruthy();
-    expect(screen.getByRole("img", { name: "3.5 of 5" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Playing" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "3.5 of 5" })).toHaveProperty("checked", true);
+
+    await user.click(screen.getByRole("radio", { name: "4 of 5" }));
+
+    expect(api.library.set).toHaveBeenCalledWith({ gameId: "7", rating: 8 });
+    expect(screen.getByRole("radio", { name: "4 of 5" })).toHaveProperty("checked", true);
+  });
+
+  it("takes the rating back when refused", async () => {
+    const { api, user } = await open();
+    api.library.set.mockRejectedValueOnce(new Error("down"));
+
+    await user.click(await screen.findByRole("radio", { name: "4 of 5" }));
+
+    expect(await screen.findByText("Not saved. Try again")).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "3.5 of 5" })).toHaveProperty("checked", true);
+  });
+
+  it("uses the logo where there is one, and keeps the heading for readers", async () => {
+    const { container } = await open({ logoUrl: "/api/images/logos/lg1" });
+    await screen.findByRole("heading", { level: 1, name: "Hades" });
+    const logo = container.querySelector('img[src="/api/images/logos/lg1"]');
+
+    expect(logo).toBeTruthy();
+    fireEvent.error(logo ?? window);
+
+    expect(container.querySelector('img[src="/api/images/logos/lg1"]')).toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: "Hades" })).toBeTruthy();
+  });
+
+  it("gives rare platforms in words and counts what doesn't fit", async () => {
+    await open({
+      platforms: ["c64", "zxs", "dos"].map((slug) => ({ slug, name: slug.toUpperCase() })),
+    });
+
+    expect(await screen.findByText("C64")).toBeTruthy();
+    expect(screen.getByText("ZXS")).toBeTruthy();
+    expect(screen.getByText("+1").getAttribute("title")).toBe("DOS");
   });
 
   it("changes the status like the grid does", async () => {
@@ -204,7 +243,7 @@ describe("a game outside the collection", () => {
     api.library.set.mockResolvedValue({ ...ENTRY, status: "want", rating: null, note: "" });
 
     await user.click(await screen.findByRole("button", { name: "Add to my games" }));
-    expect(screen.queryByRole("textbox", { name: "Note" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "My note" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Remove from my games" })).toBeNull();
     expect(banner(container)).toBeTruthy();
 
@@ -470,7 +509,7 @@ describe("removing a game", () => {
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
-    expect(screen.queryByRole("textbox", { name: "Note" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "My note" })).toBeNull();
   });
 
   it("keeps focus on the page once the game has gone", async () => {
@@ -533,7 +572,7 @@ describe("removing a game", () => {
     const dialog = await ask(user);
     await user.click(within(dialog).getByRole("button", { name: "Remove" }));
     await waitFor(() => {
-      expect(screen.queryByRole("textbox", { name: "Note", hidden: true })).toBeNull();
+      expect(screen.queryByRole("textbox", { name: "My note", hidden: true })).toBeNull();
     });
     await act(async () => {
       refused.reject(new Error("down"));

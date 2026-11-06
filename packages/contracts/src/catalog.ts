@@ -5,7 +5,7 @@ import { libraryStatusSchema, ratingSchema } from "./library.js";
 export const SEARCH_LIMIT_MAX = 30;
 
 /** The image route serves files, so it sits outside oRPC and checks its input with these. */
-export const imageKindSchema = z.enum(["covers", "backgrounds"]);
+export const imageKindSchema = z.enum(["covers", "backgrounds", "logos"]);
 export const imageIdSchema = z.string().regex(/^[a-z0-9]+$/);
 export type ImageKind = z.infer<typeof imageKindSchema>;
 
@@ -48,6 +48,7 @@ export const catalogContract = {
         summary: z.string().nullable(),
         igdbUrl: z.string(),
         backgroundUrl: z.string().nullable(),
+        logoUrl: z.string().nullable(),
         fetchedAt: z.iso.datetime(),
       }),
     )

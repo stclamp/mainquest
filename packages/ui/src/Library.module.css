@@ -1,9 +1,11 @@
 .listBar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-8) var(--space-24);
-  border-bottom: 1px solid var(--border);
+  gap: var(--space-8) var(--space-16);
+}
+
+.listBar > :first-child {
+  flex: 1 1 auto;
 }
 
 /* Held back like every skeleton, so that a fast answer replaces it before anything flashes. */
@@ -21,17 +23,19 @@
 
 .listBarSkeleton {
   height: 45px;
-  border-bottom: 1px solid var(--border);
 }
 
 .tabs {
   display: flex;
   flex: 0 1 auto;
-  gap: var(--space-20);
+  gap: var(--space-24);
   min-width: 0;
-  margin-bottom: -1px;
   overflow-x: auto;
   scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .tab {
@@ -40,9 +44,9 @@
   align-items: center;
   gap: 0.25em;
   min-height: 44px;
-  border-bottom: 2px solid transparent;
   color: var(--text-2);
-  font-weight: var(--weight-medium);
+  font-size: var(--font-22);
+  letter-spacing: -0.01em;
   white-space: nowrap;
 }
 
@@ -51,8 +55,8 @@
 }
 
 .tab[aria-current="page"] {
-  border-bottom-color: var(--text);
   color: var(--text-strong);
+  font-weight: var(--weight-semibold);
 }
 
 /* The strip clips what sticks out, and the ring would go with it. */
@@ -61,8 +65,8 @@
 }
 
 .tabCount {
-  color: var(--text-3);
-  font-weight: 400;
+  color: inherit;
+  font-weight: inherit;
 }
 
 .sort {
@@ -90,13 +94,41 @@
 }
 
 .grid,
+.grid5,
 .gridSkeleton {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: var(--space-24) var(--space-16);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--space-24);
   margin: var(--space-20) 0 0;
   padding: 0;
   list-style: none;
+}
+
+.grid5,
+.gridSkeleton5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+@media (max-width: 1100px) {
+  .grid,
+  .gridSkeleton {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+
+  .grid5,
+  .gridSkeleton5 {
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .grid,
+  .grid5,
+  .gridSkeleton,
+  .gridSkeleton5 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-16) var(--space-12);
+  }
 }
 
 .gridSkeletonRow {
@@ -113,13 +145,16 @@
 .cover {
   position: relative;
   aspect-ratio: 3 / 4;
-  border-radius: var(--radius-4);
+  border-radius: var(--radius-10);
   background: var(--surface-2);
+  box-shadow: var(--shadow-cover);
   transition: box-shadow var(--transition);
 }
 
 .cover:hover {
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.45);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.45),
+    var(--shadow-cover);
 }
 
 .coverLink {
@@ -127,7 +162,7 @@
   width: 100%;
   height: 100%;
   overflow: hidden;
-  border-radius: var(--radius-4);
+  border-radius: var(--radius-10);
 }
 
 .image {
@@ -149,6 +184,18 @@
   line-clamp: 2;
 }
 
+.itemTitle {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: var(--space-8) 0 0;
+  font-size: var(--font-14);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
 .caption {
   display: flex;
   align-items: center;
@@ -163,7 +210,7 @@
 .coverSkeleton {
   aspect-ratio: 3 / 4;
   margin-bottom: 27px; /* The caption under a real cover. */
-  border-radius: var(--radius-4);
+  border-radius: var(--radius-10);
   background: var(--surface-2);
 }
 
@@ -287,6 +334,39 @@
 
 .starHalf {
   clip-path: inset(0 50% 0 0);
+}
+
+.ratingOnPicture {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  /* Ten half stars, each wide enough for a finger. */
+  width: 250px;
+}
+
+.ratingOnPicture .ratingStars {
+  flex: none;
+  width: 100%;
+  color: var(--text-strong);
+}
+
+.ratingOnPicture .star .starBack {
+  fill: var(--on-picture-empty);
+}
+
+/* Only the keyboard needs it: a pointer clears a rating by pressing it again. */
+.ratingOnPicture .clearRating {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ratingOnPicture:focus-within .clearRating {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .rating {
@@ -439,5 +519,189 @@
 
   .sortIcon {
     color: var(--text-mid);
+  }
+}
+
+.list {
+  margin: var(--space-16) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.listRow {
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr) 120px 110px 34px;
+  gap: var(--space-20);
+  align-items: center;
+  padding: var(--space-8) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.listCover {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border-radius: var(--radius-6);
+  background: var(--surface-2);
+}
+
+.listCover .noCover {
+  margin: var(--space-4);
+  font-size: 10px;
+}
+
+.listName {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 18px;
+  font-weight: var(--weight-medium);
+}
+
+.listName a:hover {
+  text-decoration: underline;
+}
+
+.listYear {
+  color: var(--text-2);
+  font-size: var(--font-14);
+  font-weight: 400;
+}
+
+.listStatus {
+  color: var(--text-2);
+}
+
+.viewButtons {
+  display: flex;
+  flex: none;
+}
+
+.viewButton,
+.viewButtonWide,
+.viewButtonPhone {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-8);
+  background: none;
+  color: var(--text-2);
+  transition:
+    color var(--transition),
+    background-color var(--transition);
+}
+
+.viewButton svg,
+.viewButtonWide svg,
+.viewButtonPhone svg {
+  width: 18px;
+  height: 18px;
+}
+
+.viewButton:hover,
+.viewButtonWide:hover,
+.viewButtonPhone:hover {
+  color: var(--text-strong);
+}
+
+.viewButton[aria-pressed="true"],
+.viewButtonWide[aria-pressed="true"],
+.viewButtonPhone[aria-pressed="true"] {
+  background: var(--selected);
+  color: var(--text-strong);
+}
+
+@media (min-width: 768px) {
+  .viewButtonPhone {
+    display: none;
+  }
+}
+
+.toggle {
+  flex: none;
+  min-height: 44px;
+  padding: 0 var(--space-8);
+  border: 0;
+  border-radius: var(--radius-8);
+  background: none;
+  color: var(--text-2);
+  font-size: var(--font-13);
+  transition:
+    color var(--transition),
+    background-color var(--transition);
+}
+
+.toggle:hover {
+  color: var(--text-strong);
+}
+
+.toggle[aria-pressed="true"] {
+  background: var(--selected);
+  color: var(--text-strong);
+}
+
+@media (max-width: 767px) {
+  /* The strip fades towards its edge instead of showing a bar. */
+  .tabs {
+    font-size: 18px;
+    mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
+  }
+
+  .tab {
+    font-size: 18px;
+  }
+
+  .viewButtonWide {
+    display: none;
+  }
+
+  /* The tabs take a line of their own, or they'd show only two statuses. */
+  .listBar {
+    flex-wrap: wrap;
+  }
+
+  .listBarSkeleton {
+    height: 96px;
+  }
+
+  .listBar > :first-child {
+    flex: 1 1 100%;
+  }
+
+  .sort {
+    margin-right: auto;
+  }
+
+  .listRow {
+    grid-template-areas:
+      "cover name button"
+      "cover rating button";
+    grid-template-columns: 48px minmax(0, 1fr) 44px;
+    gap: var(--space-4) var(--space-12);
+  }
+
+  .listCover {
+    grid-area: cover;
+  }
+
+  .listName {
+    grid-area: name;
+    font-size: 16px;
+  }
+
+  .listStatus {
+    display: none;
+  }
+
+  .listRating {
+    grid-area: rating;
+    min-height: 14px;
+  }
+
+  .listRow > button {
+    grid-area: button;
   }
 }

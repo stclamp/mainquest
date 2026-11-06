@@ -42,6 +42,7 @@ const GAME = {
   summary: null,
   igdbUrl: "https://www.igdb.com/games/hades",
   backgroundUrl: null,
+  logoUrl: null,
   fetchedAt: "2026-11-06T10:00:00.000Z",
 };
 
@@ -87,6 +88,9 @@ export function createFakeApi(state: Partial<AuthState> = {}) {
       counts: vi.fn(() => Promise.resolve(NO_GAMES)),
       entry: vi.fn(() => Promise.resolve(null)),
       set: vi.fn(() => Promise.resolve(ENTRY)),
+      spotlight: vi.fn(() => Promise.resolve(null)),
+      view: vi.fn(() => Promise.resolve({ view: "grid6", showNames: false })),
+      setView: vi.fn(() => Promise.resolve({ view: "grid6", showNames: false })),
       setNote: vi.fn(() => Promise.resolve({ updatedAt: ENTRY.updatedAt })),
       remove: vi.fn(() => Promise.resolve({})),
     },

@@ -17,6 +17,7 @@ import { useTranslation } from "react-i18next";
 import type { ApiClient } from "./api.js";
 import { normalizePath, safeNext } from "./auth/redirect.js";
 import { authStateOptions } from "./auth/session.js";
+import { spotlightOptions, viewOptions } from "./library/queries.js";
 import type { en } from "./locales/en.js";
 import { Admin } from "./screens/Admin.js";
 import { Game } from "./screens/Game.js";
@@ -121,6 +122,14 @@ const homeRoute = createRoute({
       status: libraryStatusSchema.safeParse(status).data,
       sort: parsedSort === "recent" ? undefined : parsedSort,
     };
+  },
+  // The picture on top and the chosen view decide the whole layout, so a screen that
+  // appeared without them would jump. A failure of either isn't worth stopping for.
+  loader: async ({ context: { api, queryClient } }) => {
+    await Promise.allSettled([
+      queryClient.query(spotlightOptions(api)),
+      queryClient.query(viewOptions(api)),
+    ]);
   },
   component: MyGames,
 });

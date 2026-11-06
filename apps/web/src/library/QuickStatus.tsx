@@ -21,9 +21,11 @@ interface PanelProps {
   gameId: string;
   name: string;
   entry: EntryState | null;
+  /** The rating is set beside the button, so the panel leaves it out. */
+  statusOnly: boolean;
 }
 
-function QuickPanel({ gameId, name, entry }: PanelProps) {
+function QuickPanel({ gameId, name, entry, statusOnly }: PanelProps) {
   const { t, i18n } = useTranslation();
   const { api, queryClient } = useApi();
   const [isAsking, setIsAsking] = useState(false);
@@ -95,15 +97,17 @@ function QuickPanel({ gameId, name, entry }: PanelProps) {
         }}
         onReselect={() => void removeOrAsk()}
       />
-      <RatingInput
-        label={t("library.ratingGroup")}
-        value={entry?.rating ?? null}
-        onChange={(rating) => {
-          save({ rating });
-        }}
-        valueLabel={(value) => t("library.ratingValue", { value: number.format(value / 2) })}
-        clearLabel={t("library.clearRating")}
-      />
+      {statusOnly ? null : (
+        <RatingInput
+          label={t("library.ratingGroup")}
+          value={entry?.rating ?? null}
+          onChange={(rating) => {
+            save({ rating });
+          }}
+          valueLabel={(value) => t("library.ratingValue", { value: number.format(value / 2) })}
+          clearLabel={t("library.clearRating")}
+        />
+      )}
       <PanelMessage>{saveFailed ? t("library.notSaved") : null}</PanelMessage>
       <RemoveDialog
         name={name}
@@ -127,9 +131,17 @@ interface QuickStatusProps {
   onCover?: boolean;
   /** Replaces the small round button, where there is room to say what is chosen. */
   trigger?: ReactElement;
+  statusOnly?: boolean;
 }
 
-export function QuickStatus({ gameId, name, entry, onCover, trigger }: QuickStatusProps) {
+export function QuickStatus({
+  gameId,
+  name,
+  entry,
+  onCover,
+  trigger,
+  statusOnly = false,
+}: QuickStatusProps) {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const label = t(entry ? "library.quick" : "library.add", { name });
@@ -167,7 +179,7 @@ export function QuickStatus({ gameId, name, entry, onCover, trigger }: QuickStat
         )
       }
     >
-      <QuickPanel gameId={gameId} name={name} entry={entry} />
+      <QuickPanel gameId={gameId} name={name} entry={entry} statusOnly={statusOnly} />
     </Popover>
   );
 }

@@ -3,6 +3,9 @@ import {
   ActionRow,
   CoverGrid,
   CoverGridSkeleton,
+  GameList,
+  GameName,
+  Hero,
   ListBar,
   ListBarSkeleton,
   ListMore,
@@ -10,24 +13,37 @@ import {
   Popover,
   PopoverButton,
   PopoverList,
+  Skeleton,
   SortButton,
+  SpotlightCaption,
   Tabs,
   TextButton,
+  ToggleButton,
+  ViewButton,
+  ViewButtons,
 } from "@mainquest/ui";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
+import { List, ViewColumns3, ViewGrid } from "iconoir-react";
 import { useApi } from "../auth/session.js";
-import { GameCard } from "../library/GameCard.js";
+import { GameCard, GameRow } from "../library/GameCard.js";
 import {
   countsOptions,
   listOptions,
   reloadListsNextTime,
   reloadOpenList,
+  spotlightOptions,
 } from "../library/queries.js";
+import { useViewSettings } from "../library/useViewSettings.js";
 import type { HomeSearch } from "../router.js";
-import { TabRouterLink, TextRouterLink } from "../shell/links.js";
+import {
+  SpotlightFillRouterLink,
+  SpotlightRouterLink,
+  TabRouterLink,
+  TextRouterLink,
+} from "../shell/links.js";
 import { Page } from "./Page.js";
 
 const FILTERS = ["playing", "completed", "want", "dropped"] as const;
@@ -82,6 +98,90 @@ function SortMenu({ status, sort, onLeave }: SortMenuProps) {
   );
 }
 
+function ViewMenu() {
+  const { t } = useTranslation();
+  const { view, showNames, change } = useViewSettings();
+
+  return (
+    <>
+      {view === "list" ? null : (
+        <ToggleButton
+          pressed={showNames}
+          onClick={() => {
+            change({ showNames: !showNames });
+          }}
+        >
+          {t("library.showNames")}
+        </ToggleButton>
+      )}
+      <ViewButtons label={t("library.viewLabel")}>
+        <ViewButton
+          desktopOnly
+          label={t("library.view.grid6")}
+          pressed={view === "grid6"}
+          onClick={() => {
+            change({ view: "grid6" });
+          }}
+        >
+          <ViewColumns3 aria-hidden="true" />
+        </ViewButton>
+        <ViewButton
+          desktopOnly
+          label={t("library.view.grid5")}
+          pressed={view === "grid5"}
+          onClick={() => {
+            change({ view: "grid5" });
+          }}
+        >
+          <ViewGrid aria-hidden="true" />
+        </ViewButton>
+        {/* A phone has one grid, so from there this only leaves the list. */}
+        <ViewButton
+          phoneOnly
+          label={t("library.view.grid")}
+          pressed={view !== "list"}
+          onClick={() => {
+            if (view === "list") change({ view: "grid6" });
+          }}
+        >
+          <ViewColumns3 aria-hidden="true" />
+        </ViewButton>
+        <ViewButton
+          label={t("library.view.list")}
+          pressed={view === "list"}
+          onClick={() => {
+            change({ view: "list" });
+          }}
+        >
+          <List aria-hidden="true" />
+        </ViewButton>
+      </ViewButtons>
+    </>
+  );
+}
+
+function Spotlight() {
+  const { t } = useTranslation();
+  const { api } = useApi();
+  const spotlight = useQuery(spotlightOptions(api));
+
+  if (!spotlight.data) return null;
+  const { gameId, name, backgroundUrl, logoUrl } = spotlight.data;
+
+  return (
+    <Hero
+      src={backgroundUrl}
+      size="home"
+      fill={<SpotlightFillRouterLink to="/games/$gameId" params={{ gameId }} />}
+    >
+      <SpotlightRouterLink to="/games/$gameId" params={{ gameId }}>
+        <SpotlightCaption>{t("library.nowPlaying")}</SpotlightCaption>
+        <GameName name={name} logoUrl={logoUrl} heading={false} size="home" />
+      </SpotlightRouterLink>
+    </Hero>
+  );
+}
+
 function useLoadAhead(onReach: () => void): RefObject<HTMLDivElement | null> {
   const marker = useRef<HTMLDivElement>(null);
   const latest = useRef(onReach);
@@ -115,6 +215,8 @@ export function MyGames() {
   const { status, sort = DEFAULT_SORT } = useSearch({ from: "/" });
   const counts = useQuery(countsOptions(api));
   const list = useInfiniteQuery(listOptions(api, { status, sort }));
+  const spotlight = useQuery(spotlightOptions(api));
+  const { view, showNames } = useViewSettings();
   const router = useRouter();
 
   // Coming back from a game's page returns to the same spot, so that alone keeps the list.
@@ -173,7 +275,8 @@ export function MyGames() {
   }
 
   return (
-    <Page title={t("nav.myGames")} isHome>
+    <Page title={t("nav.myGames")} isHome hideTitle={Boolean(spotlight.data)}>
+      <Spotlight />
       {/* Stays through a change of view: replacing it would drop the focus on the chosen tab. */}
       {counts.isPending && list.isPending ? (
         <ListBarSkeleton />
@@ -199,10 +302,14 @@ export function MyGames() {
             ))}
           </Tabs>
           <SortMenu status={status} sort={sort} onLeave={leaveCurrentView} />
+          <ViewMenu />
         </ListBar>
       )}
 
-      {isWaiting ? <CoverGridSkeleton count={PAGE_SKELETON_COVERS} /> : null}
+      {isWaiting && view === "list" ? <Skeleton rows={PAGE_SKELETON_COVERS} /> : null}
+      {isWaiting && view !== "list" ? (
+        <CoverGridSkeleton count={PAGE_SKELETON_COVERS} perRow={view === "grid5" ? 5 : 6} />
+      ) : null}
 
       {hasFailed ? (
         <ListMore>
@@ -222,12 +329,24 @@ export function MyGames() {
         </ListMore>
       ) : null}
 
-      {games.length > 0 ? (
-        <CoverGrid>
+      {games.length > 0 && view === "list" ? (
+        <GameList>
+          {games.map((game) => (
+            <GameRow
+              key={game.gameId}
+              game={game}
+              onFocus={game.gameId === lastGameId ? loadMore : undefined}
+            />
+          ))}
+        </GameList>
+      ) : null}
+      {games.length > 0 && view !== "list" ? (
+        <CoverGrid perRow={view === "grid5" ? 5 : 6}>
           {games.map((game) => (
             <GameCard
               key={game.gameId}
               game={game}
+              showName={showNames}
               // Reaches the end from the keyboard too, wherever the page is scrolled to.
               onFocus={game.gameId === lastGameId ? loadMore : undefined}
             />

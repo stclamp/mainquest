@@ -23,8 +23,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--text);
-  text-decoration: underline;
+  color: var(--text-2);
   text-underline-offset: 3px;
 }
 
@@ -35,6 +34,7 @@
 
 .action:hover {
   color: var(--text-strong);
+  text-decoration: underline;
 }
 
 .sectionTitle {

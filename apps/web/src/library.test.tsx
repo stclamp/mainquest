@@ -57,11 +57,17 @@ function deferred<T>() {
 
 type Api = ReturnType<typeof createFakeApi>;
 
-async function open(path: string, prepare: (api: Api) => void) {
+async function open(
+  path: string,
+  prepare: (api: Api) => void,
+  view: object | null = { view: "list", showNames: false },
+) {
   const api = createFakeApi({ user: ADMIN });
   prepare(api);
   const history = createMemoryHistory({ initialEntries: [path] });
   const queryClient = new QueryClient();
+  // The list says a game's status in words, which these tests watch change.
+  if (view) queryClient.setQueryData(["library", "view"], view);
   const router = createAppRouter({ api, queryClient }, history);
   await act(() => router.load());
   render(
@@ -128,7 +134,7 @@ describe("the home screen with no games", () => {
 });
 
 describe("the list", () => {
-  it("shows games with the rating as stars, otherwise the status", async () => {
+  it("shows the rating as stars and the status in words", async () => {
     await open(
       "/",
       withGames([
@@ -139,7 +145,6 @@ describe("the list", () => {
 
     expect(await screen.findByRole("img", { name: "3.5 of 5" })).toBeTruthy();
     expect(caption("Celeste")).toContain("Playing");
-    expect(caption("Hades")).not.toContain("Completed");
   });
 
   it("writes the rating with a comma in Russian", async () => {
@@ -1434,5 +1439,124 @@ describe("search", () => {
     await open("/search", () => undefined);
     await screen.findByRole("link", { name: "IGDB" });
     await screen.findByText("Enter a game title");
+  });
+});
+
+describe("how the collection is shown", () => {
+  const grid = { view: "grid6", showNames: false };
+  const games = [game(1, { name: "Hades", rating: 7 }), game(2, { name: "Celeste" })];
+
+  it("shows only the rating under a cover", async () => {
+    await open("/", withGames(games), grid);
+    await screen.findByRole("link", { name: "Hades" });
+
+    expect(caption("Hades")).not.toContain("Want");
+    expect(screen.getByRole("img", { name: "3.5 of 5" })).toBeTruthy();
+    expect(caption("Celeste")).toBe("");
+  });
+
+  it("adds titles when asked, and keeps the choice on the server", async () => {
+    const { api, user } = await open("/", withGames(games), grid);
+    await screen.findByRole("link", { name: "Hades" });
+    expect(screen.queryByText("Celeste")).toBeNull();
+    api.library.setView.mockResolvedValue({ view: "grid6", showNames: true });
+
+    await user.click(screen.getByRole("button", { name: "Titles" }));
+
+    expect(screen.getByText("Celeste")).toBeTruthy();
+    expect(api.library.setView).toHaveBeenCalledWith({ showNames: true });
+  });
+
+  it("changes to the list at once and takes it back when refused", async () => {
+    const { api, user } = await open("/", withGames(games), grid);
+    await screen.findByRole("link", { name: "Hades" });
+    const refused = deferred<never>();
+    api.library.setView.mockReturnValueOnce(refused.promise);
+
+    await user.click(screen.getByRole("button", { name: "List" }));
+    expect(caption("Hades")).toContain("Want");
+
+    await act(async () => {
+      refused.reject(new Error("down"));
+      await refused.promise.catch(() => undefined);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "6 per row" }).ariaPressed).toBe("true");
+    });
+    expect(await screen.findByText("Not saved. Try again")).toBeTruthy();
+  });
+
+  it("takes the list back even when the choice could never be read", async () => {
+    const { api, user } = await open(
+      "/",
+      (fake) => {
+        withGames(games)(fake);
+        fake.library.view.mockRejectedValue(new Error("down"));
+        fake.library.setView.mockRejectedValue(new Error("down"));
+      },
+      null,
+    );
+    await screen.findByRole("link", { name: "Hades" });
+
+    await user.click(screen.getByRole("button", { name: "List" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "6 per row" }).ariaPressed).toBe("true");
+    });
+    expect(api.library.setView).toHaveBeenCalled();
+  });
+
+  it("keeps the row size from a computer when a phone goes back to the grid", async () => {
+    const { api, user } = await open("/", withGames(games), { view: "grid5", showNames: false });
+    await screen.findByRole("link", { name: "Hades" });
+
+    await user.click(screen.getByRole("button", { name: "Grid" }));
+
+    expect(api.library.setView).not.toHaveBeenCalled();
+  });
+
+  it("has no titles switch in the list, which always shows them", async () => {
+    await open("/", withGames(games));
+    await screen.findByRole("link", { name: "Hades" });
+
+    expect(screen.queryByRole("button", { name: "Titles" })).toBeNull();
+  });
+});
+
+describe("the game at the top of the home screen", () => {
+  const games = [game(1, { name: "Hades" })];
+  const spotlight = {
+    gameId: "1",
+    name: "Hades",
+    backgroundUrl: "/api/images/backgrounds/bg1",
+    logoUrl: null,
+  };
+
+  it("links to the game being played", async () => {
+    await open("/", (api) => {
+      withGames(games)(api);
+      api.library.spotlight.mockResolvedValue(spotlight);
+    });
+
+    const link = await screen.findByRole("link", { name: /Now playing/ });
+
+    expect(link.getAttribute("href")).toBe("/games/1");
+  });
+
+  it("isn't there without such a game, and the page keeps its title", async () => {
+    await open("/", withGames(games));
+
+    expect(await screen.findByRole("heading", { name: "My games" })).toBeTruthy();
+    expect(screen.queryByText("Now playing")).toBeNull();
+  });
+
+  it("still lists the games when it fails", async () => {
+    await open("/", (api) => {
+      withGames(games)(api);
+      api.library.spotlight.mockRejectedValue(new Error("down"));
+    });
+
+    expect(await screen.findByRole("link", { name: "Hades" })).toBeTruthy();
   });
 });

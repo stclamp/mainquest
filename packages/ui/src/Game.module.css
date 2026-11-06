@@ -1,24 +1,61 @@
-.banner {
-  /* A wide window would otherwise leave only a thin slice of the picture. */
-  --banner-height: clamp(280px, calc(35.7vw - 234px), 480px);
-
-  height: var(--banner-height);
-  /* Meets the header: the gap above a screen's content would show as a stripe here. */
-  margin-top: calc(-1 * var(--space-8));
+.tint {
+  position: fixed;
+  z-index: -2;
+  inset: 0;
+  background: var(--bg);
+  transition: background-color var(--transition);
 }
 
-/* Sized by the page and not by its column, so it reaches both edges of the window. Unlike
-   100vw this leaves out the scrollbar, which would otherwise scroll the page sideways. */
-.bannerFill {
+.hero,
+.heroHome {
+  --hero-height: max(520px, min(760px, 85vh));
+
+  display: flex;
+  align-items: flex-end;
+  height: calc(var(--hero-height) - var(--top-bar-height) - var(--space-8));
+}
+
+.heroHome {
+  --hero-height: min(520px, 60vh);
+}
+
+.heroFill,
+.heroPlain {
   position: absolute;
+  z-index: -1;
+  top: 0;
   right: 0;
   left: 0;
-  height: var(--banner-height);
+  height: var(--hero-height);
   overflow: hidden;
-  background: var(--surface-2);
 }
 
-.bannerImage {
+.heroPlain {
+  background: var(--hero-fill, var(--bg));
+}
+
+/* Both washes end in the page's own colour: the bottom hides the seam, the left carries text. */
+.heroFill::after,
+.heroPlain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      to top,
+      var(--hero-tint, var(--bg)) 0%,
+      color-mix(in srgb, var(--hero-tint, var(--bg)) 70%, transparent) 30%,
+      transparent 64%
+    ),
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--hero-tint, var(--bg)) 70%, transparent) 0%,
+      transparent 56%
+    ),
+    linear-gradient(to bottom, rgba(10, 8, 8, 0.6) 0, transparent 120px);
+}
+
+.heroImage {
   display: block;
   width: 100%;
   height: 100%;
@@ -27,76 +64,135 @@
   object-position: center 25%;
 }
 
-.bannerFill::after {
+.heroBody {
+  position: relative;
+  width: 100%;
+  padding-bottom: var(--space-32);
+}
+
+/* Follows the text, however many lines it takes: a light frame must not drown a long title. */
+.heroBody::before {
   content: "";
   position: absolute;
-  inset: 0;
-  /* Darkens towards the page itself, so no colour comes from the picture. */
-  background: linear-gradient(to bottom, rgba(15, 16, 18, 0.1) 30%, var(--bg));
+  z-index: -1;
+  inset: calc(-1 * var(--space-48)) calc(-1 * var(--space-16)) 0;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--hero-tint, var(--bg)) 66%, transparent) 86%,
+    transparent
+  );
+  pointer-events: none;
+  mask-image: linear-gradient(to right, transparent, black 32px, black 72%, transparent);
 }
 
 .head {
-  position: relative;
-  display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
-  gap: var(--space-24);
-  align-items: start;
-  padding-top: var(--space-16);
-}
-
-.banner + .head .cover {
-  margin-top: -120px;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-32);
 }
 
 .cover {
   position: relative;
+  flex: none;
+  width: 216px;
   aspect-ratio: 3 / 4;
   overflow: hidden;
-  border-radius: var(--radius-4);
+  border-radius: var(--radius-8);
   background: var(--surface-2);
+  box-shadow: var(--shadow-cover);
 }
 
 .info {
   display: flex;
+  flex: 1;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--space-8);
+  gap: var(--space-12);
   min-width: 0;
+  max-width: 860px;
 }
 
-.title {
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
   margin: 0;
-  font-size: var(--font-22);
-  font-weight: var(--weight-semibold);
-  line-height: 1.25;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.name,
+.nameLong {
+  margin: 0;
+  font-size: var(--font-64);
+  font-weight: var(--weight-bold);
+  line-height: 1.04;
+  letter-spacing: -0.03em;
   overflow-wrap: anywhere;
 }
 
-.line {
-  margin: 0;
-  color: var(--text-2);
-  font-size: var(--font-13);
+.nameLong {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--font-44);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.logo,
+.logoHome {
+  display: block;
+  max-width: min(440px, 100%);
+  max-height: 180px;
+  object-fit: contain;
+  object-position: left bottom;
+}
+
+.logoHome {
+  max-width: min(320px, 100%);
+  max-height: 120px;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-12);
+  color: var(--on-picture);
+  font-size: var(--font-15);
+}
+
+.platformWord {
+  font-size: var(--font-14);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12) var(--space-24);
+  margin-top: var(--space-8);
 }
 
 .statusButton {
   display: inline-flex;
   align-items: center;
   gap: var(--space-8);
-  min-height: 44px;
-  margin-top: var(--space-8);
-  padding: 0 var(--space-12);
-  border: 1px solid var(--border-2);
-  border-radius: var(--radius-6);
-  background: none;
-  color: var(--text);
-  transition:
-    color var(--transition),
-    background-color var(--transition);
+  min-height: 52px;
+  padding: 0 var(--space-24);
+  border: 0;
+  border-radius: var(--radius-10);
+  background: var(--text);
+  color: var(--bg);
+  font-size: 16px;
+  font-weight: var(--weight-semibold);
+  transition: background-color var(--transition);
 }
 
 .statusButton:hover {
-  background: var(--hover);
-  color: var(--text-strong);
+  background: var(--text-strong);
 }
 
 .statusIcon {
@@ -104,22 +200,70 @@
   height: 18px;
 }
 
+.spotlight {
+  display: block;
+  width: 100%;
+}
+
+/* Above the picture's own washes, and under the text, which has the link readers use. */
+.spotlightFill {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+}
+
+/* A picture behind the page can't be pressed, so this one comes forward, under the text. */
+.heroHome .heroFill,
+.heroHome .heroPlain {
+  z-index: 0;
+}
+
+.heroHome .heroBody {
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* The block is low here, so the fade needs more room above the text to look soft. */
+.heroHome .heroBody::before {
+  top: -140px;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--hero-tint, var(--bg)) 66%, transparent) 40%,
+    transparent
+  );
+}
+
+.heroHome .spotlight {
+  width: fit-content;
+  pointer-events: auto;
+}
+
+.spotlightCaption {
+  margin: 0 0 var(--space-8);
+  color: var(--on-picture);
+  font-size: var(--font-15);
+}
+
+.spotlight .nameLong {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
 .body {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-32);
-  margin-top: var(--space-32);
+  grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
+  gap: var(--space-48);
+  margin-top: var(--space-16);
 }
 
 .column {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--space-8);
+  gap: var(--space-24);
   min-width: 0;
 }
 
-/* A game outside the collection has no note, and the text shouldn't run across the page. */
 .column:only-child {
   grid-column: 1 / -1;
   max-width: 720px;
@@ -128,6 +272,9 @@
 .text,
 .textCut {
   margin: 0;
+  font-size: var(--font-22);
+  line-height: 1.45;
+  letter-spacing: -0.01em;
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
@@ -146,13 +293,12 @@
   border: 0;
   background: none;
   color: var(--text-2);
-  font-size: var(--font-13);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  font-size: var(--font-14);
 }
 
 .more:hover {
   color: var(--text-strong);
+  text-decoration: underline;
 }
 
 .note {
@@ -163,24 +309,37 @@
 }
 
 .noteLabel {
-  font-size: var(--font-15);
+  color: var(--text-2);
+  font-size: var(--font-14);
   font-weight: var(--weight-medium);
 }
 
 .noteInput {
-  width: 100%;
-  min-height: 120px;
-  /* A long note scrolls inside, so the removal button stays within reach. */
+  width: calc(100% + var(--space-24));
+  min-height: 112px;
   max-height: 480px;
+  margin: 0 calc(-1 * var(--space-12));
   padding: var(--space-8) var(--space-12);
-  border: 1px solid var(--border-2);
+  border: 0;
   border-radius: var(--radius-6);
   background: none;
   color: var(--text);
   font: inherit;
-  line-height: 1.45;
-  resize: vertical;
+  font-size: 18px;
+  line-height: 1.5;
+  outline: none;
+  resize: none;
   field-sizing: content;
+  transition: background-color var(--transition);
+}
+
+.noteInput::placeholder {
+  color: var(--text-2);
+}
+
+.noteInput:hover,
+.noteInput:focus {
+  background: var(--hover);
 }
 
 .noteFoot {
@@ -205,9 +364,10 @@
 }
 
 .foot {
-  margin-top: var(--space-32);
-  padding-top: var(--space-8);
-  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-24);
+  margin-top: var(--space-24);
 }
 
 .skeleton {
@@ -233,39 +393,104 @@
 }
 
 .titleSkeleton {
-  width: min(320px, 100%);
-  height: 28px;
+  width: min(420px, 100%);
+  height: 64px;
 }
 
 .lineSkeleton {
-  width: min(200px, 100%);
-  height: 18px;
+  width: min(260px, 100%);
+  height: 20px;
 }
 
 .buttonSkeleton {
-  width: 160px;
-  height: 44px;
-  margin-top: var(--space-8);
+  width: 180px;
+  height: 52px;
 }
 
 @media (max-width: 767px) {
-  .banner {
-    --banner-height: 160px;
+  .hero {
+    --hero-height: 620px;
+  }
+
+  .heroHome {
+    --hero-height: 320px;
+  }
+
+  .heroImage {
+    object-position: 60% center;
+  }
+
+  .heroBody {
+    padding-bottom: var(--space-16);
   }
 
   .head {
-    grid-template-columns: 120px minmax(0, 1fr);
+    flex-wrap: wrap;
     gap: var(--space-16);
   }
 
-  .banner + .head .cover {
-    margin-top: -64px;
+  .cover {
+    width: 104px;
+  }
+
+  .info {
+    display: contents;
+  }
+
+  .name,
+  .nameLong {
+    display: -webkit-box;
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 32px;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+  }
+
+  .spotlight .name,
+  .spotlight .nameLong {
+    font-size: var(--font-36);
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+
+  .logo {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 230px;
+    max-height: 120px;
+  }
+
+  .logoHome {
+    max-width: 170px;
+    max-height: 72px;
+  }
+
+  .facts,
+  .actions {
+    width: 100%;
+  }
+
+  .actions {
+    gap: var(--space-8);
+  }
+
+  .statusButton {
+    flex: 1 1 100%;
+    justify-content: center;
+    padding: 0 var(--space-12);
   }
 
   .body {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-24);
-    margin-top: var(--space-24);
+  }
+
+  .text,
+  .textCut {
+    font-size: 18px;
   }
 
   .noteInput {
@@ -274,7 +499,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .statusButton {
+  .tint,
+  .statusButton,
+  .noteInput {
     transition: none;
   }
 }

@@ -21,6 +21,8 @@ export {
   CoverImage,
   CoverItem,
   CoverLink,
+  GameList,
+  GameListRow,
   ListBar,
   ListBarSkeleton,
   ListMore,
@@ -33,20 +35,31 @@ export {
   StatusOptions,
   Tab,
   Tabs,
+  ToggleButton,
+  ViewButton,
+  ViewButtons,
 } from "./Library.js";
 export {
-  GameBanner,
+  GameActions,
   GameBody,
   GameColumn,
+  GameFacts,
   GameFoot,
   GameHead,
-  GameLine,
+  GameName,
   GameSkeleton,
   GameStatusButton,
-  GameTitle,
+  GameTint,
+  Hero,
   LongText,
   NoteField,
+  PlatformWord,
+  SpotlightCaption,
+  SpotlightFill,
+  SpotlightLink,
 } from "./Game.js";
+export { PlatformIcon } from "./PlatformIcon.js";
+export type { PlatformMark } from "./PlatformIcon.js";
 export {
   ActionRow,
   MutedText,

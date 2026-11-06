@@ -1,10 +1,13 @@
-import type { LibraryEntry, LibraryItem } from "@mainquest/contracts";
+import type { LibraryEntry, LibraryItem, ViewSettings } from "@mainquest/contracts";
 import {
   countEntries,
   deleteEntry,
   findEntry,
+  findSpotlight,
+  getUserSetting,
   insertEntry,
   listEntries,
+  setUserSetting,
   updateEntry,
   updateEntryNote,
 } from "@mainquest/db";
@@ -80,6 +83,34 @@ export function createLibrary(db: Db, catalog: Pick<Catalog, "hasGame">) {
         want,
         dropped,
       };
+    },
+
+    spotlight(userId: string) {
+      const row = findSpotlight(db, userId);
+      const backgroundUrl = row ? imageUrl("backgrounds", row.backgroundImageId) : null;
+      if (!row || backgroundUrl === null) return null;
+      return {
+        gameId: row.gameId,
+        name: row.name,
+        backgroundUrl,
+        logoUrl: imageUrl("logos", row.logoImageId),
+      };
+    },
+
+    view(userId: string): ViewSettings {
+      const { libraryView: view, showNames } = getUserSetting(db, userId);
+      return { view, showNames };
+    },
+
+    setView(
+      userId: string,
+      { view, showNames }: { [K in keyof ViewSettings]?: ViewSettings[K] | undefined },
+    ): ViewSettings {
+      const saved = setUserSetting(db, userId, {
+        ...(view === undefined ? {} : { libraryView: view }),
+        ...(showNames === undefined ? {} : { showNames }),
+      });
+      return { view: saved.libraryView, showNames: saved.showNames };
     },
 
     entry(userId: string, gameId: string) {

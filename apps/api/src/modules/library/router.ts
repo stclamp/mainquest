@@ -11,6 +11,18 @@ export const libraryRouter = {
     context.library.counts(context.session.user.id),
   ),
 
+  spotlight: signedIn.library.spotlight.handler(({ context }) =>
+    context.library.spotlight(context.session.user.id),
+  ),
+
+  view: signedIn.library.view.handler(({ context }) =>
+    context.library.view(context.session.user.id),
+  ),
+
+  setView: signedIn.library.setView.handler(({ context, input }) =>
+    context.library.setView(context.session.user.id, input),
+  ),
+
   entry: signedIn.library.entry.handler(({ context, input }) =>
     context.library.entry(context.session.user.id, input.gameId),
   ),

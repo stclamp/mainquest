@@ -22,12 +22,40 @@ export interface Picture {
   imageId: string;
   animated: boolean;
   width: number;
+  /** Set on artworks, which range from key art to icons and infographics. */
+  artworkType?: number | undefined;
+  /** Whether the file has transparency. */
+  alpha?: boolean | undefined;
 }
 
 const MIN_BACKGROUND_WIDTH = 1280;
 
-/** Artworks often carry slogans and logos, which a wide crop turns into stray text. */
-export function pickBackground(screenshots: Picture[], artworks: Picture[]): string | undefined {
+const ARTWORK = 1;
+const KEY_ART_WITHOUT_LOGO = 2;
+const KEY_ART_WITH_LOGO = 3;
+const CONCEPT_ART = 4;
+const LOGO_WHITE = 5;
+const LOGO_COLOR = 7;
+const HISTORICAL_ARTWORK = 15;
+
+const SCENIC_ARTWORKS = new Set([ARTWORK, KEY_ART_WITH_LOGO, CONCEPT_ART, HISTORICAL_ARTWORK]);
+
+/**
+ * Key art without a logo is made to sit behind text. Other artworks often carry slogans and
+ * logos, which a wide crop turns into stray text, so a screenshot goes before them.
+ */
+export function pickBackground(artworks: Picture[], screenshots: Picture[]): string | undefined {
   const usable = ({ animated, width }: Picture) => !animated && width >= MIN_BACKGROUND_WIDTH;
-  return (screenshots.find(usable) ?? artworks.find(usable))?.imageId;
+  const scenic = ({ artworkType }: Picture) =>
+    artworkType === undefined || SCENIC_ARTWORKS.has(artworkType);
+  const keyArt = artworks.filter(({ artworkType }) => artworkType === KEY_ART_WITHOUT_LOGO);
+  return (keyArt.find(usable) ?? screenshots.find(usable) ?? artworks.filter(scenic).find(usable))
+    ?.imageId;
+}
+
+/** Black logos are left out: backgrounds here are dark. An opaque file would show as a box. */
+export function pickLogo(artworks: Picture[]): string | undefined {
+  const logos = artworks.filter(({ alpha, animated }) => alpha === true && !animated);
+  const ofType = (type: number) => logos.find(({ artworkType }) => artworkType === type);
+  return (ofType(LOGO_WHITE) ?? ofType(LOGO_COLOR))?.imageId;
 }
