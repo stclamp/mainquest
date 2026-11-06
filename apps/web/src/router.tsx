@@ -1,3 +1,5 @@
+import { librarySortSchema, libraryStatusSchema } from "@mainquest/contracts";
+import type { LibrarySort, LibraryStatus } from "@mainquest/contracts";
 import { AuthFrame, Splash } from "@mainquest/ui";
 import type { QueryClient } from "@tanstack/react-query";
 import {
@@ -17,6 +19,7 @@ import { normalizePath, safeNext } from "./auth/redirect.js";
 import { authStateOptions } from "./auth/session.js";
 import type { en } from "./locales/en.js";
 import { Admin } from "./screens/Admin.js";
+import { Game } from "./screens/Game.js";
 import { Invite } from "./screens/Invite.js";
 import { Login } from "./screens/Login.js";
 import { MyGames } from "./screens/MyGames.js";
@@ -101,7 +104,31 @@ function sectionRoute<TPath extends string>(path: TPath, title: keyof typeof en.
   return createRoute({ getParentRoute: () => rootRoute, path, component: Screen });
 }
 
-const homeRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: MyGames });
+export interface HomeSearch {
+  status?: LibraryStatus | undefined;
+  sort?: LibrarySort | undefined;
+}
+
+const homeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/",
+  // A shared link may hold anything, and whatever isn't valid means the default view.
+  validateSearch: ({ status, sort }: Record<string, unknown>): HomeSearch => {
+    const parsedSort = librarySortSchema.safeParse(sort).data;
+    // Both keys always, because the router keeps any address value not answered for here.
+    return {
+      status: libraryStatusSchema.safeParse(status).data,
+      sort: parsedSort === "recent" ? undefined : parsedSort,
+    };
+  },
+  component: MyGames,
+});
+
+const gameRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/games/$gameId",
+  component: Game,
+});
 
 const searchRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -154,6 +181,7 @@ const adminRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   homeRoute,
+  gameRoute,
   searchRoute,
   loginRoute,
   setupRoute,
@@ -171,6 +199,7 @@ export function createAppRouter(context: RouterContext, history?: RouterHistory)
     routeTree,
     context,
     defaultErrorComponent: ScreenError,
+    scrollRestoration: true,
     // Search values stay text. The default parsing would turn a game called
     // "1.0" or "2077" into a number and lose how the title was written.
     parseSearch: parseSearchWith((value) => value),

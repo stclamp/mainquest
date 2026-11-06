@@ -26,6 +26,7 @@
   },
   "dependencies": {
     "@mainquest/contracts": "workspace:*",
+    "@mainquest/domain": "workspace:*",
     "@mainquest/ui": "workspace:*",
     "@orpc/client": "^1.16.1",
     "@orpc/contract": "catalog:",

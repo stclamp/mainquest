@@ -16,6 +16,8 @@ import { createAuthService } from "./modules/auth/service.js";
 import { createImageStore } from "./modules/catalog/images.js";
 import { catalogRouter } from "./modules/catalog/router.js";
 import { createCatalog } from "./modules/catalog/service.js";
+import { libraryRouter } from "./modules/library/router.js";
+import { createLibrary } from "./modules/library/service.js";
 import { systemRouter } from "./modules/system/router.js";
 import type { RequestContext } from "./orpc.js";
 import type { Fetch } from "./providers/key-check.js";
@@ -29,6 +31,7 @@ const router = {
   admin: adminRouter,
   auth: authRouter,
   catalog: catalogRouter,
+  library: libraryRouter,
   system: systemRouter,
 };
 
@@ -77,6 +80,7 @@ export function createApp({
   const limiter = createSignInLimiter();
   const keys = createKeyStore({ db, appSecret, environment: environmentKeys });
   const catalog = createCatalog({ db, keys, fetch });
+  const library = createLibrary(db, catalog);
   const images = createImageStore({ dataDir, fetch });
   const allowedOrigin = new URL(appUrl).origin;
 
@@ -134,6 +138,7 @@ export function createApp({
         limiter,
         keys,
         catalog,
+        library,
         appUrl,
         fetch,
         requestHeaders: c.req.raw.headers,

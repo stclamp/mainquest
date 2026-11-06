@@ -3,6 +3,7 @@ import { Outlet } from "@tanstack/react-router";
 import { Book, Search, StatsReport, ViewGrid } from "iconoir-react";
 import { useTranslation } from "react-i18next";
 import { useAuthState, UserContext } from "../auth/session.js";
+import { SaveNotice } from "../library/SaveNotice.js";
 import { AccountMenu } from "./AccountMenu.js";
 import { BottomNavRouterLink, LogoRouterLink, TopBarRouterLink } from "./links.js";
 import { SearchField } from "./SearchField.js";
@@ -39,7 +40,9 @@ export function AppShell() {
         </TopBar>
 
         <AppMain>
-          <Outlet />
+          <SaveNotice>
+            <Outlet />
+          </SaveNotice>
         </AppMain>
 
         <BottomNav aria-label={t("nav.label")}>

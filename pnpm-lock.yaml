@@ -296,6 +296,9 @@ importers:
       '@mainquest/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@mainquest/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@mainquest/ui':
         specifier: workspace:*
         version: link:../../packages/ui

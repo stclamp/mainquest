@@ -85,9 +85,8 @@ describe("addresses", () => {
     await open("/");
 
     expect(screen.getByRole("heading", { level: 1, name: "My games" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Connect your library" }).getAttribute("href")).toBe(
-      "/connections",
-    );
+    const connect = await screen.findByRole("link", { name: "Connect your library" });
+    expect(connect.getAttribute("href")).toBe("/connections");
     expect(screen.getByRole("link", { name: "Find your first game" }).getAttribute("href")).toBe(
       "/search",
     );

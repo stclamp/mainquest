@@ -1,5 +1,6 @@
 import { adminContract, authContract } from "./auth.js";
 import { catalogContract } from "./catalog.js";
+import { libraryContract } from "./library.js";
 import { systemContract } from "./system.js";
 
 export {
@@ -19,9 +20,21 @@ export type { KeyProvider, KeyStatus } from "./auth.js";
 export { catalogSearchInput, imageIdSchema, imageKindSchema, SEARCH_LIMIT_MAX } from "./catalog.js";
 export type { GameSummary, ImageKind } from "./catalog.js";
 
+export {
+  LIBRARY_PAGE_SIZE,
+  libraryListInput,
+  librarySetInput,
+  librarySetNoteInput,
+  librarySortSchema,
+  libraryStatusSchema,
+  NOTE_MAX_LENGTH,
+} from "./library.js";
+export type { LibraryEntry, LibraryItem, LibrarySort, LibraryStatus } from "./library.js";
+
 export const contract = {
   admin: adminContract,
   auth: authContract,
   catalog: catalogContract,
+  library: libraryContract,
   system: systemContract,
 };

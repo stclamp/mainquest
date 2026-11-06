@@ -21,6 +21,30 @@ export const LINK = {
   expiresAt: "2026-11-13T10:00:00.000Z",
 };
 
+export const NO_GAMES = { all: 0, unsorted: 0, playing: 0, completed: 0, want: 0, dropped: 0 };
+
+const ENTRY = {
+  gameId: "1",
+  status: "want",
+  rating: null,
+  note: "",
+  addedAt: "2026-11-06T10:00:00.000Z",
+  updatedAt: "2026-11-06T10:00:00.000Z",
+};
+
+const GAME = {
+  id: "1",
+  name: "Hades",
+  releaseYear: 2020,
+  coverUrl: null,
+  genres: [],
+  platforms: [],
+  summary: null,
+  igdbUrl: "https://www.igdb.com/games/hades",
+  backgroundUrl: null,
+  fetchedAt: "2026-11-06T10:00:00.000Z",
+};
+
 /** Stands in for the server. Tests replace single methods to make them refuse. */
 export function createFakeApi(state: Partial<AuthState> = {}) {
   return {
@@ -54,8 +78,22 @@ export function createFakeApi(state: Partial<AuthState> = {}) {
       deleteKey: vi.fn(() => Promise.resolve({})),
       finishSetup: vi.fn(() => Promise.resolve({})),
     },
+    catalog: {
+      search: vi.fn(() => Promise.resolve({ games: [], state: "ok" })),
+      game: vi.fn(() => Promise.resolve(GAME)),
+    },
+    library: {
+      list: vi.fn(() => Promise.resolve({ items: [] as unknown[], nextCursor: null })),
+      counts: vi.fn(() => Promise.resolve(NO_GAMES)),
+      entry: vi.fn(() => Promise.resolve(null)),
+      set: vi.fn(() => Promise.resolve(ENTRY)),
+      setNote: vi.fn(() => Promise.resolve({ updatedAt: ENTRY.updatedAt })),
+      remove: vi.fn(() => Promise.resolve({})),
+    },
   } as unknown as ApiClient & {
     auth: { [K in keyof ApiClient["auth"]]: Mock<() => Promise<unknown>> };
     admin: { [K in keyof ApiClient["admin"]]: Mock<() => Promise<unknown>> };
+    catalog: { [K in keyof ApiClient["catalog"]]: Mock<() => Promise<unknown>> };
+    library: { [K in keyof ApiClient["library"]]: Mock<(input?: never) => Promise<unknown>> };
   };
 }

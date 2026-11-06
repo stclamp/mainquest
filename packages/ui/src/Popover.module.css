@@ -11,6 +11,12 @@
   box-shadow: var(--shadow-popup);
 }
 
+/* Ten rating targets of 24 px in a row, plus the padding and the border. */
+.wide {
+  composes: popup;
+  width: 258px;
+}
+
 .list {
   margin: 0;
   padding: 0;
@@ -53,7 +59,8 @@
   background: var(--hover);
 }
 
-.link[aria-current="page"] {
+.link[aria-current="page"],
+.link[aria-current="true"] {
   color: var(--text-strong);
   font-weight: var(--weight-medium);
 }

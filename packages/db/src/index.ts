@@ -35,6 +35,16 @@ export {
   saveIgdbGames,
 } from "./games.js";
 export type { NewIgdbGame } from "./games.js";
+export {
+  countEntries,
+  deleteEntry,
+  findEntry,
+  insertEntry,
+  listEntries,
+  updateEntry,
+  updateEntryNote,
+} from "./library.js";
+export type { EntryFields, EntryListOptions, EntryPosition } from "./library.js";
 export { deleteSetting, getSetting, setSetting } from "./settings.js";
 export { findUserIdByEmail, hasUsers, listUsers } from "./users.js";
 export type { MigrateOptions } from "./migrate.js";
