@@ -21,6 +21,7 @@ import { createLibrary } from "./modules/library/service.js";
 import { systemRouter } from "./modules/system/router.js";
 import type { RequestContext } from "./orpc.js";
 import type { Fetch } from "./providers/key-check.js";
+import { securityHeaders } from "./security-headers.js";
 import { serveWeb } from "./web.js";
 import { IMAGE_FORMATS } from "./providers/igdb-images.js";
 
@@ -84,6 +85,8 @@ export function createApp({
   const library = createLibrary(db, catalog);
   const images = createImageStore({ dataDir, fetch });
   const allowedOrigin = new URL(appUrl).origin;
+
+  app.use("*", securityHeaders(appUrl));
 
   app.get("/healthz", (c) => c.json({ status: "ok" }));
 
