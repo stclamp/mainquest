@@ -21,3 +21,11 @@ export function TextLink(props: ComponentProps<"a">) {
 export function TextButton(props: ComponentProps<"button">) {
   return <button type="button" {...props} className={styles.action} />;
 }
+
+export function SectionTitle({ children }: { children: ReactNode }) {
+  return <h2 className={styles.sectionTitle}>{children}</h2>;
+}
+
+export function SmallText({ children }: { children: ReactNode }) {
+  return <p className={styles.small}>{children}</p>;
+}

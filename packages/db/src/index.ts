@@ -38,6 +38,7 @@ export type { NewIgdbGame } from "./games.js";
 export {
   countEntries,
   deleteEntry,
+  findEntries,
   findEntry,
   insertEntry,
   listEntries,

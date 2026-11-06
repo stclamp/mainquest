@@ -3,6 +3,8 @@ import {
   CoverLink,
   Logo,
   PopoverLink,
+  SearchMore,
+  SearchRow,
   Tab,
   TextLink,
   TopBarLink,
@@ -17,3 +19,5 @@ export const PopoverRouterLink = createLink(PopoverLink);
 export const TextRouterLink = createLink(TextLink);
 export const CoverRouterLink = createLink(CoverLink);
 export const TabRouterLink = createLink(Tab);
+export const SearchRowRouterLink = createLink(SearchRow);
+export const SearchMoreRouterLink = createLink(SearchMore);

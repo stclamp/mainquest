@@ -1,0 +1,120 @@
+.popup {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + var(--space-8));
+  right: 0;
+  overflow-y: auto;
+  width: max(100%, 360px);
+  max-height: calc(100dvh - 72px);
+  padding: var(--space-8);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-8);
+  background: var(--surface);
+  box-shadow: var(--shadow-popup);
+}
+
+.block + .block {
+  margin-top: var(--space-8);
+}
+
+.blockTitle {
+  padding: var(--space-4) var(--space-8);
+  color: var(--text-2);
+  font-size: var(--font-13);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.option {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-12);
+  min-width: 0;
+  padding: var(--space-4) var(--space-8);
+  border-radius: var(--radius-4);
+  color: inherit;
+  text-decoration: none;
+}
+
+.option:hover,
+.option[data-active],
+.more:hover,
+.more[data-active] {
+  background: var(--hover);
+}
+
+.cover,
+.noCover {
+  display: block;
+  flex: none;
+  width: 32px;
+  height: 45px;
+  border-radius: var(--radius-4);
+  background: var(--control);
+  object-fit: cover;
+}
+
+.text {
+  display: grid;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.details {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 19px;
+  color: var(--text-2);
+  font-size: var(--font-13);
+}
+
+.moreRow {
+  margin-top: var(--space-8);
+  padding-top: var(--space-8);
+  border-top: 1px solid var(--border);
+}
+
+.more {
+  display: block;
+  padding: var(--space-8);
+  border-radius: var(--radius-4);
+  color: inherit;
+  text-decoration: none;
+}
+
+.line {
+  padding: var(--space-8);
+  color: var(--text-2);
+  font-size: var(--font-13);
+}
+
+.skeleton {
+  opacity: 0;
+  animation: appear 1ms 200ms forwards;
+  display: grid;
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-8);
+}
+
+@keyframes appear {
+  to {
+    opacity: 1;
+  }
+}
+
+.skeletonRow {
+  height: 45px;
+  border-radius: var(--radius-4);
+  background: var(--control);
+}

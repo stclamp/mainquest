@@ -25,6 +25,7 @@ import { Login } from "./screens/Login.js";
 import { MyGames } from "./screens/MyGames.js";
 import { NotFound } from "./screens/NotFound.js";
 import { Reset } from "./screens/Reset.js";
+import { Search } from "./screens/Search.js";
 import { ScreenError } from "./screens/ScreenError.js";
 import { Section } from "./screens/Section.js";
 import { ServerDown } from "./screens/ServerDown.js";
@@ -133,12 +134,12 @@ const gameRoute = createRoute({
 const searchRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/search",
+  // A number or a word like "true" arrives already converted, and is still a game's title.
   validateSearch: ({ q }: Record<string, unknown>): { q?: string } =>
-    typeof q === "string" && q ? { q } : {},
-  component: function SearchScreen() {
-    const { t } = useTranslation();
-    return <Section title={t("nav.search")} />;
-  },
+    (typeof q === "string" && q) || typeof q === "number" || typeof q === "boolean"
+      ? { q: String(q) }
+      : {},
+  component: Search,
 });
 
 const loginRoute = createRoute({

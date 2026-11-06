@@ -7,5 +7,10 @@ export function AppFrame({ children }: { children: ReactNode }) {
 }
 
 export function AppMain({ children }: { children: ReactNode }) {
-  return <main className={styles.main}>{children}</main>;
+  // Takes focus only from code, when what held it has gone from the screen.
+  return (
+    <main className={styles.main} tabIndex={-1}>
+      {children}
+    </main>
+  );
 }

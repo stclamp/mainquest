@@ -3,10 +3,16 @@ import type { EntryChange, EntryState } from "@mainquest/domain";
 import { useMutation, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import { useApi } from "../auth/session.js";
 import {
+  CATALOG_SEARCH_KEY,
   COUNTS_KEY,
   entryKey,
+  isAddingToGrid,
   listKey,
   reloadListsNextTime,
+  reloadOpenList,
+  reloadOpenListsAfterAdding,
+  shownKey,
+  type CatalogSearch,
   type LibraryCounts,
   type LibraryEntry,
   type LibraryPage,
@@ -19,6 +25,8 @@ interface Tracked {
   confirmed: State;
   /** What the screen shows, which changes still on their way have already altered. */
   shown: State;
+  /** Whether a change on its way made this game new to the collection. */
+  wasAdded?: boolean;
 }
 
 const trackedByClient = new WeakMap<QueryClient, Map<string, Tracked>>();
@@ -63,6 +71,22 @@ function show(queryClient: QueryClient, gameId: string, from: State, to: State) 
   queryClient.setQueryData<LibraryCounts>(COUNTS_KEY, (counts) =>
     counts ? countsAfter(counts, from, to) : counts,
   );
+  // A game that has left the collection is new again wherever the catalog has found it.
+  if (!to) {
+    queryClient.setQueriesData<CatalogSearch>({ queryKey: CATALOG_SEARCH_KEY }, (found) =>
+      found
+        ? {
+            ...found,
+            games: found.games.map((game) =>
+              game.id === gameId ? { ...game, entry: null } : game,
+            ),
+          }
+        : found,
+    );
+  }
+  queryClient.setQueryData<State>(shownKey(gameId), (shown) =>
+    shown === undefined ? undefined : to,
+  );
   queryClient.setQueryData<LibraryEntry>(entryKey(gameId), (entry) => {
     // Never loaded means nothing to correct, and made-up fields could pass for a real note.
     if (entry === undefined) return undefined;
@@ -102,8 +126,15 @@ export function useEntryChange({ gameId, entry, onFailed }: EntryChangeOptions) 
   return useMutation({
     mutationKey,
     scope: { id: mutationKey.join(":") },
-    mutationFn: (change: EntryChange) => api.library.set({ gameId, ...change }),
+    // No change at all means the game leaves the collection.
+    mutationFn: async (change: EntryChange | null) => {
+      if (change) return api.library.set({ gameId, ...change });
+      await api.library.remove({ gameId });
+      return null;
+    },
     onMutate: async (change) => {
+      // Whatever stops here has to run again, or a game just added never reaches the grid.
+      const stoppedGrid = isAddingToGrid(queryClient);
       // An answer on its way was read before this change, and would write the old value back.
       // Cancelling first also means the cancelled request can't restore what it replaced.
       await Promise.all(
@@ -115,25 +146,37 @@ export function useEntryChange({ gameId, entry, onFailed }: EntryChangeOptions) 
         const state = entry && stateOf(entry);
         tracked.set(gameId, { confirmed: state, shown: state });
       }
-      const shown = tracked.get(gameId)?.shown ?? null;
-      moveTo(applyEntryChange(shown ?? undefined, change) ?? null);
+      const current = tracked.get(gameId);
+      if (current && stoppedGrid) current.wasAdded = true;
+      const shown = current?.shown ?? null;
+      moveTo(change ? (applyEntryChange(shown ?? undefined, change) ?? null) : null);
     },
     onSuccess: (saved) => {
       const current = tracked.get(gameId);
       if (!current) return;
       const wasNew = current.confirmed === null;
-      current.confirmed = stateOf(saved);
+      current.confirmed = saved && stateOf(saved);
       if (isLastChange()) moveTo(current.confirmed);
-      // A game new to the collection belongs in lists that were loaded without it.
-      if (wasNew) reloadListsNextTime(queryClient);
+      if (wasNew && saved) current.wasAdded = true;
+      // Lists loaded earlier either lack a game that is new or hold one that has gone.
+      if (wasNew || !saved) reloadListsNextTime(queryClient);
     },
-    onError: () => {
+    onError: (_error, change) => {
       const current = tracked.get(gameId);
       if (current && isLastChange()) moveTo(current.confirmed);
+      // Lists have already dropped the game and have nothing to put it back from, and the
+      // record restored for it knows nothing of the note.
+      if (!change) {
+        reloadOpenList(queryClient);
+        void queryClient.invalidateQueries({ queryKey: CATALOG_SEARCH_KEY });
+        void queryClient.invalidateQueries({ queryKey: entryKey(gameId) });
+      }
       onFailed();
     },
     onSettled: () => {
       if (!isLastChange()) return;
+      // Waits for the last change, which would otherwise cancel this request.
+      if (tracked.get(gameId)?.wasAdded) reloadOpenListsAfterAdding(queryClient);
       tracked.delete(gameId);
       void queryClient.invalidateQueries({ queryKey: COUNTS_KEY });
     },

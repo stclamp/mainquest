@@ -1,5 +1,5 @@
 import { randomUUIDv7 } from "node:crypto";
-import { and, count, eq, or, sql } from "drizzle-orm";
+import { and, count, eq, inArray, or, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 import type { Db } from "./client.js";
 import { game, libraryEntry } from "./schema.js";
@@ -100,6 +100,14 @@ const ownEntry = (userId: string, gameId: string) =>
 
 export function findEntry(db: Db, userId: string, gameId: string) {
   return db.select().from(libraryEntry).where(ownEntry(userId, gameId)).get();
+}
+
+export function findEntries(db: Db, userId: string, gameIds: string[]) {
+  return db
+    .select()
+    .from(libraryEntry)
+    .where(and(eq(libraryEntry.userId, userId), inArray(libraryEntry.gameId, gameIds)))
+    .all();
 }
 
 export function insertEntry(

@@ -1,19 +1,43 @@
 import type { EntryChange, EntryState } from "@mainquest/domain";
-import { PanelMessage, Popover, QuickButton, RatingInput, StatusOptions } from "@mainquest/ui";
+import {
+  Button,
+  Dialog,
+  DialogActions,
+  MutedText,
+  PanelMessage,
+  Popover,
+  QuickButton,
+  RatingInput,
+  StatusOptions,
+} from "@mainquest/ui";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useApi } from "../auth/session.js";
+import { entryOptions } from "./queries.js";
 import { useReportSaveFailed } from "./SaveNotice.js";
 import { useEntryChange } from "./useEntryChange.js";
 
 const CHOOSABLE = ["playing", "completed", "want", "dropped"] as const;
 
+const DOUBLE_CLICK_MS = 350;
+
+const pause = (ms: number) =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
 interface PanelProps {
   gameId: string;
+  name: string;
   entry: EntryState | null;
 }
 
-function QuickPanel({ gameId, entry }: PanelProps) {
+function QuickPanel({ gameId, name, entry }: PanelProps) {
   const { t, i18n } = useTranslation();
+  const { api, queryClient } = useApi();
+  const [isAsking, setIsAsking] = useState(false);
+  const returnFocus = useRef<HTMLElement>(null);
+  const isDeciding = useRef(false);
   const reportSaveFailed = useReportSaveFailed();
   const [saveFailed, setSaveFailed] = useState(false);
   // Its own flag, because a later change that goes through must not hide an earlier refusal.
@@ -40,6 +64,31 @@ function QuickPanel({ gameId, entry }: PanelProps) {
     change.mutate(next);
   };
 
+  const remove = () => {
+    setSaveFailed(false);
+    change.mutate(null);
+  };
+
+  // Nothing to lose goes at once. Another device may have added a rating or a note this card
+  // doesn't know of, so the server is asked, and when it can't say, the person is.
+  const removeOrAsk = async () => {
+    if (isDeciding.current) return;
+    isDeciding.current = true;
+    if (document.activeElement instanceof HTMLElement) returnFocus.current = document.activeElement;
+    // The panel stays through the pause, because the second click of a double click would
+    // otherwise land on whatever lies beneath it: another game, or nothing to ignore it.
+    const [saved] =
+      entry?.rating === null
+        ? await Promise.all([
+            queryClient.query(entryOptions(api, gameId)).catch(() => undefined),
+            pause(DOUBLE_CLICK_MS),
+          ])
+        : [undefined];
+    isDeciding.current = false;
+    if (saved === null || (saved?.note === "" && saved.rating === null)) remove();
+    else setIsAsking(true);
+  };
+
   const number = new Intl.NumberFormat(i18n.language);
   // "Unsorted" can't be chosen, it is only shown for as long as it is the current status.
   const statuses = entry?.status === "unsorted" ? (["unsorted", ...CHOOSABLE] as const) : CHOOSABLE;
@@ -53,6 +102,7 @@ function QuickPanel({ gameId, entry }: PanelProps) {
         onChange={(status) => {
           if (status !== "unsorted") save({ status });
         }}
+        onReselect={() => void removeOrAsk()}
       />
       <RatingInput
         label={t("library.ratingGroup")}
@@ -64,6 +114,32 @@ function QuickPanel({ gameId, entry }: PanelProps) {
         clearLabel={t("library.clearRating")}
       />
       <PanelMessage>{saveFailed ? t("library.notSaved") : null}</PanelMessage>
+      <Dialog
+        title={t("library.removeTitle", { name })}
+        open={isAsking}
+        onOpenChange={setIsAsking}
+        returnFocus={returnFocus}
+      >
+        <MutedText>{t("library.removeHint")}</MutedText>
+        <DialogActions>
+          <Button
+            variant="danger"
+            onClick={() => {
+              setIsAsking(false);
+              remove();
+            }}
+          >
+            {t("library.remove")}
+          </Button>
+          <Button
+            onClick={() => {
+              setIsAsking(false);
+            }}
+          >
+            {t("library.cancel")}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </>
   );
 }
@@ -81,6 +157,21 @@ export function QuickStatus({ gameId, name, entry, onCover }: QuickStatusProps) 
   const [isOpen, setIsOpen] = useState(false);
   const label = t(entry ? "library.quick" : "library.add", { name });
 
+  // Removing a game takes its card, and with it the place focus was to return to.
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    wasOpen.current = isOpen;
+  }, [isOpen]);
+  useEffect(
+    () => () => {
+      if (!wasOpen.current) return;
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body) document.querySelector("main")?.focus();
+      });
+    },
+    [],
+  );
+
   return (
     <Popover
       wide
@@ -97,7 +188,7 @@ export function QuickStatus({ gameId, name, entry, onCover }: QuickStatusProps) 
         />
       }
     >
-      <QuickPanel gameId={gameId} entry={entry} />
+      <QuickPanel gameId={gameId} name={name} entry={entry} />
     </Popover>
   );
 }

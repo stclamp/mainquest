@@ -265,6 +265,8 @@ interface StatusOptionsProps<T extends string> {
   options: { value: T; label: string }[];
   value: T | null;
   onChange: (value: T) => void;
+  /** Pressing the status that is already chosen. */
+  onReselect?: () => void;
 }
 
 export function StatusOptions<T extends string>({
@@ -272,6 +274,7 @@ export function StatusOptions<T extends string>({
   options,
   value,
   onChange,
+  onReselect,
 }: StatusOptionsProps<T>) {
   const name = useId();
 
@@ -286,6 +289,19 @@ export function StatusOptions<T extends string>({
             checked={value === option.value}
             onChange={() => {
               onChange(option.value);
+            }}
+            // A radio that is already on has no change event. The second click of a double
+            // click isn't a decision either: the first has only just chosen this status.
+            onClick={({ detail }) => {
+              if (value === option.value && detail === 1) onReselect?.();
+            }}
+            // Browsers don't even send a click for the space bar on such a radio. Waits for the
+            // key to come up, or a key held down would press whatever takes focus next.
+            onKeyDown={(event) => {
+              if (event.key === " " && value === option.value) event.preventDefault();
+            }}
+            onKeyUp={(event) => {
+              if (event.key === " " && value === option.value) onReselect?.();
             }}
           />
           {option.label}

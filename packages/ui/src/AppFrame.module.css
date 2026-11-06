@@ -8,6 +8,10 @@
   padding-top: var(--space-8);
 }
 
+.main:focus-visible {
+  outline: none;
+}
+
 @media (max-width: 767px) {
   .frame {
     padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + var(--space-24));

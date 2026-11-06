@@ -4,10 +4,11 @@ import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ADMIN, createFakeApi, NO_GAMES } from "./auth/fake-api.js";
+import { ADMIN, createFakeApi, MEMBER, NO_GAMES } from "./auth/fake-api.js";
 import { setLanguage } from "./i18n.js";
 import { ru } from "./locales/ru.js";
 import { createAppRouter } from "./router.js";
+import { splitRows } from "./search/useGameSearch.js";
 
 interface Item {
   gameId: string;
@@ -866,5 +867,572 @@ describe("from the keyboard", () => {
     await waitFor(() => {
       expect(document.activeElement).toBe(button);
     });
+  });
+});
+
+describe("removing with the current status", () => {
+  const chosen = (name: string) => screen.findByRole("radio", { name });
+  const withEntry = (note: string) => (api: Api) => {
+    withGames([game(1), game(2)])(api);
+    api.library.entry.mockResolvedValue(saved("1", { note }));
+    api.library.remove.mockResolvedValue({});
+  };
+
+  it("removes a game with nothing to lose at once", async () => {
+    const { api, user } = await open("/", withEntry(""));
+
+    await user.click(await quickButton("Game 1"));
+    await user.click(await chosen("Want"));
+
+    await waitFor(() => {
+      expect(api.library.remove).toHaveBeenCalledWith({ gameId: "1" });
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("link", { name: "Game 1" })).toBeNull();
+    });
+  });
+
+  it("also works with the space bar", async () => {
+    const { api, user } = await open("/", withEntry(""));
+
+    await user.click(await quickButton("Game 1"));
+    (await chosen("Want")).focus();
+    await user.keyboard(" ");
+
+    await waitFor(() => {
+      expect(api.library.remove).toHaveBeenCalledWith({ gameId: "1" });
+    });
+  });
+
+  it("doesn't remove when another status is chosen", async () => {
+    const { api, user } = await open("/", (fake) => {
+      withEntry("")(fake);
+      fake.library.set.mockResolvedValue(saved("1", { status: "playing" }));
+    });
+
+    await user.click(await quickButton("Game 1"));
+    await user.click(await chosen("Playing"));
+
+    await waitFor(() => {
+      expect(api.library.set).toHaveBeenCalled();
+    });
+    expect(api.library.remove).not.toHaveBeenCalled();
+  });
+
+  it("offers a game as new again once it has left the collection", async () => {
+    const { user } = await open("/search?q=hades", (fake) => {
+      withEntry("")(fake);
+      fake.library.list.mockResolvedValue(page([]));
+      fake.catalog.search.mockResolvedValue({
+        games: [{ ...game(1), id: "1", entry: { status: "want", rating: null } }],
+        state: "ok",
+      });
+    });
+    await screen.findByText("In my games");
+
+    await user.click(await quickButton("Game 1"));
+    await user.click(await chosen("Want"));
+
+    await screen.findByText("New games");
+    expect(screen.queryByText("In my games")).toBeNull();
+  });
+
+  it("asks first when there is a note, and Cancel keeps the game", async () => {
+    const { api, user } = await open("/", withEntry("Great ending"));
+
+    await user.click(await quickButton("Game 1"));
+    await user.click(await chosen("Want"));
+
+    await screen.findByRole("dialog", { name: "Remove “Game 1” from your games?" });
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(api.library.remove).not.toHaveBeenCalled();
+    screen.getByRole("link", { name: "Game 1" });
+  });
+
+  it("asks first when there is a rating, without asking the server", async () => {
+    const { api, user } = await open("/", (fake) => {
+      withGames([game(1, { rating: 7 })])(fake);
+      fake.library.remove.mockResolvedValue({});
+    });
+
+    await user.click(await quickButton("Game 1"));
+    await user.click(await chosen("Want"));
+    await user.click(await screen.findByRole("button", { name: "Remove" }));
+
+    await waitFor(() => {
+      expect(api.library.remove).toHaveBeenCalledWith({ gameId: "1" });
+    });
+    expect(api.library.entry).not.toHaveBeenCalled();
+  });
+
+  it("asks when the server knows of a rating the card doesn't", async () => {
+    const { api, user } = await open("/", (fake) => {
+      withGames([game(1)])(fake);
+      fake.library.entry.mockResolvedValue(saved("1", { rating: 7 }));
+    });
+
+    await user.click(await quickButton("Game 1"));
+    await user.click(await chosen("Want"));
+
+    await screen.findByRole("dialog", { name: /Remove/ });
+    expect(api.library.remove).not.toHaveBeenCalled();
+  });
+
+  it("removes once however often the status is pressed while waiting", async () => {
+    const answer = deferred<unknown>();
+    const { api, user } = await open("/", (fake) => {
+      withGames([game(1)])(fake);
+      fake.library.entry.mockReturnValue(answer.promise);
+      fake.library.remove.mockResolvedValue({});
+    });
+
+    await user.click(await quickButton("Game 1"));
+    await user.click(await chosen("Want"));
+    await user.click(await chosen("Want"));
+    await act(async () => {
+      answer.resolve(saved("1", {}));
+      await answer.promise;
+    });
+
+    await waitFor(() => {
+      expect(api.library.remove).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("asks when the server can't say whether there is a note", async () => {
+    const { user } = await open("/", (fake) => {
+      withGames([game(1)])(fake);
+      fake.library.entry.mockRejectedValue(new ORPCError("INTERNAL_SERVER_ERROR"));
+    });
+
+    await user.click(await quickButton("Game 1"));
+    await user.click(await chosen("Want"));
+
+    await screen.findByRole("dialog", { name: /Remove/ });
+  });
+
+  it("brings the game back when the server refuses", async () => {
+    const { user } = await open("/", (fake) => {
+      withEntry("")(fake);
+      fake.library.remove.mockRejectedValue(new ORPCError("INTERNAL_SERVER_ERROR"));
+    });
+
+    await user.click(await quickButton("Game 1"));
+    await user.click(await chosen("Want"));
+
+    await screen.findByText("Not saved. Try again");
+    await screen.findByRole("link", { name: "Game 1" });
+  });
+});
+
+describe("search", () => {
+  const found = (id: number, name = `New ${String(id)}`) => ({
+    id: String(id),
+    name,
+    releaseYear: 2020,
+    coverUrl: null,
+    entry: null,
+  });
+  const field = () => screen.getByRole("combobox", { name: "Find or add a game" });
+
+  async function typeSearch(user: ReturnType<typeof userEvent.setup>, text: string) {
+    await user.click(field());
+    await user.keyboard(text);
+  }
+
+  it("shows own games above new ones and asks once for quick typing", async () => {
+    const { api, user } = await open("/", (fake) => {
+      fake.library.list.mockResolvedValue(page([game(1, { name: "Hades" })]));
+      fake.catalog.search.mockResolvedValue({
+        games: [found(1, "Hades"), found(2, "Hades II")],
+        state: "ok",
+      });
+    });
+    api.library.list.mockClear();
+
+    await typeSearch(user, "hades");
+
+    await screen.findByText("Hades II");
+    const rows = screen.getAllByRole("row");
+    expect(rows[0]?.textContent).toContain("Hades");
+    expect(rows[1]?.textContent).toContain("Hades II");
+    expect(screen.getAllByText("Hades")).toHaveLength(1);
+    expect(api.catalog.search).toHaveBeenCalledTimes(1);
+    expect(api.library.list).toHaveBeenCalledTimes(1);
+  });
+
+  it("files an own game the catalog found under another name with own games", async () => {
+    const { user } = await open("/", (fake) => {
+      fake.catalog.search.mockResolvedValue({
+        games: [{ ...found(1, "The Witcher 3"), entry: { status: "dropped", rating: null } }],
+        state: "ok",
+      });
+    });
+
+    await typeSearch(user, "geralt");
+
+    await screen.findByRole("row", { name: /The Witcher 3/ });
+    await screen.findByText("In my games");
+    expect(screen.queryByText("New games")).toBeNull();
+    expect(screen.queryByRole("button", { name: /add to my games/ })).toBeNull();
+  });
+
+  it("shows a failure of the catalog request under own games in the list", async () => {
+    const { user } = await open("/", (fake) => {
+      fake.library.list.mockResolvedValue(page([game(1, { name: "Hades" })]));
+      fake.catalog.search.mockRejectedValue(new ORPCError("INTERNAL_SERVER_ERROR"));
+    });
+
+    await typeSearch(user, "hades");
+
+    await screen.findByText("Catalog unavailable", { selector: "[role=gridcell]" });
+    screen.getByRole("row", { name: /Hades/ });
+  });
+
+  it("points to the keys in the list when the catalog isn't set up", async () => {
+    const { user } = await open("/", (fake) => {
+      fake.catalog.search.mockResolvedValue({ games: [], state: "unconfigured" });
+    });
+
+    await typeSearch(user, "hades");
+
+    await screen.findByRole("link", { name: "Set it up" });
+  });
+
+  it("keeps new games and offers to try again when own games fail", async () => {
+    const { api, user } = await open("/search?q=hades", (fake) => {
+      fake.library.list.mockRejectedValue(new ORPCError("INTERNAL_SERVER_ERROR"));
+      fake.catalog.search.mockResolvedValue({ games: [found(2)], state: "ok" });
+    });
+
+    await screen.findByRole("link", { name: "New 2" });
+    await screen.findByText("Couldn't load your games");
+    api.library.list.mockResolvedValue(page([game(1, { name: "Hades" })]));
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+
+    await screen.findByRole("link", { name: "Hades" });
+  });
+
+  it("takes off the rating of a game just rated from its row", async () => {
+    const { api, user } = await open("/", (fake) => {
+      fake.catalog.search.mockResolvedValue({ games: [found(2)], state: "ok" });
+      fake.library.set.mockResolvedValueOnce(saved("2", { status: "completed", rating: 8 }));
+      fake.library.set.mockResolvedValueOnce(saved("2", { status: "completed", rating: null }));
+    });
+
+    await typeSearch(user, "new");
+    await user.click(await screen.findByRole("button", { name: "New 2: add to my games" }));
+    await user.click(await screen.findByRole("radio", { name: "4 of 5" }));
+    await user.click(await screen.findByRole("radio", { name: "4 of 5" }));
+
+    await waitFor(() => {
+      expect(api.library.set).toHaveBeenLastCalledWith({ gameId: "2", rating: null });
+    });
+    await screen.findByRole("row", { name: /New 2.*Completed/ });
+  });
+
+  it("still says so when the panel closed before the server refused", async () => {
+    const refusal = deferred<unknown>();
+    const { user } = await open("/", (fake) => {
+      fake.catalog.search.mockResolvedValue({ games: [found(2)], state: "ok" });
+      fake.library.set.mockReturnValue(refusal.promise);
+    });
+
+    await typeSearch(user, "new");
+    await user.click(await screen.findByRole("button", { name: "New 2: add to my games" }));
+    await user.click(await screen.findByRole("radio", { name: "Playing" }));
+    await user.keyboard("{Escape}");
+    await act(async () => {
+      refusal.reject(new ORPCError("INTERNAL_SERVER_ERROR"));
+      await refusal.promise.catch(() => undefined);
+    });
+
+    await screen.findByText("Not saved. Try again");
+  });
+
+  it("doesn't offer a game as new after it was added, once the list reopens", async () => {
+    const { api, user } = await open("/", (fake) => {
+      fake.catalog.search.mockResolvedValue({ games: [found(2)], state: "ok" });
+      fake.library.set.mockResolvedValue(saved("2", { status: "playing" }));
+    });
+
+    await typeSearch(user, "new");
+    await user.click(await screen.findByRole("button", { name: "New 2: add to my games" }));
+    await user.click(await screen.findByRole("radio", { name: "Playing" }));
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("radio", { name: "Playing" })).toBeNull();
+    });
+    await user.keyboard("{Escape}");
+    api.catalog.search.mockResolvedValue({
+      games: [{ ...found(2), entry: { status: "playing", rating: null } }],
+      state: "ok",
+    });
+    await user.click(field());
+
+    await screen.findByRole("row", { name: /New 2.*Playing/ });
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: /add to my games/ })).toBeNull();
+    });
+  });
+
+  it("shows a skeleton while looking for more after finding nothing", async () => {
+    const { api, user } = await open("/", () => undefined);
+    await typeSearch(user, "zz");
+    await screen.findByText("Nothing found");
+    api.catalog.search.mockReturnValue(new Promise(() => undefined));
+
+    await user.keyboard("q");
+
+    await waitFor(() => {
+      expect(document.querySelector("[aria-hidden=true] > div")).not.toBeNull();
+    });
+  });
+
+  it("counts the results in Russian", async () => {
+    await setLanguage("ru");
+    await open("/search?q=hades", (fake) => {
+      fake.catalog.search.mockResolvedValue({
+        games: [1, 2, 3, 4, 5].map((id) => found(id)),
+        state: "ok",
+      });
+    });
+
+    await screen.findByText(
+      (ru.search as Record<string, string>).found_many?.replace("{{count}}", "5") ?? "",
+    );
+  });
+
+  it("keeps room for new games without leaving rows empty", () => {
+    expect(splitRows(6, 6)).toEqual({ ownRows: 4, newRows: 4 });
+    expect(splitRows(6, 1)).toEqual({ ownRows: 6, newRows: 1 });
+    expect(splitRows(12, 0)).toEqual({ ownRows: 8, newRows: 0 });
+    expect(splitRows(0, 30)).toEqual({ ownRows: 0, newRows: 8 });
+  });
+
+  it("adds a new game from its row and stays on the screen", async () => {
+    const { api, history, user } = await open("/", (fake) => {
+      fake.catalog.search.mockResolvedValue({ games: [found(2)], state: "ok" });
+      fake.library.set.mockResolvedValue(saved("2", { status: "playing" }));
+    });
+
+    await typeSearch(user, "new");
+    await user.click(await screen.findByRole("button", { name: "New 2: add to my games" }));
+    await user.click(await screen.findByRole("radio", { name: "Playing" }));
+
+    expect(api.library.set).toHaveBeenCalledWith({ gameId: "2", status: "playing" });
+    await screen.findByRole("gridcell", { name: /Playing/ });
+    expect(history.location.pathname).toBe("/");
+  });
+
+  it("puts a game added from the header into the open grid", async () => {
+    const { api, user } = await open("/", (fake) => {
+      withGames([game(1)])(fake);
+      fake.catalog.search.mockResolvedValue({ games: [found(2)], state: "ok" });
+      fake.library.set.mockResolvedValue(saved("2", { status: "want" }));
+    });
+    await screen.findByRole("link", { name: "Game 1" });
+    api.library.list.mockImplementation((input?: { q?: string }) =>
+      Promise.resolve(page(input?.q ? [] : [game(2), game(1)])),
+    );
+
+    await typeSearch(user, "new");
+    await user.click(await screen.findByRole("button", { name: "New 2: add to my games" }));
+    await user.click(await screen.findByRole("radio", { name: "Want" }));
+
+    await screen.findByRole("link", { name: "Game 2" });
+  });
+
+  it("loads the grid again when a rating interrupts loading it", async () => {
+    const stopped = deferred<unknown>();
+    const { api, user } = await open("/", (fake) => {
+      withGames([game(1)])(fake);
+      fake.catalog.search.mockResolvedValue({ games: [found(2)], state: "ok" });
+      fake.library.set.mockResolvedValue(saved("2", { status: "want" }));
+    });
+    await screen.findByRole("link", { name: "Game 1" });
+    api.library.list.mockImplementation((input?: { q?: string }) =>
+      input?.q ? Promise.resolve(page([])) : stopped.promise,
+    );
+
+    await typeSearch(user, "new");
+    await user.click(await screen.findByRole("button", { name: "New 2: add to my games" }));
+    await user.click(await screen.findByRole("radio", { name: "Want" }));
+    await waitFor(() => {
+      expect(api.library.list).toHaveBeenCalledTimes(3);
+    });
+    api.library.list.mockResolvedValue(page([game(2), game(1)]));
+    await user.click(await screen.findByRole("radio", { name: "4 of 5" }));
+
+    await screen.findByRole("link", { name: "Game 2" });
+  });
+
+  it("leaves a game added on the results where it is", async () => {
+    const { api, user } = await open("/search?q=new", (fake) => {
+      fake.catalog.search.mockResolvedValue({ games: [found(2)], state: "ok" });
+      fake.library.set.mockResolvedValue(saved("2", { status: "want" }));
+    });
+    await user.click(await screen.findByRole("button", { name: "New 2: add to my games" }));
+    api.library.list.mockClear();
+
+    await user.click(await screen.findByRole("radio", { name: "Want" }));
+
+    await waitFor(() => {
+      expect(api.library.set).toHaveBeenCalledTimes(1);
+    });
+    await screen.findByText("New games");
+    expect(api.library.list).not.toHaveBeenCalled();
+  });
+
+  it("takes back the row when the server refuses", async () => {
+    const { user } = await open("/", (fake) => {
+      fake.catalog.search.mockResolvedValue({ games: [found(2)], state: "ok" });
+      fake.library.set.mockRejectedValue(new ORPCError("INTERNAL_SERVER_ERROR"));
+    });
+
+    await typeSearch(user, "new");
+    await user.click(await screen.findByRole("button", { name: "New 2: add to my games" }));
+    await user.click(await screen.findByRole("radio", { name: "Playing" }));
+
+    await screen.findByText("Not saved. Try again");
+    screen.getByRole("button", { name: "New 2: add to my games" });
+  });
+
+  it("goes to the results on Enter without a chosen row", async () => {
+    const { history, user } = await open("/", (fake) => {
+      fake.catalog.search.mockResolvedValue({ games: [found(2)], state: "ok" });
+    });
+    await typeSearch(user, "new");
+    await screen.findByRole("row", { name: /New 2/ });
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(history.location.href).toBe("/search?q=new");
+    });
+  });
+
+  it("opens a game with the arrow keys and empties the field", async () => {
+    const { history, user } = await open("/", (fake) => {
+      fake.catalog.search.mockResolvedValue({ games: [found(2)], state: "ok" });
+    });
+    await typeSearch(user, "new");
+    await screen.findByRole("row", { name: /New 2/ });
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    await user.keyboard("{ArrowDown}");
+    expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(history.location.pathname).toBe("/games/2");
+    });
+    expect((field() as HTMLInputElement).value).toBe("");
+  });
+
+  it("closes the list on Esc and keeps the text and the focus", async () => {
+    const { user } = await open("/", (fake) => {
+      fake.catalog.search.mockResolvedValue({ games: [found(2)], state: "ok" });
+    });
+    await typeSearch(user, "new");
+    await screen.findByRole("row", { name: /New 2/ });
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("row", { name: /New 2/ })).toBeNull();
+    });
+    expect((field() as HTMLInputElement).value).toBe("new");
+    expect(document.activeElement).toBe(field());
+  });
+
+  it("tells a screen reader why the results are empty", async () => {
+    await open("/search?q=hades", (fake) => {
+      fake.catalog.search.mockResolvedValue({ games: [], state: "unavailable" });
+    });
+
+    await screen.findByText("0 games found. Catalog unavailable");
+  });
+
+  it("puts back on the results a game the server refused to remove", async () => {
+    const { user } = await open("/search?q=hades", (fake) => {
+      fake.library.list.mockResolvedValue(page([game(1, { name: "Hades" })]));
+      fake.library.entry.mockResolvedValue(saved("1", {}));
+      fake.library.remove.mockRejectedValue(new ORPCError("INTERNAL_SERVER_ERROR"));
+      fake.catalog.search.mockResolvedValue({ games: [], state: "unavailable" });
+    });
+
+    await user.click(await quickButton("Hades"));
+    await user.click(await screen.findByRole("radio", { name: "Want" }));
+
+    await screen.findByText("Not saved. Try again");
+    await screen.findByRole("link", { name: "Hades" });
+  });
+
+  it("keeps own games when the catalog is down and offers to try again", async () => {
+    const { api, user } = await open("/search?q=hades", (fake) => {
+      fake.library.list.mockResolvedValue(page([game(1, { name: "Hades" })]));
+      fake.catalog.search.mockResolvedValue({ games: [], state: "unavailable" });
+    });
+    await screen.findByRole("link", { name: "Hades" });
+    await screen.findByText("Catalog unavailable");
+    api.catalog.search.mockResolvedValue({ games: [found(2)], state: "ok" });
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByRole("link", { name: "New 2" });
+  });
+
+  it("points an admin to the keys and tells a member who sets them", async () => {
+    await open("/search?q=hades", (fake) => {
+      fake.catalog.search.mockResolvedValue({ games: [], state: "unconfigured" });
+    });
+    const link = await screen.findByRole("link", { name: "Set it up" });
+    expect(link.getAttribute("href")).toBe("/admin");
+  });
+
+  it("tells a member who sets the catalog up", async () => {
+    await open("/search?q=hades", (fake) => {
+      fake.auth.state.mockResolvedValue({ setup: "done", user: MEMBER });
+      fake.catalog.search.mockResolvedValue({ games: [], state: "unconfigured" });
+    });
+    await screen.findByText(/An admin sets it up/);
+    expect(screen.queryByRole("link", { name: "Set it up" })).toBeNull();
+  });
+
+  it("rates a new game from its row without choosing a status", async () => {
+    const { api, user } = await open("/", (fake) => {
+      fake.catalog.search.mockResolvedValue({ games: [found(2)], state: "ok" });
+      fake.library.set.mockResolvedValue(saved("2", { status: "completed", rating: 8 }));
+    });
+
+    await typeSearch(user, "new");
+    await user.click(await screen.findByRole("button", { name: "New 2: add to my games" }));
+    await user.click(await screen.findByRole("radio", { name: "4 of 5" }));
+
+    expect(api.library.set).toHaveBeenCalledWith({ gameId: "2", rating: 8 });
+    await screen.findByRole("img", { name: "4 of 5" });
+  });
+
+  it("changes the results of the search screen without a new history entry", async () => {
+    const { api, history, user } = await open("/search?q=old", (fake) => {
+      fake.catalog.search.mockResolvedValue({ games: [found(2)], state: "ok" });
+    });
+    await screen.findByRole("link", { name: "New 2" });
+    const entries = history.length;
+
+    await user.click(field());
+    await user.keyboard("er");
+
+    await waitFor(() => {
+      expect(history.location.href).toBe("/search?q=older");
+    });
+    expect(history.length).toBe(entries);
+    expect(api.catalog.search).toHaveBeenLastCalledWith({ q: "older", limit: 30 });
+    expect(screen.queryByRole("grid")).toBeNull();
+  });
+
+  it("credits the data source under the results", async () => {
+    await open("/search?q=hades", () => undefined);
+    await screen.findByRole("link", { name: "IGDB" });
+  });
+
+  it("asks for a title without a query", async () => {
+    await open("/search", () => undefined);
+    await screen.findByRole("link", { name: "IGDB" });
+    await screen.findByText("Enter a game title");
   });
 });

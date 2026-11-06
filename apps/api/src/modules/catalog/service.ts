@@ -1,6 +1,6 @@
 import { SEARCH_LIMIT_MAX } from "@mainquest/contracts";
 import type { GameSummary, ImageKind } from "@mainquest/contracts";
-import { findGame, findGames, isInLibrary, saveIgdbGames } from "@mainquest/db";
+import { findEntries, findGame, findGames, isInLibrary, saveIgdbGames } from "@mainquest/db";
 import type { Db, NewIgdbGame } from "@mainquest/db";
 import { pickBackground, rankSearchResults } from "@mainquest/domain";
 import { createIgdbClient, IgdbError } from "../../providers/igdb.js";
@@ -45,15 +45,28 @@ export function createCatalog({ db, keys, fetch }: CatalogOptions) {
     }));
   }
 
+  // The catalog also matches other languages and partial titles, which a search of the
+  // collection by name can't, so only here can a person's own game be told from a new one.
+  function withEntries(games: GameSummary[], userId: string) {
+    const ids = games.map(({ id }) => id);
+    const entries = new Map(findEntries(db, userId, ids).map((row) => [row.gameId, row]));
+    return games.map((game) => {
+      const entry = entries.get(game.id);
+      return { ...game, entry: entry ? { status: entry.status, rating: entry.rating } : null };
+    });
+  }
+
   return {
     hasGame: (gameId: string) => findGame(db, gameId) !== undefined,
 
-    async search(text: string, limit: number) {
+    async search(text: string, limit: number, userId: string) {
       const igdbKeys = keys.igdb();
       if (igdbKeys === undefined) return { games: [], state: "unconfigured" as const };
 
       const cached = cache.get(text);
-      if (cached !== undefined) return { games: summaries(cached, limit), state: "ok" as const };
+      if (cached !== undefined) {
+        return { games: withEntries(summaries(cached, limit), userId), state: "ok" as const };
+      }
 
       try {
         const { relevant, byName } = await igdb.search(igdbKeys, text);
@@ -61,7 +74,7 @@ export function createCatalog({ db, keys, fetch }: CatalogOptions) {
         const found = rankSearchResults(relevant, byName).slice(0, SEARCH_LIMIT_MAX);
         const gameIds = saveIgdbGames(db, found.map(toRow), new Date());
         cache.set(text, gameIds);
-        return { games: summaries(gameIds, limit), state: "ok" as const };
+        return { games: withEntries(summaries(gameIds, limit), userId), state: "ok" as const };
       } catch (error) {
         if (!(error instanceof IgdbError)) throw error;
         console.error(error.message);

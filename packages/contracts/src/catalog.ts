@@ -1,5 +1,6 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
+import { libraryStatusSchema, ratingSchema } from "./library.js";
 
 export const SEARCH_LIMIT_MAX = 30;
 
@@ -16,6 +17,12 @@ const gameSummary = z.object({
 });
 export type GameSummary = z.infer<typeof gameSummary>;
 
+/** Null for a game this person doesn't have yet. */
+const searchGame = gameSummary.extend({
+  entry: z.object({ status: libraryStatusSchema, rating: ratingSchema.nullable() }).nullable(),
+});
+export type SearchGame = z.infer<typeof searchGame>;
+
 export const catalogSearchInput = z.object({
   q: z.string().trim().min(2).max(100),
   limit: z.coerce.number().int().min(1).max(SEARCH_LIMIT_MAX).default(SEARCH_LIMIT_MAX),
@@ -27,7 +34,7 @@ export const catalogContract = {
     .input(catalogSearchInput)
     .output(
       z.object({
-        games: z.array(gameSummary),
+        games: z.array(searchGame),
         state: z.enum(["ok", "unavailable", "unconfigured"]),
       }),
     ),

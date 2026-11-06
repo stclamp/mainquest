@@ -112,7 +112,7 @@
 
 .cover {
   position: relative;
-  aspect-ratio: 2 / 3;
+  aspect-ratio: 3 / 4;
   border-radius: var(--radius-4);
   background: var(--surface-2);
   transition: box-shadow var(--transition);
@@ -161,7 +161,7 @@
 }
 
 .coverSkeleton {
-  aspect-ratio: 2 / 3;
+  aspect-ratio: 3 / 4;
   margin-bottom: 27px; /* The caption under a real cover. */
   border-radius: var(--radius-4);
   background: var(--surface-2);

@@ -13,7 +13,7 @@ export const librarySortSchema = z.enum(["recent", "name", "rating", "year", "ad
 export type LibrarySort = z.infer<typeof librarySortSchema>;
 
 /** Half-star steps, stored as a whole number so that no rounding can creep in. */
-const ratingSchema = z.number().int().min(1).max(10);
+export const ratingSchema = z.number().int().min(1).max(10);
 const timestamp = z.iso.datetime();
 const empty = z.object({});
 const gameTarget = z.object({ gameId: z.string() });
