@@ -19,52 +19,52 @@ export function AppShell() {
 
   return (
     <UserContext value={user}>
-      <AppFrame>
-        <TopBar>
-          <LogoRouterLink to="/">MainQuest</LogoRouterLink>
-          <TopBarNav aria-label={t("nav.label")}>
-            <TopBarRouterLink to="/" activeOptions={currentOnly}>
-              {t("nav.myGames")}
-            </TopBarRouterLink>
-            <TopBarRouterLink to="/diary" activeOptions={currentOnly}>
-              {t("nav.diary")}
-            </TopBarRouterLink>
-            <TopBarRouterLink to="/stats" activeOptions={currentOnly}>
-              {t("nav.stats")}
-            </TopBarRouterLink>
-          </TopBarNav>
-          <TopBarTools>
-            <SearchField />
-            <AccountMenu variant="header" />
-          </TopBarTools>
-        </TopBar>
+      <SaveNotice>
+        <AppFrame>
+          <TopBar>
+            <LogoRouterLink to="/">MainQuest</LogoRouterLink>
+            <TopBarNav aria-label={t("nav.label")}>
+              <TopBarRouterLink to="/" activeOptions={currentOnly}>
+                {t("nav.myGames")}
+              </TopBarRouterLink>
+              <TopBarRouterLink to="/diary" activeOptions={currentOnly}>
+                {t("nav.diary")}
+              </TopBarRouterLink>
+              <TopBarRouterLink to="/stats" activeOptions={currentOnly}>
+                {t("nav.stats")}
+              </TopBarRouterLink>
+            </TopBarNav>
+            <TopBarTools>
+              <SearchField />
+              <AccountMenu variant="header" />
+            </TopBarTools>
+          </TopBar>
 
-        <AppMain>
-          <SaveNotice>
+          <AppMain>
             <Outlet />
-          </SaveNotice>
-        </AppMain>
+          </AppMain>
 
-        <BottomNav aria-label={t("nav.label")}>
-          <BottomNavRouterLink to="/" activeOptions={currentOnly}>
-            <ViewGrid aria-hidden="true" />
-            {t("nav.myGames")}
-          </BottomNavRouterLink>
-          <BottomNavRouterLink to="/diary" activeOptions={currentOnly}>
-            <Book aria-hidden="true" />
-            {t("nav.diary")}
-          </BottomNavRouterLink>
-          <BottomNavRouterLink to="/stats" activeOptions={currentOnly}>
-            <StatsReport aria-hidden="true" />
-            {t("nav.stats")}
-          </BottomNavRouterLink>
-          <BottomNavRouterLink to="/search" activeOptions={currentOnly}>
-            <Search aria-hidden="true" />
-            {t("nav.search")}
-          </BottomNavRouterLink>
-          <AccountMenu variant="bottom" />
-        </BottomNav>
-      </AppFrame>
+          <BottomNav aria-label={t("nav.label")}>
+            <BottomNavRouterLink to="/" activeOptions={currentOnly}>
+              <ViewGrid aria-hidden="true" />
+              {t("nav.myGames")}
+            </BottomNavRouterLink>
+            <BottomNavRouterLink to="/diary" activeOptions={currentOnly}>
+              <Book aria-hidden="true" />
+              {t("nav.diary")}
+            </BottomNavRouterLink>
+            <BottomNavRouterLink to="/stats" activeOptions={currentOnly}>
+              <StatsReport aria-hidden="true" />
+              {t("nav.stats")}
+            </BottomNavRouterLink>
+            <BottomNavRouterLink to="/search" activeOptions={currentOnly}>
+              <Search aria-hidden="true" />
+              {t("nav.search")}
+            </BottomNavRouterLink>
+            <AccountMenu variant="bottom" />
+          </BottomNav>
+        </AppFrame>
+      </SaveNotice>
     </UserContext>
   );
 }

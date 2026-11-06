@@ -85,9 +85,9 @@ interface SearchBody {
   games: { id: string; name: string; releaseYear: number | null; coverUrl: string | null }[];
 }
 
-const search = async (q: string, limit?: number) => {
+const search = async (q: string, limit?: number, as = cookie) => {
   const query = new URLSearchParams({ q, ...(limit ? { limit: String(limit) } : {}) });
-  const response = await server.request(`/api/catalog/search?${query.toString()}`, { cookie });
+  const response = await server.request(`/api/catalog/search?${query.toString()}`, { cookie: as });
   return { status: response.status, body: (await response.json()) as SearchBody };
 };
 
@@ -165,6 +165,21 @@ describe("catalog.search", () => {
     await search('a"; fields *; \\');
 
     expect(outside.calls.games[0]).toContain('search "a\\"; fields *; \\\\";');
+  });
+
+  it("says which games are in this person's collection and no one else's", async () => {
+    await start();
+    outside.state.relevant = [rawGame(1, "Hades")];
+    await search("hades");
+    const member = await server.createMember(cookie);
+    const gameId = server.db.select({ id: game.id }).from(game).get()?.id ?? "";
+    addToLibrary(gameId, member.id);
+
+    const own = await search("hades", undefined, member.cookie);
+    const other = await search("hades");
+
+    expect(own.body.games[0]).toMatchObject({ entry: { status: "want", rating: null } });
+    expect(other.body.games[0]).toMatchObject({ entry: null });
   });
 
   it("answers a repeat from memory, ignoring case and whatever the limit", async () => {

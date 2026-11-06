@@ -1,0 +1,102 @@
+import type { LibraryItem, SearchGame } from "@mainquest/contracts";
+import type { EntryState } from "@mainquest/domain";
+import { CoverImage, CoverItem, Stars } from "@mainquest/ui";
+import { skipToken, useQuery } from "@tanstack/react-query";
+import { memo, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { CoverRouterLink } from "../shell/links.js";
+import { shownKey } from "./queries.js";
+import { QuickStatus } from "./QuickStatus.js";
+
+function useRatingLabel() {
+  const { t, i18n } = useTranslation();
+  const number = new Intl.NumberFormat(i18n.language);
+  return (rating: number) => t("library.ratingValue", { value: number.format(rating / 2) });
+}
+
+/** The rating when there is one, otherwise the status. */
+export function EntrySummary({ status, rating }: EntryState) {
+  const { t } = useTranslation();
+  const ratingLabel = useRatingLabel();
+
+  return rating === null ? (
+    t(`library.status.${status}`)
+  ) : (
+    <Stars value={rating} label={ratingLabel(rating)} />
+  );
+}
+
+/**
+ * What a search result says about a game, followed by the changes made on the screen.
+ * Never asks the server: the result has said, and a game must not change places under
+ * someone who has just added it.
+ */
+export function useShownEntry(gameId: string, known: EntryState | null): EntryState | null {
+  const { data = known } = useQuery<EntryState | null>({
+    queryKey: shownKey(gameId),
+    queryFn: skipToken,
+    initialData: known,
+  });
+  return data;
+}
+
+interface CardProps {
+  gameId: string;
+  name: string;
+  coverUrl: string | null;
+  entry: EntryState | null;
+  caption: ReactNode;
+  onFocus?: (() => void) | undefined;
+}
+
+function Card({ gameId, name, coverUrl, entry, caption, onFocus }: CardProps) {
+  return (
+    <CoverItem
+      {...(onFocus ? { onFocus } : {})}
+      cover={
+        <CoverRouterLink to="/games/$gameId" params={{ gameId }} aria-label={name} title={name}>
+          <CoverImage src={coverUrl} name={name} />
+        </CoverRouterLink>
+      }
+      button={<QuickStatus gameId={gameId} name={name} entry={entry} />}
+      caption={caption}
+    />
+  );
+}
+
+interface GameCardProps {
+  game: LibraryItem;
+  onFocus?: (() => void) | undefined;
+}
+
+// One game changing must not render the 800 others.
+export const GameCard = memo(function GameCard({ game, onFocus }: GameCardProps) {
+  const { gameId, name, coverUrl, status, rating } = game;
+  const entry = { status, rating };
+
+  return (
+    <Card
+      gameId={gameId}
+      name={name}
+      coverUrl={coverUrl}
+      entry={entry}
+      caption={<EntrySummary {...entry} />}
+      onFocus={onFocus}
+    />
+  );
+});
+
+export function SearchGameCard({ game }: { game: SearchGame }) {
+  const { id, name, coverUrl, releaseYear } = game;
+  const entry = useShownEntry(id, game.entry);
+
+  return (
+    <Card
+      gameId={id}
+      name={name}
+      coverUrl={coverUrl}
+      entry={entry}
+      caption={entry ? <EntrySummary {...entry} /> : releaseYear}
+    />
+  );
+}

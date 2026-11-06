@@ -18,7 +18,7 @@ export {
 export type { KeyProvider, KeyStatus } from "./auth.js";
 
 export { catalogSearchInput, imageIdSchema, imageKindSchema, SEARCH_LIMIT_MAX } from "./catalog.js";
-export type { GameSummary, ImageKind } from "./catalog.js";
+export type { GameSummary, ImageKind, SearchGame } from "./catalog.js";
 
 export {
   LIBRARY_PAGE_SIZE,

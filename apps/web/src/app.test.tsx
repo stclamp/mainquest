@@ -59,10 +59,16 @@ afterEach(() => {
 });
 
 describe("addresses", () => {
+  it("opens /search directly", async () => {
+    await open("/search");
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Search" })).toBeTruthy();
+    expect(document.title).toBe("Search — MainQuest");
+  });
+
   it.each([
     ["/diary", "Diary", "Diary — MainQuest"],
     ["/stats", "Statistics", "Statistics — MainQuest"],
-    ["/search", "Search", "Search — MainQuest"],
     ["/connections", "Connections", "Connections — MainQuest"],
   ])("opens %s directly", async (path, heading, title) => {
     await open(path);
@@ -200,7 +206,7 @@ describe("navigation", () => {
 });
 
 describe("search field", () => {
-  const field = () => within(screen.getByRole("search")).getByRole("searchbox");
+  const field = () => screen.getByRole("combobox", { name: "Find or add a game" });
 
   it("opens the search address with the trimmed query", async () => {
     const { router, user } = await open("/");

@@ -4,6 +4,7 @@ import type { ApiClient } from "../api.js";
 
 export type LibraryPage = Awaited<ReturnType<ApiClient["library"]["list"]>>;
 export type LibraryCounts = Awaited<ReturnType<ApiClient["library"]["counts"]>>;
+export type CatalogSearch = Awaited<ReturnType<ApiClient["catalog"]["search"]>>;
 export type LibraryEntry = Awaited<ReturnType<ApiClient["library"]["entry"]>>;
 
 const LIST_KEY = ["library", "list"];
@@ -14,21 +15,27 @@ const LIST_KEEP_MS = 30 * 60 * 1000;
 
 export const listKey = LIST_KEY;
 export const entryKey = (gameId: string) => ["library", "entry", gameId];
+export const CATALOG_SEARCH_KEY = ["catalog", "search"];
+export const shownKey = (gameId: string) => ["library", "shown", gameId];
 
 interface ListView {
   status: LibraryStatus | undefined;
   sort: LibrarySort;
+  q?: string;
+  limit?: number;
 }
 
 // Never out of date by itself: a game must not move or vanish while someone is looking
 // at the list, so it only reloads when `reloadListsNextTime` says so.
-export function listOptions(api: ApiClient, { status, sort }: ListView) {
+export function listOptions(api: ApiClient, { status, sort, q, limit }: ListView) {
   return infiniteQueryOptions({
-    queryKey: [...LIST_KEY, status ?? "all", sort],
+    queryKey: [...LIST_KEY, status ?? "all", sort, q, limit],
     queryFn: ({ pageParam }) =>
       api.library.list({
         sort,
         ...(status ? { status } : {}),
+        ...(q === undefined ? {} : { q }),
+        ...(limit === undefined ? {} : { limit }),
         ...(pageParam === undefined ? {} : { cursor: pageParam }),
       }),
     initialPageParam: undefined as string | undefined,
@@ -60,7 +67,32 @@ export function entryOptions(api: ApiClient, gameId: string) {
 /** Every list loads afresh the next time it is opened, and the open one stays as it is. */
 export function reloadListsNextTime(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: LIST_KEY, refetchType: "none" });
+  // Results of the catalog say which games are new, and this one no longer is.
+  void queryClient.invalidateQueries({ queryKey: CATALOG_SEARCH_KEY, refetchType: "none" });
 }
+
+const addingToGrid = new WeakSet<QueryClient>();
+
+const OPEN_GRIDS = {
+  queryKey: LIST_KEY,
+  type: "active",
+  // The fifth part of the key is the query of a search.
+  predicate: ({ queryKey }: { queryKey: readonly unknown[] }) => queryKey[4] === undefined,
+} as const;
+
+/**
+ * The header's search sits above whichever list is open, and a game added there belongs in
+ * it at once. Search results stay as they are: they must not move a game someone just added.
+ */
+export function reloadOpenListsAfterAdding(queryClient: QueryClient): void {
+  addingToGrid.add(queryClient);
+  void queryClient.refetchQueries({ ...OPEN_GRIDS }).finally(() => {
+    addingToGrid.delete(queryClient);
+  });
+}
+
+/** A change cancels whatever lists are loading, which here would lose the added game. */
+export const isAddingToGrid = (queryClient: QueryClient) => addingToGrid.has(queryClient);
 
 export function reloadOpenList(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: LIST_KEY, refetchType: "active" });

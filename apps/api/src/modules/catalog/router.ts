@@ -2,7 +2,7 @@ import { signedIn } from "../../orpc.js";
 
 export const catalogRouter = {
   search: signedIn.catalog.search.handler(({ context, input }) =>
-    context.catalog.search(input.q, input.limit),
+    context.catalog.search(input.q, input.limit, context.session.user.id),
   ),
 
   game: signedIn.catalog.game.handler(({ context, input, errors }) => {

@@ -34,9 +34,26 @@ export {
   Tab,
   Tabs,
 } from "./Library.js";
-export { ActionRow, MutedText, PageTitle, TextButton, TextLink } from "./PageContent.js";
+export {
+  ActionRow,
+  MutedText,
+  PageTitle,
+  SectionTitle,
+  SmallText,
+  TextButton,
+  TextLink,
+} from "./PageContent.js";
 export { Popover, PopoverAccount, PopoverButton, PopoverLink, PopoverList } from "./Popover.js";
-export { SearchForm } from "./SearchForm.js";
+export {
+  SearchBlock,
+  SearchBox,
+  SearchLine,
+  SearchList,
+  SearchMore,
+  SearchRow,
+  SearchSkeleton,
+} from "./SearchBox.js";
+export { MAX_QUERY_LENGTH, SearchForm, SearchStatus } from "./SearchForm.js";
 export {
   AvatarButton,
   AvatarLetter,

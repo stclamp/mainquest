@@ -3,8 +3,6 @@ import {
   ActionRow,
   CoverGrid,
   CoverGridSkeleton,
-  CoverImage,
-  CoverItem,
   ListBar,
   ListBarSkeleton,
   ListMore,
@@ -13,24 +11,23 @@ import {
   PopoverButton,
   PopoverList,
   SortButton,
-  Stars,
   Tabs,
   TextButton,
 } from "@mainquest/ui";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "../auth/session.js";
+import { GameCard } from "../library/GameCard.js";
 import {
   countsOptions,
   listOptions,
   reloadListsNextTime,
   reloadOpenList,
 } from "../library/queries.js";
-import { QuickStatus } from "../library/QuickStatus.js";
 import type { HomeSearch } from "../router.js";
-import { CoverRouterLink, TabRouterLink, TextRouterLink } from "../shell/links.js";
+import { TabRouterLink, TextRouterLink } from "../shell/links.js";
 import { Page } from "./Page.js";
 
 const FILTERS = ["playing", "completed", "want", "dropped"] as const;
@@ -44,43 +41,6 @@ const LOAD_AHEAD_PX = 1000;
 const searchFor = (status: LibraryStatus | undefined, sort: LibrarySort): HomeSearch => ({
   ...(status ? { status } : {}),
   ...(sort === DEFAULT_SORT ? {} : { sort }),
-});
-
-function useRatingLabel() {
-  const { t, i18n } = useTranslation();
-  const number = new Intl.NumberFormat(i18n.language);
-  return (rating: number) => t("library.ratingValue", { value: number.format(rating / 2) });
-}
-
-interface GameCardProps {
-  game: LibraryItem;
-  onFocus: (() => void) | undefined;
-}
-
-// One game changing must not render the 800 others.
-const GameCard = memo(function GameCard({ game, onFocus }: GameCardProps) {
-  const { t } = useTranslation();
-  const ratingLabel = useRatingLabel();
-  const { gameId, name, coverUrl, status, rating } = game;
-
-  return (
-    <CoverItem
-      {...(onFocus ? { onFocus } : {})}
-      cover={
-        <CoverRouterLink to="/games/$gameId" params={{ gameId }} aria-label={name} title={name}>
-          <CoverImage src={coverUrl} name={name} />
-        </CoverRouterLink>
-      }
-      button={<QuickStatus gameId={gameId} name={name} entry={{ status, rating }} />}
-      caption={
-        rating === null ? (
-          t(`library.status.${status}`)
-        ) : (
-          <Stars value={rating} label={ratingLabel(rating)} />
-        )
-      }
-    />
-  );
 });
 
 interface SortMenuProps {
