@@ -6,12 +6,15 @@ import { onError, ORPCError } from "@orpc/server";
 import { ZodToJsonSchemaConverter } from "@orpc/zod/zod4";
 import { Hono } from "hono";
 import packageJson from "../package.json" with { type: "json" };
+import type { EnvironmentKeys } from "./config.js";
+import { createKeyStore } from "./modules/admin/keys.js";
 import { adminRouter } from "./modules/admin/router.js";
 import { createSignInLimiter } from "./modules/auth/limiter.js";
 import { authRouter } from "./modules/auth/router.js";
 import { createAuthService } from "./modules/auth/service.js";
 import { systemRouter } from "./modules/system/router.js";
 import type { RequestContext } from "./orpc.js";
+import type { Fetch } from "./providers/key-check.js";
 import { serveWeb } from "./web.js";
 
 const API_PREFIX = "/api";
@@ -43,12 +46,24 @@ export interface AppOptions {
   appUrl: string;
   /** Folder with the built web app. Left out in development, where Vite serves it. */
   webDir?: string | undefined;
+  /** Keys set by the person running the server, which win over anything stored. */
+  environmentKeys?: EnvironmentKeys;
+  /** How the key checks reach outside services. */
+  fetch?: Fetch;
 }
 
-export function createApp({ db, appSecret, appUrl, webDir }: AppOptions): Hono {
+export function createApp({
+  db,
+  appSecret,
+  appUrl,
+  webDir,
+  environmentKeys = {},
+  fetch = globalThis.fetch.bind(globalThis),
+}: AppOptions): Hono {
   const app = new Hono();
   const auth = createAuthService({ db, secret: appSecret, baseUrl: appUrl });
   const limiter = createSignInLimiter();
+  const keys = createKeyStore({ db, appSecret, environment: environmentKeys });
   const allowedOrigin = new URL(appUrl).origin;
 
   app.get("/healthz", (c) => c.json({ status: "ok" }));
@@ -75,7 +90,16 @@ export function createApp({ db, appSecret, appUrl, webDir }: AppOptions): Hono {
     const responseHeaders = new Headers();
     const { matched, response } = await handler.handle(c.req.raw, {
       prefix: API_PREFIX,
-      context: { db, auth, limiter, requestHeaders: c.req.raw.headers, responseHeaders },
+      context: {
+        db,
+        auth,
+        limiter,
+        keys,
+        appUrl,
+        fetch,
+        requestHeaders: c.req.raw.headers,
+        responseHeaders,
+      },
     });
     if (!matched) return c.notFound();
 

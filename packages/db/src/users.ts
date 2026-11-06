@@ -1,4 +1,4 @@
-import { asc } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import type { Db } from "./client.js";
 import { user } from "./schema.js";
 
@@ -12,4 +12,8 @@ export function listUsers(db: Db) {
     .from(user)
     .orderBy(asc(user.createdAt))
     .all();
+}
+
+export function findUserIdByEmail(db: Db, email: string): string | undefined {
+  return db.select({ id: user.id }).from(user).where(eq(user.email, email)).get()?.id;
 }

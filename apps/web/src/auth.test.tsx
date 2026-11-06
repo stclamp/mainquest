@@ -5,7 +5,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createApiClient } from "./api.js";
-import { ADMIN, createFakeApi, MEMBER } from "./auth/fake-api.js";
+import { ADMIN, createFakeApi, LINK, MEMBER } from "./auth/fake-api.js";
 import { safeNext } from "./auth/redirect.js";
 import { setSignedOut } from "./auth/session.js";
 import { setLanguage } from "./i18n.js";
@@ -264,7 +264,9 @@ describe("the setup screen", () => {
   }
 
   it("creates the account and opens the app", async () => {
-    const { history, user } = await open("/", emptyServer());
+    const api = emptyServer();
+    const { history, user } = await open("/", api);
+    api.auth.state.mockResolvedValue({ setup: "done", user: ADMIN });
 
     await fill(user);
 
@@ -276,6 +278,7 @@ describe("the setup screen", () => {
     const api = emptyServer();
     api.auth.createFirstAdmin.mockRejectedValue(refused("ALREADY_SET_UP"));
     const { history, user } = await open("/setup", api);
+    api.auth.state.mockResolvedValue({ setup: "keys", user: null });
 
     await fill(user);
 
@@ -555,5 +558,535 @@ describe("settings", () => {
     await user.click(screen.getByRole("button", { name: "Sign out on other devices" }));
 
     expect(await section("Devices").findByText(text)).toBeTruthy();
+  });
+});
+
+const signedInAdmin = () => createFakeApi({ setup: "done", user: ADMIN });
+const inSetup = (user: typeof ADMIN | null = ADMIN) => createFakeApi({ setup: "keys", user });
+
+describe("setup steps", () => {
+  it("goes from the account to the key steps", async () => {
+    const api = emptyServer();
+    const { user, history } = await open("/setup", api);
+    api.auth.state.mockResolvedValue({ setup: "keys", user: ADMIN });
+
+    await user.type(screen.getByLabelText("Name"), "Ada");
+    await user.type(emailField(), "ada@example.com");
+    await user.type(passwordField(), "correct horse");
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+
+    expect(await screen.findByText("Step 2 of 3")).toBeTruthy();
+    expect(history.location.pathname).toBe("/setup");
+  });
+
+  it("goes home when no key steps are left", async () => {
+    const api = emptyServer();
+    const { user, history } = await open("/setup", api);
+    api.auth.state.mockResolvedValue({ setup: "done", user: ADMIN });
+
+    await user.type(screen.getByLabelText("Name"), "Ada");
+    await user.type(emailField(), "ada@example.com");
+    await user.type(passwordField(), "correct horse");
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+
+    await waitFor(() => {
+      expect(history.location.pathname).toBe("/");
+    });
+  });
+
+  it("finishes after skipping both steps", async () => {
+    const api = inSetup();
+    const { user, history } = await open("/stats", api);
+
+    await user.click(await screen.findByRole("button", { name: "Skip" }));
+    expect(await screen.findByText("Step 3 of 3")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Skip" }));
+
+    await waitFor(() => {
+      expect(history.location.pathname).toBe("/");
+    });
+    expect(api.admin.finishSetup).toHaveBeenCalledOnce();
+  });
+
+  it("leaves out a step whose key is in the environment", async () => {
+    const api = inSetup();
+    api.admin.listKeys.mockResolvedValue({ igdb: "missing", steam: "environment" });
+    await open("/setup", api);
+
+    expect(await screen.findByText("Step 2 of 2")).toBeTruthy();
+    expect(screen.getByLabelText("Client ID")).toBeTruthy();
+  });
+
+  it("carries on from the first key not saved yet", async () => {
+    const api = inSetup();
+    api.admin.listKeys.mockResolvedValue({ igdb: "stored", steam: "missing" });
+    await open("/setup", api);
+
+    expect(await screen.findByText("Step 3 of 3")).toBeTruthy();
+    expect(screen.getByLabelText("API key")).toBeTruthy();
+  });
+
+  it("offers the last step when only finishing is left", async () => {
+    const api = inSetup();
+    api.admin.listKeys.mockResolvedValue({ igdb: "stored", steam: "stored" });
+    await open("/setup", api);
+
+    expect(await screen.findByText("Step 3 of 3")).toBeTruthy();
+  });
+
+  it("sends an admin back to the steps after signing in", async () => {
+    const api = inSetup(null);
+    const { user, history } = await open("/stats", api);
+    expect(history.location.pathname).toBe("/login");
+
+    await user.type(emailField(), "ada@example.com");
+    await user.type(passwordField(), "correct horse");
+    await user.keyboard("{Enter}");
+
+    expect(await screen.findByText("Step 2 of 3")).toBeTruthy();
+    expect(history.location.pathname).toBe("/setup");
+  });
+
+  it("keeps a member out of the steps", async () => {
+    const { history } = await open("/setup", inSetup(MEMBER));
+
+    expect(history.location.pathname).toBe("/login");
+  });
+
+  it("lets a locked-out admin use a reset link halfway through", async () => {
+    const { history } = await open("/reset/abc", inSetup(null));
+
+    expect(history.location.pathname).toBe("/reset/abc");
+  });
+
+  it("shows a refused key under the field and stays", async () => {
+    const api = inSetup();
+    api.admin.setIgdbKeys.mockRejectedValue(refused("INVALID_KEY"));
+    const { user } = await open("/setup", api);
+
+    await user.type(await screen.findByLabelText("Client ID"), "id");
+    await user.type(screen.getByLabelText("Client Secret"), "secret");
+    await user.click(screen.getByRole("button", { name: "Save and continue" }));
+
+    expect(await screen.findByText("Twitch didn't accept these keys.")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByLabelText("Client Secret"));
+    expect(screen.getByText("Step 2 of 3")).toBeTruthy();
+  });
+
+  it("stays on the step with a warning when the key couldn't be checked", async () => {
+    const api = inSetup();
+    api.admin.listKeys.mockResolvedValue({ igdb: "stored", steam: "missing" });
+    api.admin.setSteamKey.mockResolvedValue({ verified: false });
+    const { user, history } = await open("/setup", api);
+
+    await user.type(await screen.findByLabelText("API key"), "key");
+    await user.click(screen.getByRole("button", { name: "Save and continue" }));
+
+    expect(
+      await screen.findByText("Couldn't check: Steam didn't respond. The key is saved."),
+    ).toBeTruthy();
+    expect(api.admin.finishSetup).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+
+    await waitFor(() => {
+      expect(history.location.pathname).toBe("/");
+    });
+  });
+});
+
+describe("invite link", () => {
+  const fillIn = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.type(await screen.findByLabelText("Name"), "Cy");
+    await user.type(emailField(), "cy@example.com");
+    await user.type(passwordField(), "correct horse");
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+  };
+
+  it("creates the account and goes home", async () => {
+    const api = signedOut();
+    const { user, history } = await open("/invite/abc", api);
+    expect(document.title).toBe("Invitation — MainQuest");
+
+    await fillIn(user);
+
+    await waitFor(() => {
+      expect(history.location.pathname).toBe("/");
+    });
+    expect(api.auth.acceptInvite).toHaveBeenCalledWith(expect.objectContaining({ token: "abc" }));
+  });
+
+  it("never flashes the signed-in notice after joining", async () => {
+    const { user, history } = await open("/invite/abc", signedOut());
+    const seen: string[] = [];
+    const observer = new MutationObserver(() => {
+      seen.push(document.body.textContent);
+    });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+
+    await fillIn(user);
+    await waitFor(() => {
+      expect(history.location.pathname).toBe("/");
+    });
+    observer.disconnect();
+
+    expect(seen.join()).not.toContain("signed in as");
+  });
+
+  it("says so when the link no longer works", async () => {
+    const api = signedOut();
+    api.auth.invitePreview.mockRejectedValue(refused("INVALID_LINK"));
+    await open("/invite/abc", api);
+
+    expect(await screen.findByText(/This link is invalid/)).toBeTruthy();
+    expect(screen.queryByLabelText("Email")).toBeNull();
+  });
+
+  it("says so when the link was used while the form was open", async () => {
+    const api = signedOut();
+    api.auth.acceptInvite.mockRejectedValue(refused("INVALID_LINK"));
+    const { user } = await open("/invite/abc", api);
+
+    await fillIn(user);
+
+    expect(await screen.findByText(/This link is invalid/)).toBeTruthy();
+  });
+
+  it("puts a taken address under the field", async () => {
+    const api = signedOut();
+    api.auth.acceptInvite.mockRejectedValue(refused("EMAIL_TAKEN"));
+    const { user } = await open("/invite/abc", api);
+
+    await fillIn(user);
+
+    expect(await screen.findByText("This email is already taken.")).toBeTruthy();
+    expect(document.activeElement).toBe(emailField());
+  });
+
+  it("asks a signed-in person to sign out first", async () => {
+    const api = createFakeApi({ user: MEMBER });
+    const { user } = await open("/invite/abc", api);
+
+    expect(screen.getByText(/You're signed in as bo@example.com/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+
+    expect(await screen.findByLabelText("Name")).toBeTruthy();
+  });
+});
+
+describe("reset link", () => {
+  it("saves the password and goes home", async () => {
+    const api = signedOut();
+    const { user, history } = await open("/reset/abc", api);
+
+    await user.type(await screen.findByLabelText("New password"), "a new password");
+    await user.click(screen.getByRole("button", { name: "Save password" }));
+
+    await waitFor(() => {
+      expect(history.location.pathname).toBe("/");
+    });
+    expect(api.auth.resetPassword).toHaveBeenCalledWith({
+      token: "abc",
+      password: "a new password",
+    });
+  });
+
+  it("forgets what the last person loaded in this browser", async () => {
+    const api = createFakeApi({ user: ADMIN });
+    const { user, queryClient, history } = await open("/reset/abc", api);
+    queryClient.setQueryData(["admin", "users"], { users: [ADMIN] });
+
+    await user.type(await screen.findByLabelText("New password"), "a new password");
+    await user.click(screen.getByRole("button", { name: "Save password" }));
+
+    await waitFor(() => {
+      expect(history.location.pathname).toBe("/");
+    });
+    expect(queryClient.getQueryData(["admin", "users"])).toBeUndefined();
+  });
+
+  it("treats a deeper address as unknown, not as a link", async () => {
+    const { history } = await open("/reset/abc/def", signedOut());
+
+    expect(history.location.pathname).toBe("/login");
+  });
+
+  it("says so when the link no longer works", async () => {
+    const api = signedOut();
+    api.auth.resetPreview.mockRejectedValue(refused("INVALID_LINK"));
+    await open("/reset/abc", api);
+
+    expect(await screen.findByText(/This link is invalid/)).toBeTruthy();
+  });
+});
+
+describe("server management", () => {
+  const actionsFor = (name: string) => screen.findByRole("button", { name: `Actions: ${name}` });
+
+  it("offers no actions on your own row", async () => {
+    await open("/admin", signedInAdmin());
+
+    expect(await screen.findByText("This is you")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: `Actions: ${ADMIN.name}` })).toBeNull();
+    expect(await actionsFor(MEMBER.name)).toBeTruthy();
+  });
+
+  it("changes a role and closes the window", async () => {
+    const api = signedInAdmin();
+    const { user } = await open("/admin", api);
+
+    await user.click(await actionsFor(MEMBER.name));
+    await user.click(screen.getByRole("button", { name: "Make admin" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(api.admin.setUserRole).toHaveBeenCalledWith({ userId: MEMBER.id, role: "admin" });
+  });
+
+  it("returns focus to the button when Esc closes the window", async () => {
+    const { user } = await open("/admin", signedInAdmin());
+    const button = await actionsFor(MEMBER.name);
+
+    await user.click(button);
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(button);
+    });
+  });
+
+  it("keeps the window open with the reason when the server refuses", async () => {
+    const api = signedInAdmin();
+    api.admin.setUserRole.mockRejectedValue(new Error("down"));
+    const { user } = await open("/admin", api);
+
+    await user.click(await actionsFor(MEMBER.name));
+    await user.click(screen.getByRole("button", { name: "Make admin" }));
+
+    expect(await screen.findByText("Didn't work. Try again.")).toBeTruthy();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("refreshes the list when someone else already deleted the person", async () => {
+    const api = signedInAdmin();
+    api.admin.setUserRole.mockRejectedValue(refused("USER_NOT_FOUND"));
+    const { user } = await open("/admin", api);
+    await user.click(await actionsFor(MEMBER.name));
+    api.admin.listUsers.mockClear();
+
+    await user.click(screen.getByRole("button", { name: "Make admin" }));
+
+    await waitFor(() => {
+      expect(api.admin.listUsers).toHaveBeenCalled();
+    });
+  });
+
+  it("deletes only after the address is typed, whatever its case", async () => {
+    const api = signedInAdmin();
+    const { user } = await open("/admin", api);
+
+    await user.click(await actionsFor(MEMBER.name));
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    const confirm = within(screen.getByRole("dialog")).getByRole<HTMLButtonElement>("button", {
+      name: "Delete",
+    });
+    expect(confirm.disabled).toBe(true);
+
+    await user.type(screen.getByLabelText("Enter the user's email"), "BO@example.com");
+    expect(confirm.disabled).toBe(false);
+    await user.click(confirm);
+
+    await waitFor(() => {
+      expect(api.admin.deleteUser).toHaveBeenCalledWith({ userId: MEMBER.id });
+    });
+  });
+
+  it("shows a new invitation once, with a copy button", async () => {
+    const api = signedInAdmin();
+    const writeText = vi.fn(() => Promise.resolve());
+    const { user } = await open("/admin", api);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+
+    await user.click(await screen.findByRole("button", { name: "Create invitation" }));
+
+    expect((await screen.findByLabelText<HTMLInputElement>("Link")).value).toBe(LINK.url);
+    await user.click(screen.getByRole("button", { name: "Copy" }));
+    expect(await screen.findByText("Copied")).toBeTruthy();
+    expect(writeText).toHaveBeenCalledWith(LINK.url);
+  });
+
+  it("leaves out the copy button where the browser has no clipboard", async () => {
+    const { user } = await open("/admin", signedInAdmin());
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+
+    await user.click(await screen.findByRole("button", { name: "Create invitation" }));
+
+    expect((await screen.findByLabelText<HTMLInputElement>("Link")).value).toBe(LINK.url);
+    expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
+  });
+
+  it("lists invitations and revokes them", async () => {
+    const api = signedInAdmin();
+    api.admin.listInvites.mockResolvedValue({
+      invites: [{ id: "i1", createdAt: LINK.expiresAt, expiresAt: LINK.expiresAt }],
+    });
+    const { user } = await open("/admin", api);
+
+    await user.click(await screen.findByRole("button", { name: "Revoke" }));
+
+    expect(api.admin.revokeInvite).toHaveBeenCalledWith({ id: "i1" });
+  });
+
+  it("says when there are no invitations", async () => {
+    await open("/admin", signedInAdmin());
+
+    expect(await screen.findByText("No active invitations.")).toBeTruthy();
+  });
+
+  it("keeps the other sections when one fails to load", async () => {
+    const api = signedInAdmin();
+    api.admin.listInvites.mockRejectedValue(new Error("down"));
+    await open("/admin", api);
+
+    expect(await screen.findByText("Couldn't load.")).toBeTruthy();
+    expect(await screen.findByText("This is you")).toBeTruthy();
+    expect(await screen.findAllByText("Not set")).toHaveLength(2);
+  });
+
+  it("shows each state of a key", async () => {
+    const api = signedInAdmin();
+    api.admin.listKeys.mockResolvedValue({ igdb: "undecryptable", steam: "environment" });
+    await open("/admin", api);
+
+    expect(await screen.findByText("Couldn't decrypt the key. Set it again.")).toBeTruthy();
+    expect(screen.getByText("Set in the environment")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
+  });
+
+  it("offers to replace or delete a stored key", async () => {
+    const api = signedInAdmin();
+    api.admin.listKeys.mockResolvedValue({ igdb: "environment", steam: "stored" });
+    const { user } = await open("/admin", api);
+
+    await user.click(await screen.findByRole("button", { name: "Replace" }));
+    expect(document.activeElement).toBe(screen.getByLabelText("API key"));
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    expect(api.admin.deleteKey).toHaveBeenCalledWith({ provider: "steam" });
+  });
+
+  it("keeps focus in place after a key is removed", async () => {
+    const api = signedInAdmin();
+    api.admin.listKeys.mockResolvedValue({ igdb: "environment", steam: "stored" });
+    const { user } = await open("/admin", api);
+
+    await user.click(await screen.findByRole("button", { name: "Delete" }));
+
+    await waitFor(() => {
+      expect(document.activeElement).not.toBe(document.body);
+    });
+  });
+
+  it("sends one request however often a key's delete is pressed", async () => {
+    const api = signedInAdmin();
+    api.admin.listKeys.mockResolvedValue({ igdb: "environment", steam: "stored" });
+    api.admin.deleteKey.mockReturnValue(new Promise(() => undefined));
+    const { user } = await open("/admin", api);
+
+    const remove = await screen.findByRole("button", { name: "Delete" });
+    await user.click(remove);
+    await user.click(remove);
+
+    expect(api.admin.deleteKey).toHaveBeenCalledOnce();
+  });
+
+  it("makes one reset link however often it is pressed", async () => {
+    const api = signedInAdmin();
+    api.admin.createResetLink.mockReturnValue(new Promise(() => undefined));
+    const { user } = await open("/admin", api);
+
+    await user.click(await actionsFor(MEMBER.name));
+    const item = screen.getByRole("button", { name: "Reset link" });
+    await user.click(item);
+    await user.click(item);
+
+    expect(api.admin.createResetLink).toHaveBeenCalledOnce();
+  });
+
+  it("stays open while a request is under way", async () => {
+    const api = signedInAdmin();
+    api.admin.setUserRole.mockReturnValue(new Promise(() => undefined));
+    const { user } = await open("/admin", api);
+
+    await user.click(await actionsFor(MEMBER.name));
+    await user.click(screen.getByRole("button", { name: "Make admin" }));
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Close" }));
+
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("moves focus to the list when the deleted person's row goes", async () => {
+    const api = signedInAdmin();
+    const { user } = await open("/admin", api);
+
+    await user.click(await actionsFor(MEMBER.name));
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    api.admin.listUsers.mockResolvedValue({ users: [ADMIN] });
+    await user.type(screen.getByLabelText("Enter the user's email"), `${MEMBER.email}{Enter}`);
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(document.activeElement?.querySelector("table")).toBeTruthy();
+  });
+
+  it("closes the invitation with a button and returns focus", async () => {
+    const { user } = await open("/admin", signedInAdmin());
+    const create = await screen.findByRole("button", { name: "Create invitation" });
+
+    await user.click(create);
+    await screen.findByRole("dialog");
+    await user.click(screen.getByRole("button", { name: "Close" }));
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(create);
+    });
+  });
+
+  it("moves focus to the create button after revoking", async () => {
+    const api = signedInAdmin();
+    api.admin.listInvites.mockResolvedValue({
+      invites: [{ id: "i1", createdAt: LINK.expiresAt, expiresAt: LINK.expiresAt }],
+    });
+    const { user } = await open("/admin", api);
+
+    await user.click(await screen.findByRole("button", { name: "Revoke" }));
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Create invitation" }),
+      );
+    });
+  });
+
+  it("keeps the warning about an unchecked key after the form closes", async () => {
+    const api = signedInAdmin();
+    api.admin.listKeys.mockResolvedValue({ igdb: "environment", steam: "missing" });
+    api.admin.setSteamKey.mockImplementation(() => {
+      api.admin.listKeys.mockResolvedValue({ igdb: "environment", steam: "stored" });
+      return Promise.resolve({ verified: false });
+    });
+    const { user } = await open("/admin", api);
+
+    await user.type(await screen.findByLabelText("API key"), "key");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByRole("button", { name: "Replace" })).toBeTruthy();
+    expect(
+      screen.getByText("Couldn't check: Steam didn't respond. The key is saved."),
+    ).toBeTruthy();
   });
 });

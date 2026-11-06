@@ -3,6 +3,23 @@ const MAX_PORT = 65535;
 const DEFAULT_DATA_DIR = "/data";
 const MIN_SECRET_LENGTH = 32;
 
+export interface EnvironmentKeys {
+  igdbClientId?: string;
+  igdbClientSecret?: string;
+  steamApiKey?: string;
+}
+
+export function parseEnvironmentKeys(env: Record<string, string | undefined>): EnvironmentKeys {
+  // An empty value is what compose passes for an unset `${VAR}`.
+  const value = (name: string) => (env[name] === "" ? undefined : env[name]);
+  const entries = {
+    igdbClientId: value("IGDB_CLIENT_ID"),
+    igdbClientSecret: value("IGDB_CLIENT_SECRET"),
+    steamApiKey: value("STEAM_API_KEY"),
+  };
+  return Object.fromEntries(Object.entries(entries).filter(([, set]) => set !== undefined));
+}
+
 export function parsePort(value: string | undefined): number {
   if (value === undefined || value === "") {
     return DEFAULT_PORT;

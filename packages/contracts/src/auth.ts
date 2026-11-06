@@ -30,12 +30,37 @@ export const changePasswordInput = z.object({
   newPassword: passwordSchema,
 });
 
+// Not limited: a mangled link has to end as "invalid link", not as a malformed request.
+const linkInput = z.object({ token: z.string() });
+
+export const acceptInviteInput = linkInput.extend({
+  name: nameSchema,
+  email: emailSchema,
+  password: passwordSchema,
+});
+export const resetPasswordInput = linkInput.extend({ password: passwordSchema });
+
+const keyPartSchema = z.string().trim().min(1).max(200);
+export const igdbKeysInput = z.object({ clientId: keyPartSchema, clientSecret: keyPartSchema });
+export const steamKeyInput = z.object({ apiKey: keyPartSchema });
+
+const role = z.enum(["admin", "member"]);
+const userTarget = z.object({ userId: z.string() });
+const timestamp = z.iso.datetime();
+const createdLink = z.object({ url: z.string(), expiresAt: timestamp });
+const keyProvider = z.enum(["igdb", "steam"]);
+const keyStatus = z.enum(["missing", "stored", "environment", "undecryptable"]);
+export type KeyProvider = z.infer<typeof keyProvider>;
+export type KeyStatus = z.infer<typeof keyStatus>;
+const keySaved = z.object({ verified: z.boolean() });
+const keyErrors = { INVALID_KEY: { status: 400 }, KEY_IN_ENVIRONMENT: { status: 409 } };
+
 const empty = z.object({});
 
 export const authContract = {
   state: oc.route({ method: "GET", path: "/auth/state" }).output(
     z.object({
-      setup: z.enum(["account", "done"]),
+      setup: z.enum(["account", "keys", "done"]),
       user: sessionUser.nullable(),
     }),
   ),
@@ -56,6 +81,26 @@ export const authContract = {
     .input(createFirstAdminInput)
     .output(sessionUser)
     .errors({ ALREADY_SET_UP: { status: 409 } }),
+  invitePreview: oc
+    .route({ method: "POST", path: "/auth/invite-preview" })
+    .input(linkInput)
+    .output(empty)
+    .errors({ INVALID_LINK: { status: 404 } }),
+  acceptInvite: oc
+    .route({ method: "POST", path: "/auth/accept-invite" })
+    .input(acceptInviteInput)
+    .output(sessionUser)
+    .errors({ INVALID_LINK: { status: 404 }, EMAIL_TAKEN: { status: 409 } }),
+  resetPreview: oc
+    .route({ method: "POST", path: "/auth/reset-preview" })
+    .input(linkInput)
+    .output(empty)
+    .errors({ INVALID_LINK: { status: 404 } }),
+  resetPassword: oc
+    .route({ method: "POST", path: "/auth/reset-password" })
+    .input(resetPasswordInput)
+    .output(sessionUser)
+    .errors({ INVALID_LINK: { status: 404 } }),
   revokeOtherSessions: oc
     .route({ method: "POST", path: "/auth/revoke-other-sessions" })
     .output(z.object({ revoked: z.number().int().nonnegative() })),
@@ -79,4 +124,48 @@ export const adminContract = {
   listUsers: oc
     .route({ method: "GET", path: "/admin/users" })
     .output(z.object({ users: z.array(sessionUser) })),
+  setUserRole: oc
+    .route({ method: "POST", path: "/admin/users/role" })
+    .input(userTarget.extend({ role }))
+    .output(empty)
+    .errors({ USER_NOT_FOUND: { status: 404 } }),
+  deleteUser: oc
+    .route({ method: "POST", path: "/admin/users/delete" })
+    .input(userTarget)
+    .output(empty)
+    .errors({ USER_NOT_FOUND: { status: 404 } }),
+  createResetLink: oc
+    .route({ method: "POST", path: "/admin/users/reset-link" })
+    .input(userTarget)
+    .output(createdLink)
+    .errors({ USER_NOT_FOUND: { status: 404 } }),
+  listInvites: oc.route({ method: "GET", path: "/admin/invites" }).output(
+    z.object({
+      invites: z.array(z.object({ id: z.string(), createdAt: timestamp, expiresAt: timestamp })),
+    }),
+  ),
+  createInvite: oc.route({ method: "POST", path: "/admin/invites" }).output(createdLink),
+  revokeInvite: oc
+    .route({ method: "POST", path: "/admin/invites/revoke" })
+    .input(z.object({ id: z.string() }))
+    .output(empty),
+  listKeys: oc
+    .route({ method: "GET", path: "/admin/keys" })
+    .output(z.object({ igdb: keyStatus, steam: keyStatus })),
+  setIgdbKeys: oc
+    .route({ method: "POST", path: "/admin/keys/igdb" })
+    .input(igdbKeysInput)
+    .output(keySaved)
+    .errors(keyErrors),
+  setSteamKey: oc
+    .route({ method: "POST", path: "/admin/keys/steam" })
+    .input(steamKeyInput)
+    .output(keySaved)
+    .errors(keyErrors),
+  deleteKey: oc
+    .route({ method: "POST", path: "/admin/keys/delete" })
+    .input(z.object({ provider: keyProvider }))
+    .output(empty)
+    .errors({ KEY_IN_ENVIRONMENT: { status: 409 } }),
+  finishSetup: oc.route({ method: "POST", path: "/admin/finish-setup" }).output(empty),
 };

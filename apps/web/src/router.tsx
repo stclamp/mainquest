@@ -17,9 +17,11 @@ import { normalizePath, safeNext } from "./auth/redirect.js";
 import { authStateOptions } from "./auth/session.js";
 import type { en } from "./locales/en.js";
 import { Admin } from "./screens/Admin.js";
+import { Invite } from "./screens/Invite.js";
 import { Login } from "./screens/Login.js";
 import { MyGames } from "./screens/MyGames.js";
 import { NotFound } from "./screens/NotFound.js";
+import { Reset } from "./screens/Reset.js";
 import { ScreenError } from "./screens/ScreenError.js";
 import { Section } from "./screens/Section.js";
 import { ServerDown } from "./screens/ServerDown.js";
@@ -34,7 +36,9 @@ interface RouterContext {
   queryClient: QueryClient;
 }
 
-const OUTSIDE_APP = new Set<string>(["/login", "/setup"]);
+const LINK_SCREEN = /^\/(invite|reset)\/[^/]+$/;
+
+const OUTSIDE_APP = new Set<string>(["/login", "/setup", "/invite/$token", "/reset/$token"]);
 
 function Root() {
   // Read from the rendered screen, not the address: during a redirect the address
@@ -60,6 +64,12 @@ const rootRoute = createRootRouteWithContext<RouterContext>()({
 
     if (setup === "account") {
       if (path !== "/setup") redirect({ href: "/setup", throw: true });
+    } else if (LINK_SCREEN.test(path)) {
+      // The token is the permission. An admin locked out halfway through setup gets
+      // back in through a reset link, so these stay open at every later stage.
+    } else if (setup === "keys") {
+      const target = user?.role === "admin" ? "/setup" : "/login";
+      if (path !== target) redirect({ href: target, throw: true });
     } else if (user) {
       if (path === "/login" || path === "/setup") {
         redirect({ href: safeNext((search as { next?: string }).next), throw: true });
@@ -118,6 +128,18 @@ const setupRoute = createRoute({
   component: Setup,
 });
 
+const inviteRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/invite/$token",
+  component: Invite,
+});
+
+const resetRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/reset/$token",
+  component: Reset,
+});
+
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings",
@@ -135,6 +157,8 @@ const routeTree = rootRoute.addChildren([
   searchRoute,
   loginRoute,
   setupRoute,
+  inviteRoute,
+  resetRoute,
   settingsRoute,
   adminRoute,
   sectionRoute("/diary", "diary"),

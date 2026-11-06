@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { createDb, openSqlite } from "./client.js";
 import type { Db } from "./client.js";
@@ -6,12 +7,30 @@ import { defaultMigrationsFolder, runMigrations } from "./migrate.js";
 export { createDb, openSqlite } from "./client.js";
 export type { Db } from "./client.js";
 export { runMigrations } from "./migrate.js";
-export { account, session, user, verification } from "./schema.js";
-export { hasUsers, listUsers } from "./users.js";
+export {
+  createAuthLink,
+  deleteInvite,
+  findActiveLink,
+  listActiveInvites,
+  markLinkUsed,
+} from "./auth-links.js";
+export { account, authLink, instanceSetting, session, user, verification } from "./schema.js";
+export { deleteSetting, getSetting, setSetting } from "./settings.js";
+export { findUserIdByEmail, hasUsers, listUsers } from "./users.js";
 export type { MigrateOptions } from "./migrate.js";
 
 const DATABASE_FILE = "mainquest.db";
 const BACKUP_DIR = "backups";
+
+/**
+ * Opens the database of a running server from a second process. Skips migrations:
+ * those belong to the server, and they would copy the whole database first.
+ */
+export function openExistingDatabase(dataDir: string): Db {
+  const file = path.join(dataDir, DATABASE_FILE);
+  if (!existsSync(file)) throw new Error(`No database at ${file}`);
+  return createDb(openSqlite(file));
+}
 
 /** Opens the database in `dataDir`, creating it if needed, and migrates it. */
 export function initDatabase(dataDir: string): Db {

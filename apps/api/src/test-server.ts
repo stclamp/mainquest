@@ -10,6 +10,8 @@ export const TEST_URL = "http://mainquest.test";
 
 const ADMIN = { name: "Ada", email: "ada@example.com", password: "correct horse" };
 
+const MEMBER = { name: "Bo", email: "bo@example.com", password: "another password" };
+
 interface RequestOptions {
   method?: string;
   body?: unknown;
@@ -65,6 +67,15 @@ export function createTestServer(options: Partial<AppOptions> = {}) {
         ...(headers ? { headers } : {}),
       });
       return { response, cookie: cookieFrom(response) };
+    },
+    /** A second person, made the way real ones are. */
+    async createMember(adminCookie: string, person = MEMBER) {
+      const invite = await request("/api/admin/invites", { method: "POST", cookie: adminCookie });
+      const { url } = (await invite.json()) as { url: string };
+      const token = url.split("/").at(-1);
+      const response = await request("/api/auth/accept-invite", { body: { ...person, token } });
+      const body = (await response.json()) as { id: string };
+      return { id: body.id, cookie: cookieFrom(response), person };
     },
     close() {
       db.$client.close();

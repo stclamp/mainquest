@@ -1,9 +1,18 @@
-import { account, hasUsers, session, user, verification } from "@mainquest/db";
+import {
+  account,
+  findActiveLink,
+  hasUsers,
+  markLinkUsed,
+  session,
+  user,
+  verification,
+} from "@mainquest/db";
 import type { Db } from "@mainquest/db";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError } from "better-auth/api";
 import { admin } from "better-auth/plugins/admin";
+import { hashToken } from "./links.js";
 
 const THIRTY_DAYS_S = 30 * 24 * 60 * 60;
 const ONE_DAY_S = 24 * 60 * 60;
@@ -31,6 +40,9 @@ interface Credentials {
   email: string;
   password: string;
 }
+
+/** What a change to another person can answer besides success. */
+type TargetRefusal = "forbidden" | "not-found";
 
 function toSessionUser(row: {
   id: string;
@@ -112,10 +124,43 @@ export function createAuthService({ db, secret, baseUrl }: AuthServiceOptions) {
     }
   }
 
-  // Checking for users and creating one are separate steps with awaits between
-  // them. One process serves everything, so a queue keeps two submissions from
-  // both finding the server empty.
-  let setupQueue: Promise<unknown> = Promise.resolve();
+  async function signInOrThrow(
+    credentials: Credentials,
+    requestHeaders: Headers,
+    responseHeaders: Headers,
+  ): Promise<SessionUser> {
+    const signedIn = await signIn(credentials, requestHeaders, responseHeaders);
+    if (!signedIn) throw new Error("A password that was just set did not sign in");
+    return signedIn;
+  }
+
+  // Checking a condition and acting on it are separate steps with awaits between
+  // them. One process serves everything, so a queue keeps two submissions from both
+  // finding the server empty, both using one link, or two admins demoting each other.
+  let queue: Promise<unknown> = Promise.resolve();
+
+  function inTurn<T>(task: () => Promise<T>): Promise<T> {
+    const result = queue.then(task, task);
+    queue = result.catch(() => undefined);
+    return result;
+  }
+
+  /** Checks the person acting again, because their rights may have gone while they waited. */
+  async function changeOther(
+    actorId: string,
+    targetId: string,
+    change: () => Promise<void>,
+  ): Promise<TargetRefusal | undefined> {
+    if (actorId === targetId) return "forbidden";
+    return inTurn(async () => {
+      const context = await auth.$context;
+      const actor = await context.internalAdapter.findUserById(actorId);
+      if (!actor || toSessionUser(actor).role !== "admin") return "forbidden";
+      if (!(await context.internalAdapter.findUserById(targetId))) return "not-found";
+      await change();
+      return undefined;
+    });
+  }
 
   return {
     signIn,
@@ -140,14 +185,81 @@ export function createAuthService({ db, secret, baseUrl }: AuthServiceOptions) {
       requestHeaders: Headers,
       responseHeaders: Headers,
     ): Promise<SessionUser | undefined> {
-      const attempt = async () => {
+      return inTurn(async () => {
         if (hasUsers(db)) return undefined;
         await auth.api.createUser({ body: { ...input, role: "admin" } });
         return signIn(input, requestHeaders, responseHeaders);
-      };
-      const result = setupQueue.then(attempt, attempt);
-      setupQueue = result.catch(() => undefined);
-      return result;
+      });
+    },
+
+    isLinkActive: (kind: "invite" | "reset", token: string): boolean =>
+      findActiveLink(db, kind, hashToken(token), new Date()) !== undefined,
+
+    /** A taken address leaves the link working, so that the person can try another. */
+    acceptInvite(
+      { token, ...input }: Credentials & { name: string; token: string },
+      requestHeaders: Headers,
+      responseHeaders: Headers,
+    ): Promise<SessionUser | "invalid" | "taken"> {
+      return inTurn(async () => {
+        const link = findActiveLink(db, "invite", hashToken(token), new Date());
+        if (!link) return "invalid";
+
+        const context = await auth.$context;
+        if (await context.internalAdapter.findUserByEmail(input.email)) return "taken";
+
+        // With no role given the library applies the default, which is a member.
+        await auth.api.createUser({ body: input });
+        markLinkUsed(db, link.id, new Date());
+        return signInOrThrow(input, requestHeaders, responseHeaders);
+      });
+    },
+
+    /** Ends every session of that person first: the link is for someone locked out. */
+    resetPassword(
+      { token, password }: { token: string; password: string },
+      requestHeaders: Headers,
+      responseHeaders: Headers,
+    ): Promise<SessionUser | undefined> {
+      return inTurn(async () => {
+        const link = findActiveLink(db, "reset", hashToken(token), new Date());
+        if (!link?.userId) return undefined;
+
+        const context = await auth.$context;
+        const person = await context.internalAdapter.findUserById(link.userId);
+        if (!person) return undefined;
+
+        await context.internalAdapter.updatePassword(
+          person.id,
+          await context.password.hash(password),
+        );
+        await context.internalAdapter.deleteUserSessions(person.id);
+        markLinkUsed(db, link.id, new Date());
+        return signInOrThrow({ email: person.email, password }, requestHeaders, responseHeaders);
+      });
+    },
+
+    setRole(
+      actorId: string,
+      targetId: string,
+      role: SessionUser["role"],
+    ): Promise<TargetRefusal | undefined> {
+      return changeOther(actorId, targetId, async () => {
+        const context = await auth.$context;
+        await context.internalAdapter.updateUser(targetId, { role });
+      });
+    },
+
+    deleteUser(actorId: string, targetId: string): Promise<TargetRefusal | undefined> {
+      return changeOther(actorId, targetId, async () => {
+        const context = await auth.$context;
+        await context.internalAdapter.deleteUser(targetId);
+      });
+    },
+
+    userExists: async (userId: string): Promise<boolean> => {
+      const context = await auth.$context;
+      return (await context.internalAdapter.findUserById(userId)) !== null;
     },
 
     async signOut(requestHeaders: Headers, responseHeaders: Headers): Promise<void> {

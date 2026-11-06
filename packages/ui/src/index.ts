@@ -1,4 +1,6 @@
 export { AppFrame, AppMain } from "./AppFrame.js";
+export { Dialog, DialogActions, DialogList, DialogListButton } from "./Dialog.js";
+export { Row, RowActions, Rows, Skeleton, Table, TableCell, TableRow } from "./Rows.js";
 export { BottomNav, BottomNavButton, BottomNavLink } from "./BottomNav.js";
 export {
   AuthFrame,

@@ -17,6 +17,7 @@
   --hover: rgba(255, 255, 255, 0.1);
   --selected: rgba(255, 255, 255, 0.14);
   --focus: #8fa3ff;
+  --danger: #ec5a5e;
 
   --font-family: "Inter Variable", sans-serif;
   --font-13: 13px;

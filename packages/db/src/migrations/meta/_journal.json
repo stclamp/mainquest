@@ -8,6 +8,13 @@
       "when": 1793898406596,
       "tag": "0000_hot_korvac",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1793952635073,
+      "tag": "0001_parched_bill_hollister",
+      "breakpoints": true
     }
   ]
 }

@@ -16,6 +16,11 @@ export const MEMBER: SessionUser = {
   role: "member",
 };
 
+export const LINK = {
+  url: "https://games.example.com/invite/abc",
+  expiresAt: "2026-11-13T10:00:00.000Z",
+};
+
 /** Stands in for the server. Tests replace single methods to make them refuse. */
 export function createFakeApi(state: Partial<AuthState> = {}) {
   return {
@@ -30,8 +35,27 @@ export function createFakeApi(state: Partial<AuthState> = {}) {
         Promise.resolve({ ...ADMIN, email: input.newEmail }),
       ),
       changePassword: vi.fn(() => Promise.resolve({})),
+      invitePreview: vi.fn(() => Promise.resolve({})),
+      acceptInvite: vi.fn(() => Promise.resolve(MEMBER)),
+      resetPreview: vi.fn(() => Promise.resolve({})),
+      resetPassword: vi.fn(() => Promise.resolve(MEMBER)),
+    },
+    admin: {
+      listUsers: vi.fn(() => Promise.resolve({ users: [ADMIN, MEMBER] })),
+      setUserRole: vi.fn(() => Promise.resolve({})),
+      deleteUser: vi.fn(() => Promise.resolve({})),
+      createResetLink: vi.fn(() => Promise.resolve(LINK)),
+      listInvites: vi.fn(() => Promise.resolve({ invites: [] as unknown[] })),
+      createInvite: vi.fn(() => Promise.resolve(LINK)),
+      revokeInvite: vi.fn(() => Promise.resolve({})),
+      listKeys: vi.fn(() => Promise.resolve({ igdb: "missing", steam: "missing" })),
+      setIgdbKeys: vi.fn(() => Promise.resolve({ verified: true })),
+      setSteamKey: vi.fn(() => Promise.resolve({ verified: true })),
+      deleteKey: vi.fn(() => Promise.resolve({})),
+      finishSetup: vi.fn(() => Promise.resolve({})),
     },
   } as unknown as ApiClient & {
     auth: { [K in keyof ApiClient["auth"]]: Mock<() => Promise<unknown>> };
+    admin: { [K in keyof ApiClient["admin"]]: Mock<() => Promise<unknown>> };
   };
 }

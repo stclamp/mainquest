@@ -27,6 +27,11 @@
   text-underline-offset: 3px;
 }
 
+.action[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: default;
+}
+
 .action:hover {
   color: var(--text-strong);
 }

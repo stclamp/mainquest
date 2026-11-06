@@ -17,6 +17,11 @@ setup("creates the first account", async ({ page }) => {
   await page.getByLabel("Password", { exact: true }).fill(ADMIN.password);
   await page.getByRole("button", { name: "Create account" }).click();
 
+  await expect(page.getByText("Step 2 of 3")).toBeVisible();
+  await page.getByRole("button", { name: "Skip" }).click();
+  await expect(page.getByText("Step 3 of 3")).toBeVisible();
+  await page.getByRole("button", { name: "Skip" }).click();
+
   await expect(page.getByRole("heading", { name: "My games" })).toBeVisible();
   await page.context().storageState({ path: SIGNED_IN });
 });
