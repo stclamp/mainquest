@@ -351,12 +351,14 @@
 .statuses {
   display: flex;
   flex-direction: column;
+  gap: var(--space-4);
 }
 
 .status {
   position: relative;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   min-height: 40px;
   padding: 0 var(--space-8);
   border-radius: var(--radius-4);
@@ -374,6 +376,11 @@
 .status:has(:checked) {
   background: var(--selected);
   color: var(--text-strong);
+}
+
+.statusMark {
+  width: 18px;
+  height: 18px;
 }
 
 .statusInput {

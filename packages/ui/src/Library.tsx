@@ -1,4 +1,4 @@
-import { MoreHoriz, Plus, Sort } from "iconoir-react";
+import { Check, MoreHoriz, Plus, Sort } from "iconoir-react";
 import { useId, useRef, useState } from "react";
 import type { ComponentProps, ReactNode, Ref } from "react";
 import styles from "./Library.module.css";
@@ -289,6 +289,9 @@ export function StatusOptions<T extends string>({
             }}
           />
           {option.label}
+          {value === option.value ? (
+            <Check aria-hidden="true" className={styles.statusMark} />
+          ) : null}
         </label>
       ))}
     </div>
