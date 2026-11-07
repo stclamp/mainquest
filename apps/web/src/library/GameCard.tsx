@@ -123,6 +123,7 @@ export const GameRow = memo(function GameRow({ game, onFocus }: GameRowProps) {
 export function SearchGameCard({ game }: { game: SearchGame }) {
   const { id, name, coverUrl, releaseYear } = game;
   const entry = useShownEntry(id, game.entry);
+  const ratingLabel = useRatingLabel();
 
   return (
     <Card
@@ -130,7 +131,18 @@ export function SearchGameCard({ game }: { game: SearchGame }) {
       name={name}
       coverUrl={coverUrl}
       entry={entry}
-      caption={entry ? <EntrySummary {...entry} /> : releaseYear}
+      // Remakes and sequels share a name and often a dark cover, so the year always stays.
+      // The status is left to the section heading and the button: beside the year it doesn't
+      // fit a phone's narrow column.
+      caption={
+        <>
+          {releaseYear}
+          {entry?.rating == null ? null : (
+            <Stars value={entry.rating} label={ratingLabel(entry.rating)} />
+          )}
+        </>
+      }
+      showName
     />
   );
 }
