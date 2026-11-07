@@ -1,199 +1,78 @@
-import { changeEmailInput, changePasswordInput, updateProfileInput } from "@mainquest/contracts";
-import {
-  Button,
-  Field,
-  Form,
-  FormColumn,
-  FormMessage,
-  FormSection,
-  PasswordField,
-} from "@mainquest/ui";
-import { ORPCError } from "@orpc/client";
-import { useState } from "react";
+import { SettingsGroup, SettingsHead, SettingsLayout } from "@mainquest/ui";
+import { Navigate, Outlet, useLocation } from "@tanstack/react-router";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { setSignedIn, useApi, useUser } from "../auth/session.js";
-import { useForm } from "../auth/useForm.js";
-import { Page } from "./Page.js";
+import { normalizePath } from "../auth/redirect.js";
+import { useUser } from "../auth/session.js";
+import { SettingsRouterLink } from "../shell/links.js";
+import { useTitle } from "./useTitle.js";
 
-const isRefused = (error: unknown, code: string) =>
-  error instanceof ORPCError && error.code === code;
+const INDEX_PATH = "/settings";
+const phone = window.matchMedia("(max-width: 767px)");
 
-function Profile() {
-  const { t } = useTranslation();
-  const { api, queryClient } = useApi();
-  const user = useUser();
-  const form = useForm({
-    initial: { name: user.name },
-    schema: updateProfileInput,
-    invalid: () => t("form.name"),
-    failure: t("settings.saveFailed"),
-    success: t("settings.saved"),
-    onSubmit: async (values) => {
-      setSignedIn(queryClient, await api.auth.updateProfile(values));
-      return undefined;
-    },
-  });
-
-  return (
-    <FormSection title={t("settings.profile")}>
-      <Form onSubmit={form.onSubmit}>
-        <Field
-          {...form.field("name")}
-          label={t("form.nameLabel")}
-          autoComplete="name"
-          maxLength={50}
-        />
-        <Button type="submit" busy={form.busy}>
-          {t("settings.saveName")}
-        </Button>
-        <FormMessage>{form.message}</FormMessage>
-      </Form>
-    </FormSection>
-  );
+function subscribeToPhone(onChange: () => void) {
+  phone.addEventListener("change", onChange);
+  return () => {
+    phone.removeEventListener("change", onChange);
+  };
 }
 
-function Email() {
-  const { t } = useTranslation();
-  const { api, queryClient } = useApi();
-  const user = useUser();
-  const form = useForm({
-    initial: { newEmail: user.email, currentPassword: "" },
-    schema: changeEmailInput,
-    invalid: (field) => t(field === "newEmail" ? "form.email" : "form.passwordRequired"),
-    failure: t("settings.saveFailed"),
-    success: t("settings.saved"),
-    onSubmit: async (values) => {
-      try {
-        setSignedIn(queryClient, await api.auth.changeEmail(values));
-      } catch (error) {
-        if (isRefused(error, "WRONG_PASSWORD")) {
-          return { field: "currentPassword", text: t("settings.wrongPassword") };
-        }
-        if (isRefused(error, "EMAIL_TAKEN")) {
-          return { field: "newEmail", text: t("settings.emailTaken") };
-        }
-        throw error;
-      }
-      form.setValues({ ...values, currentPassword: "" });
-      return undefined;
-    },
-  });
-
-  return (
-    <FormSection title={t("settings.email")}>
-      <Form onSubmit={form.onSubmit}>
-        <Field
-          {...form.field("newEmail")}
-          label={t("settings.newEmail")}
-          type="email"
-          autoComplete="email"
-          maxLength={254}
-        />
-        <PasswordField
-          {...form.field("currentPassword")}
-          label={t("settings.currentPassword")}
-          showLabel={t("form.showPassword")}
-          autoComplete="current-password"
-          maxLength={128}
-        />
-        <Button type="submit" busy={form.busy}>
-          {t("settings.saveEmail")}
-        </Button>
-        <FormMessage>{form.message}</FormMessage>
-      </Form>
-    </FormSection>
-  );
-}
-
-function Password() {
-  const { t } = useTranslation();
-  const { api } = useApi();
-  const form = useForm({
-    initial: { currentPassword: "", newPassword: "" },
-    schema: changePasswordInput,
-    invalid: (field) => t(field === "newPassword" ? "form.password" : "form.passwordRequired"),
-    failure: t("settings.saveFailed"),
-    success: t("settings.passwordChanged"),
-    onSubmit: async (values) => {
-      try {
-        await api.auth.changePassword(values);
-      } catch (error) {
-        if (isRefused(error, "WRONG_PASSWORD")) {
-          return { field: "currentPassword", text: t("settings.wrongPassword") };
-        }
-        throw error;
-      }
-      form.setValues({ currentPassword: "", newPassword: "" });
-      return undefined;
-    },
-  });
-
-  return (
-    <FormSection title={t("settings.password")}>
-      <Form onSubmit={form.onSubmit}>
-        <PasswordField
-          {...form.field("currentPassword")}
-          label={t("settings.currentPassword")}
-          showLabel={t("form.showPassword")}
-          autoComplete="current-password"
-          maxLength={128}
-        />
-        <PasswordField
-          {...form.field("newPassword")}
-          label={t("settings.newPassword")}
-          showLabel={t("form.showPassword")}
-          autoComplete="new-password"
-          maxLength={128}
-        />
-        <Button type="submit" busy={form.busy}>
-          {t("settings.savePassword")}
-        </Button>
-        <FormMessage>{form.message}</FormMessage>
-      </Form>
-    </FormSection>
-  );
-}
-
-function Devices() {
-  const { t } = useTranslation();
-  const { api } = useApi();
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string>();
-
-  async function signOutOthers() {
-    setBusy(true);
-    setMessage(undefined);
-    try {
-      const { revoked } = await api.auth.revokeOtherSessions();
-      setMessage(t(revoked === 0 ? "settings.noOtherDevices" : "settings.devicesSignedOut"));
-    } catch {
-      setMessage(t("settings.saveFailed"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <FormSection title={t("settings.devices")}>
-      <Button busy={busy} onClick={() => void signOutOthers()}>
-        {t("settings.signOutOthers")}
-      </Button>
-      <FormMessage>{message}</FormMessage>
-    </FormSection>
-  );
+function useIsPhone() {
+  return useSyncExternalStore(subscribeToPhone, () => phone.matches);
 }
 
 export function Settings() {
   const { t } = useTranslation();
+  const { role } = useUser();
+  const { pathname } = useLocation();
+  const path = normalizePath(pathname);
+  const content = useRef<HTMLDivElement>(null);
+  const lastPath = useRef(path);
+
+  // Only the content changes, so a keyboard would otherwise stay in the list of sections.
+  useEffect(() => {
+    if (lastPath.current === path) return undefined;
+    lastPath.current = path;
+    // The address changes a moment before the new section is on screen.
+    const frame = requestAnimationFrame(() => {
+      content.current?.querySelector("h1")?.focus();
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [path]);
 
   return (
-    <Page title={t("nav.settings")}>
-      <FormColumn>
-        <Profile />
-        <Email />
-        <Password />
-        <Devices />
-      </FormColumn>
-    </Page>
+    <SettingsLayout
+      navLabel={t("nav.settings")}
+      isIndex={path === INDEX_PATH}
+      contentRef={content}
+      nav={
+        <>
+          <SettingsGroup title={t("settings.groupAccount")}>
+            <SettingsRouterLink to="/settings/profile">{t("settings.profile")}</SettingsRouterLink>
+            <SettingsRouterLink to="/settings/devices">{t("settings.devices")}</SettingsRouterLink>
+          </SettingsGroup>
+          {role === "admin" ? (
+            <SettingsGroup title={t("settings.groupServer")}>
+              <SettingsRouterLink to="/settings/people">{t("settings.people")}</SettingsRouterLink>
+              <SettingsRouterLink to="/settings/keys">{t("settings.keys")}</SettingsRouterLink>
+            </SettingsGroup>
+          ) : null}
+        </>
+      }
+    >
+      <Outlet />
+    </SettingsLayout>
   );
+}
+
+/** The list of sections on a phone, where it is a screen of its own; a computer always shows one. */
+export function SettingsIndex() {
+  const { t } = useTranslation();
+  const isPhone = useIsPhone();
+  useTitle(t("nav.settings"));
+
+  if (!isPhone) return <Navigate to="/settings/profile" replace />;
+  return <SettingsHead title={t("nav.settings")} />;
 }

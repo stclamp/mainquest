@@ -1,15 +1,24 @@
 export { AppFrame, AppMain } from "./AppFrame.js";
 export { Dialog, DialogActions, DialogList, DialogListButton } from "./Dialog.js";
-export { Row, RowActions, Rows, Skeleton, Table, TableCell, TableRow } from "./Rows.js";
+export { Skeleton } from "./Rows.js";
+export {
+  PersonRow,
+  SettingRow,
+  SettingRowNote,
+  SettingRows,
+  SettingsGroup,
+  SettingsHead,
+  SettingsLayout,
+  SettingsNavLink,
+} from "./Settings.js";
 export { BottomNav, BottomNavButton, BottomNavLink } from "./BottomNav.js";
 export {
   AuthFrame,
+  AuthTitle,
   Button,
   Field,
   Form,
-  FormColumn,
   FormMessage,
-  FormSection,
   HiddenTitle,
   Hint,
   PasswordField,

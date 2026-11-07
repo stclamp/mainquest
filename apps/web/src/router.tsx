@@ -19,6 +19,8 @@ import { normalizePath, safeNext } from "./auth/redirect.js";
 import { authStateOptions } from "./auth/session.js";
 import { spotlightOptions, viewOptions } from "./library/queries.js";
 import type { en } from "./locales/en.js";
+import { ApiKeys } from "./admin/ApiKeys.js";
+import { People } from "./admin/People.js";
 import { Admin } from "./screens/Admin.js";
 import { Game } from "./screens/Game.js";
 import { Invite } from "./screens/Invite.js";
@@ -30,8 +32,10 @@ import { Search } from "./screens/Search.js";
 import { ScreenError } from "./screens/ScreenError.js";
 import { Section } from "./screens/Section.js";
 import { ServerDown } from "./screens/ServerDown.js";
-import { Settings } from "./screens/Settings.js";
+import { Settings, SettingsIndex } from "./screens/Settings.js";
 import { Setup } from "./screens/Setup.js";
+import { Devices } from "./settings/Devices.js";
+import { Profile } from "./settings/Profile.js";
 import { AppShell } from "./shell/AppShell.js";
 
 const PENDING_DELAY_MS = 200;
@@ -183,6 +187,36 @@ const settingsRoute = createRoute({
   component: Settings,
 });
 
+const settingsIndexRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "/",
+  component: SettingsIndex,
+});
+
+const profileRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "profile",
+  component: Profile,
+});
+
+const devicesRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "devices",
+  component: Devices,
+});
+
+const peopleRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "people",
+  component: People,
+});
+
+const keysRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "keys",
+  component: ApiKeys,
+});
+
 const adminRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin",
@@ -197,7 +231,13 @@ const routeTree = rootRoute.addChildren([
   setupRoute,
   inviteRoute,
   resetRoute,
-  settingsRoute,
+  settingsRoute.addChildren([
+    settingsIndexRoute,
+    profileRoute,
+    devicesRoute,
+    peopleRoute,
+    keysRoute,
+  ]),
   adminRoute,
   sectionRoute("/diary", "diary"),
   sectionRoute("/stats", "stats"),

@@ -322,15 +322,21 @@ describe("the account menu", () => {
 
     expect(screen.getByText(ADMIN.name)).toBeTruthy();
     expect(screen.getByText(ADMIN.email)).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Server management" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/settings");
   });
 
-  it("leaves server management out for a member", async () => {
-    const { user } = await open("/", createFakeApi({ user: MEMBER }));
+  it("has one way into the settings, for admins too", async () => {
+    const { user } = await open("/", createFakeApi({ user: ADMIN }));
 
     await user.click(avatar());
 
-    expect(screen.queryByRole("link", { name: "Server management" })).toBeNull();
+    const menu = within(
+      screen.getByRole("link", { name: "Settings" }).closest("ul") as HTMLElement,
+    );
+    expect(menu.getAllByRole("link").map((link) => link.textContent)).toEqual([
+      "Connections",
+      "Settings",
+    ]);
     expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
   });
 
@@ -372,17 +378,18 @@ describe("a session that ended elsewhere", () => {
   it("leaves a screen in the middle of saving without an error", async () => {
     const consoleError = vi.spyOn(console, "error");
     const api = createFakeApi({ user: ADMIN });
-    const { queryClient, router, user } = await open("/settings", api);
+    const { queryClient, router, user } = await open("/settings/profile", api);
     api.auth.updateProfile.mockImplementation(async () => {
       setSignedOut(queryClient);
       await router.invalidate();
       throw sessionGone();
     });
 
+    await user.click(screen.getByRole("button", { name: "Change: Name" }));
     await user.click(screen.getByRole("button", { name: "Save name" }));
 
     await screen.findByRole("button", { name: "Sign in" });
-    expect(router.state.location.search).toEqual({ next: "/settings" });
+    expect(router.state.location.search).toEqual({ next: "/settings/profile" });
     expect(screen.queryByText("Couldn't open the page")).toBeNull();
     expect(consoleError).not.toHaveBeenCalled();
     consoleError.mockRestore();
@@ -456,95 +463,180 @@ describe("a session that ended elsewhere", () => {
 
 describe("settings", () => {
   const openSettings = (api = createFakeApi({ user: ADMIN })) =>
-    open("/settings", api).then((opened) => ({ ...opened, api }));
-  const section = (name: string) => within(screen.getByRole("region", { name }));
+    open("/settings/profile", api).then((opened) => ({ ...opened, api }));
+  const dialog = () => within(screen.getByRole("dialog"));
+  const change = async (user: ReturnType<typeof userEvent.setup>, field: string) => {
+    await user.click(screen.getByRole("button", { name: `Change: ${field}` }));
+    return dialog();
+  };
 
-  it("fills the sections from the session", async () => {
-    await openSettings();
+  it("opens the profile from /settings on a computer", async () => {
+    const { history } = await open("/settings", createFakeApi({ user: ADMIN }));
 
-    expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();
-    expect(section("Profile").getByLabelText("Name")).toHaveProperty("value", ADMIN.name);
-    expect(section("Email").getByLabelText("New email")).toHaveProperty("value", ADMIN.email);
-    expect(document.title).toBe("Settings — MainQuest");
+    await waitFor(() => {
+      expect(history.location.pathname).toBe("/settings/profile");
+    });
+    expect(await screen.findByRole("heading", { level: 1, name: "Profile" })).toBeTruthy();
+    expect(document.title).toBe("Profile — MainQuest");
   });
 
-  it("saves the name and shows it in the menu", async () => {
+  it("shows the name and the email in their rows", async () => {
+    await openSettings();
+
+    expect(screen.getByText(ADMIN.name, { selector: "span" })).toBeTruthy();
+    expect(screen.getByText(ADMIN.email, { selector: "span" })).toBeTruthy();
+  });
+
+  it("lists the server sections only for an admin", async () => {
+    await openSettings();
+    const nav = within(screen.getByRole("navigation", { name: "Settings" }));
+    expect(nav.getByRole("link", { name: "People" })).toBeTruthy();
+    expect(nav.getByRole("link", { name: "Profile" }).getAttribute("aria-current")).toBe("page");
+  });
+
+  it("hides the server sections from a member", async () => {
+    await open("/settings/profile", createFakeApi({ user: MEMBER }));
+
+    const nav = within(screen.getByRole("navigation", { name: "Settings" }));
+    expect(nav.queryByRole("link", { name: "People" })).toBeNull();
+  });
+
+  it.each(["/settings/people", "/settings/keys", "/admin"])(
+    "shows a member no page at %s",
+    async (path) => {
+      const api = createFakeApi({ user: MEMBER });
+      await open(path, api);
+
+      expect(await screen.findByRole("heading", { level: 1, name: "Page not found" })).toBeTruthy();
+      expect(api.admin.listKeys).not.toHaveBeenCalled();
+    },
+  );
+
+  it("takes an admin from /admin to the people", async () => {
+    const { history } = await open("/admin", createFakeApi({ user: ADMIN }));
+
+    await waitFor(() => {
+      expect(history.location.pathname).toBe("/settings/people");
+    });
+  });
+
+  it("saves the name in a window and shows it in the row and the menu", async () => {
     const { user } = await openSettings();
-    const name = section("Profile").getByLabelText("Name");
+    const form = await change(user, "Name");
+    const name = form.getByLabelText("Name");
 
     await user.clear(name);
     await user.type(name, "Zoe{Enter}");
 
-    expect(await section("Profile").findByText("Saved.")).toBeTruthy();
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText("Zoe", { selector: "span" })).toBeTruthy();
     expect(within(screen.getByRole("banner")).getByRole("button").textContent).toBe("Z");
+  });
+
+  it("returns focus to the row's button when the window closes", async () => {
+    const { user } = await openSettings();
+    const button = screen.getByRole("button", { name: "Change: Email" });
+
+    await user.click(button);
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(button);
+    });
   });
 
   it("asks for the password before changing the email", async () => {
     const { api, user } = await openSettings();
+    const form = await change(user, "Email");
 
-    await user.click(section("Email").getByRole("button", { name: "Change email" }));
+    await user.click(form.getByRole("button", { name: "Change email" }));
 
-    expect(section("Email").getByText("Enter your password.")).toBeTruthy();
+    expect(form.getByText("Enter your password.")).toBeTruthy();
     expect(api.auth.changeEmail).not.toHaveBeenCalled();
   });
 
-  it("reports a taken email under its field", async () => {
+  it("reports a taken email under its field and keeps the window", async () => {
     const api = createFakeApi({ user: ADMIN });
     api.auth.changeEmail.mockRejectedValue(refused("EMAIL_TAKEN"));
     const { user } = await openSettings(api);
+    const form = await change(user, "Email");
 
-    await user.type(section("Email").getByLabelText("Current password"), "password{Enter}");
+    await user.type(form.getByLabelText("Current password"), "password{Enter}");
 
-    expect(await section("Email").findByText("This email is already taken.")).toBeTruthy();
-    expect(document.activeElement).toBe(section("Email").getByLabelText("New email"));
-  });
-
-  it("clears the password after changing the email", async () => {
-    const { user } = await openSettings();
-    const password = section("Email").getByLabelText("Current password");
-
-    await user.type(password, "password{Enter}");
-
-    await section("Email").findByText("Saved.");
-    expect(password).toHaveProperty("value", "");
+    expect(await form.findByText("This email is already taken.")).toBeTruthy();
+    expect(document.activeElement).toBe(form.getByLabelText("New email"));
   });
 
   it("reports a wrong current password under its field", async () => {
     const api = createFakeApi({ user: ADMIN });
     api.auth.changePassword.mockRejectedValue(refused("WRONG_PASSWORD"));
     const { user } = await openSettings(api);
-    const area = section("Password");
+    const form = await change(user, "Password");
 
-    await user.type(area.getByLabelText("Current password"), "wrong");
-    await user.type(area.getByLabelText("New password"), "a new password{Enter}");
+    await user.type(form.getByLabelText("Current password"), "wrong");
+    await user.type(form.getByLabelText("New password"), "a new password{Enter}");
 
-    expect(await area.findByText("Wrong password.")).toBeTruthy();
-    expect(document.activeElement).toBe(area.getByLabelText("Current password"));
+    expect(await form.findByText("Wrong password.")).toBeTruthy();
+    expect(document.activeElement).toBe(form.getByLabelText("Current password"));
   });
 
-  it("changes the password and clears both fields", async () => {
+  it("changes the password and closes the window", async () => {
     const { api, user } = await openSettings();
-    const area = section("Password");
+    const form = await change(user, "Password");
 
-    await user.type(area.getByLabelText("Current password"), "old password");
-    await user.type(area.getByLabelText("New password"), "a new password{Enter}");
+    await user.type(form.getByLabelText("Current password"), "old password");
+    await user.type(form.getByLabelText("New password"), "a new password{Enter}");
 
-    expect(await area.findByText("Password changed. Other devices are signed out.")).toBeTruthy();
+    expect(await screen.findByText("Password changed. Other devices are signed out.")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(api.auth.changePassword).toHaveBeenCalledWith({
       currentPassword: "old password",
       newPassword: "a new password",
     });
-    expect(area.getByLabelText("New password")).toHaveProperty("value", "");
   });
 
-  it("shows when saving fails", async () => {
+  it("keeps the window open when saving fails", async () => {
     const api = createFakeApi({ user: ADMIN });
     api.auth.updateProfile.mockRejectedValue(new Error("boom"));
     const { user } = await openSettings(api);
+    const form = await change(user, "Name");
 
-    await user.click(section("Profile").getByRole("button", { name: "Save name" }));
+    await user.click(form.getByRole("button", { name: "Save name" }));
 
-    expect(await section("Profile").findByText("Didn't save. Try again.")).toBeTruthy();
+    expect(await form.findByText("Didn't save. Try again.")).toBeTruthy();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("lists the sections as a screen of their own on a phone", async () => {
+    // The settings screen reads this one query, set up in the test setup.
+    const phone = window.matchMedia("(max-width: 767px)");
+    Object.assign(phone, { matches: true });
+    try {
+      const { history, user } = await open("/settings", createFakeApi({ user: ADMIN }));
+
+      expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();
+      expect(history.location.pathname).toBe("/settings");
+      await user.click(screen.getByRole("link", { name: "Keys" }));
+      expect(await screen.findByRole("heading", { level: 1, name: "Keys" })).toBeTruthy();
+
+      await user.click(screen.getByRole("link", { name: "Settings" }));
+      expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();
+      expect(history.location.pathname).toBe("/settings");
+    } finally {
+      Object.assign(phone, { matches: false });
+    }
+  });
+
+  it("clears an old message when another change starts", async () => {
+    const { user } = await openSettings();
+    const form = await change(user, "Name");
+    await user.type(form.getByLabelText("Name"), "a{Enter}");
+    await screen.findByText("Saved.");
+
+    await user.click(screen.getByRole("button", { name: "Change: Email" }));
+
+    expect(screen.queryByText("Saved.")).toBeNull();
   });
 
   it.each([
@@ -553,11 +645,11 @@ describe("settings", () => {
   ])("reports signing out %i other devices", async (revoked, text) => {
     const api = createFakeApi({ user: ADMIN });
     api.auth.revokeOtherSessions.mockResolvedValue({ revoked });
-    const { user } = await openSettings(api);
+    const { user } = await open("/settings/devices", api);
 
     await user.click(screen.getByRole("button", { name: "Sign out on other devices" }));
 
-    expect(await section("Devices").findByText(text)).toBeTruthy();
+    expect(await screen.findByText(text)).toBeTruthy();
   });
 });
 
@@ -938,54 +1030,69 @@ describe("server management", () => {
     expect(api.admin.revokeInvite).toHaveBeenCalledWith({ id: "i1" });
   });
 
-  it("says when there are no invitations", async () => {
-    await open("/admin", signedInAdmin());
+  it("shows people and invitations in one list", async () => {
+    const api = signedInAdmin();
+    api.admin.listInvites.mockResolvedValue({
+      invites: [{ id: "i1", createdAt: LINK.expiresAt, expiresAt: LINK.expiresAt }],
+    });
+    await open("/settings/people", api);
 
-    expect(await screen.findByText("No active invitations.")).toBeTruthy();
+    await screen.findByText("Invitation");
+    const rows = within(screen.getByRole("list")).getAllByRole("listitem");
+    // The first nested text of a row is its name.
+    expect(rows.map((row) => row.querySelector("span span")?.textContent)).toEqual([
+      ADMIN.name,
+      MEMBER.name,
+      "Invitation",
+    ]);
   });
 
-  it("keeps the other sections when one fails to load", async () => {
+  it("keeps the people when the invitations fail to load", async () => {
     const api = signedInAdmin();
     api.admin.listInvites.mockRejectedValue(new Error("down"));
-    await open("/admin", api);
+    await open("/settings/people", api);
 
     expect(await screen.findByText("Couldn't load.")).toBeTruthy();
     expect(await screen.findByText("This is you")).toBeTruthy();
-    expect(await screen.findAllByText("Not set")).toHaveLength(2);
   });
 
   it("shows each state of a key", async () => {
     const api = signedInAdmin();
     api.admin.listKeys.mockResolvedValue({ igdb: "undecryptable", steam: "environment" });
-    await open("/admin", api);
+    await open("/settings/keys", api);
 
     expect(await screen.findByText("Couldn't decrypt the key. Set it again.")).toBeTruthy();
     expect(screen.getByText("Set in the environment")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Set: IGDB" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Steam/ })).toBeNull();
   });
 
   it("offers to replace or delete a stored key", async () => {
     const api = signedInAdmin();
     api.admin.listKeys.mockResolvedValue({ igdb: "environment", steam: "stored" });
-    const { user } = await open("/admin", api);
+    const { user } = await open("/settings/keys", api);
 
-    await user.click(await screen.findByRole("button", { name: "Replace" }));
+    await user.click(await screen.findByRole("button", { name: "Replace: Steam" }));
     expect(document.activeElement).toBe(screen.getByLabelText("API key"));
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));
-    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await user.click(screen.getByRole("button", { name: "Delete: Steam" }));
     expect(api.admin.deleteKey).toHaveBeenCalledWith({ provider: "steam" });
   });
 
   it("keeps focus in place after a key is removed", async () => {
     const api = signedInAdmin();
     api.admin.listKeys.mockResolvedValue({ igdb: "environment", steam: "stored" });
-    const { user } = await open("/admin", api);
+    api.admin.deleteKey.mockImplementation(() => {
+      api.admin.listKeys.mockResolvedValue({ igdb: "environment", steam: "missing" });
+      return Promise.resolve();
+    });
+    const { user } = await open("/settings/keys", api);
 
-    await user.click(await screen.findByRole("button", { name: "Delete" }));
+    await user.click(await screen.findByRole("button", { name: "Delete: Steam" }));
 
     await waitFor(() => {
-      expect(document.activeElement).not.toBe(document.body);
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Set: Steam" }));
     });
   });
 
@@ -993,9 +1100,9 @@ describe("server management", () => {
     const api = signedInAdmin();
     api.admin.listKeys.mockResolvedValue({ igdb: "environment", steam: "stored" });
     api.admin.deleteKey.mockReturnValue(new Promise(() => undefined));
-    const { user } = await open("/admin", api);
+    const { user } = await open("/settings/keys", api);
 
-    const remove = await screen.findByRole("button", { name: "Delete" });
+    const remove = await screen.findByRole("button", { name: "Delete: Steam" });
     await user.click(remove);
     await user.click(remove);
 
@@ -1040,7 +1147,7 @@ describe("server management", () => {
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
-    expect(document.activeElement?.querySelector("table")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("list"));
   });
 
   it("closes the invitation with a button and returns focus", async () => {
@@ -1079,12 +1186,14 @@ describe("server management", () => {
       api.admin.listKeys.mockResolvedValue({ igdb: "environment", steam: "stored" });
       return Promise.resolve({ verified: false });
     });
-    const { user } = await open("/admin", api);
+    const { user } = await open("/settings/keys", api);
 
-    await user.type(await screen.findByLabelText("API key"), "key");
+    await user.click(await screen.findByRole("button", { name: "Set: Steam" }));
+    await user.type(screen.getByLabelText("API key"), "key");
     await user.click(screen.getByRole("button", { name: "Save" }));
 
-    expect(await screen.findByRole("button", { name: "Replace" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Replace: Steam" })).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(
       screen.getByText("Couldn't check: Steam didn't respond. The key is saved."),
     ).toBeTruthy();

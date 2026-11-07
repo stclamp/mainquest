@@ -1,5 +1,5 @@
 import { acceptInviteInput } from "@mainquest/contracts";
-import { Button, Field, Form, FormMessage, PageTitle, PasswordField } from "@mainquest/ui";
+import { AuthTitle, Button, Field, Form, FormMessage, PasswordField } from "@mainquest/ui";
 import { ORPCError } from "@orpc/client";
 import { getRouteApi, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
@@ -113,7 +113,7 @@ export function Invite() {
 
   return (
     <>
-      <PageTitle>{t("invite.heading")}</PageTitle>
+      <AuthTitle>{t("invite.heading")}</AuthTitle>
       {state?.user && !showsForm ? (
         <SignedInNotice
           email={state.user.email}

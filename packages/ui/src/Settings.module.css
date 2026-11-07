@@ -1,0 +1,287 @@
+.layout {
+  display: flex;
+  gap: var(--space-48) 64px;
+  padding-top: var(--space-48);
+}
+
+.nav {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-32);
+  width: 240px;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.groupTitle {
+  margin: 0 0 var(--space-8);
+  color: var(--text-3);
+  font-size: var(--font-13);
+}
+
+.navLink {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  color: var(--text-2);
+  font-size: var(--font-22);
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  transition: color var(--transition);
+}
+
+.navLink:hover {
+  color: var(--text-strong);
+}
+
+.navLink[aria-current="page"] {
+  color: var(--text-strong);
+  font-weight: var(--weight-semibold);
+}
+
+.navArrow {
+  display: none;
+  width: 20px;
+  height: 20px;
+  color: var(--text-3);
+}
+
+.content {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 760px;
+}
+
+.head {
+  margin-bottom: var(--space-32);
+}
+
+.back {
+  display: none;
+}
+
+.headLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16) var(--space-24);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-44);
+  font-weight: var(--weight-bold);
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+
+.title:focus {
+  outline: none;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+  list-style: none;
+}
+
+.rows:focus {
+  outline: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4) var(--space-24);
+  min-height: 80px;
+  padding: var(--space-8) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.label {
+  color: var(--text-2);
+  font-size: var(--font-15);
+}
+
+.value {
+  overflow: hidden;
+  font-size: var(--font-18);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0 var(--space-16);
+  color: var(--text-3);
+  font-size: var(--font-13);
+}
+
+.person {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+  min-height: 80px;
+  padding: var(--space-8) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.avatar,
+.emptyAvatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  font-size: var(--font-14);
+  font-weight: var(--weight-semibold);
+}
+
+.avatar {
+  background: var(--control);
+}
+
+.emptyAvatar {
+  border: 1px dashed var(--scrollbar-thumb);
+}
+
+.who {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name,
+.detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name {
+  font-size: var(--font-18);
+}
+
+.detail {
+  color: var(--text-2);
+  font-size: var(--font-13);
+}
+
+.note {
+  padding: var(--space-16) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+@media (max-width: 767px) {
+  .layout {
+    display: block;
+    padding-top: var(--space-16);
+  }
+
+  .nav {
+    display: none;
+    width: auto;
+  }
+
+  .layout[data-index] {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  /* The heading comes first, as on every other screen. */
+  .layout[data-index] .content {
+    order: -1;
+  }
+
+  .layout[data-index] .nav {
+    display: flex;
+  }
+
+  .navLink {
+    min-height: 52px;
+    border-bottom: 1px solid var(--border);
+    font-size: var(--font-18);
+  }
+
+  .navArrow {
+    display: block;
+  }
+
+  .head {
+    margin-bottom: var(--space-24);
+  }
+
+  .back {
+    display: block;
+    margin-bottom: var(--space-8);
+  }
+
+  .back svg {
+    width: 18px;
+    height: 18px;
+    margin-right: var(--space-4);
+  }
+
+  .title {
+    font-size: var(--font-36);
+  }
+
+  .headLine > :not(h1) {
+    flex: 1 1 100%;
+  }
+
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "label actions"
+      "value actions";
+    gap: 0 var(--space-16);
+    min-height: 72px;
+  }
+
+  .label {
+    grid-area: label;
+    font-size: var(--font-13);
+  }
+
+  .value {
+    grid-area: value;
+    font-size: var(--font-15);
+  }
+
+  .actions {
+    grid-area: actions;
+  }
+
+  .row:has(.value:empty) {
+    grid-template-areas: "label actions";
+  }
+
+  .row:has(.value:empty) .value {
+    display: none;
+  }
+
+  .name {
+    font-size: var(--font-15);
+  }
+}
+
+/* A short word like "Set" would otherwise be narrower than a finger. */
+.actions > :is(button, a) {
+  justify-content: flex-end;
+  min-width: 44px;
+}

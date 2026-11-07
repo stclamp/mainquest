@@ -7,12 +7,11 @@ import {
   Field,
   Form,
   FormMessage,
-  FormSection,
   Hint,
+  PersonRow,
+  SettingRowNote,
   Skeleton,
-  Table,
-  TableCell,
-  TableRow,
+  TextButton,
 } from "@mainquest/ui";
 import { ORPCError } from "@orpc/client";
 import { queryOptions, useQuery } from "@tanstack/react-query";
@@ -83,7 +82,7 @@ function UserActions({ person, onRemoved }: UserActionsProps) {
 
   return (
     <>
-      <Button
+      <TextButton
         ref={button}
         aria-label={t("admin.actionsFor", { name: person.name })}
         onClick={() => {
@@ -91,7 +90,7 @@ function UserActions({ person, onRemoved }: UserActionsProps) {
         }}
       >
         {t("admin.actions")}
-      </Button>
+      </TextButton>
       <Dialog
         title={
           view.name === "delete"
@@ -186,44 +185,42 @@ function UserActions({ person, onRemoved }: UserActionsProps) {
   );
 }
 
-export function Users() {
+/** The people on the server, as rows of a list shared with the invitations. */
+export function UserRows({ onRemoved }: { onRemoved: () => void }) {
   const { t } = useTranslation();
   const { api } = useApi();
   const self = useUser();
   const users = useQuery(usersQuery(api));
-  const list = useRef<HTMLDivElement>(null);
-  const focusList = () => {
-    list.current?.focus();
-  };
 
-  return (
-    <FormSection title={t("admin.users")}>
-      {users.isError ? <SectionFailed onRetry={() => void users.refetch()} /> : null}
-      {users.isPending ? <Skeleton rows={3} /> : null}
-      {users.data ? (
-        <div ref={list} tabIndex={-1}>
-          <Table
-            columns={[t("admin.name"), t("admin.email"), t("admin.role"), t("admin.actionsColumn")]}
-          >
-            {users.data.users.map((person) => (
-              <TableRow key={person.id}>
-                <TableCell title={person.name}>{person.name}</TableCell>
-                <TableCell title={person.email}>{person.email}</TableCell>
-                <TableCell>
-                  {t(person.role === "admin" ? "admin.roleAdmin" : "admin.roleMember")}
-                </TableCell>
-                <TableCell>
-                  {person.id === self.id ? (
-                    t("admin.thisIsYou")
-                  ) : (
-                    <UserActions person={person} onRemoved={focusList} />
-                  )}
-                </TableCell>
-              </TableRow>
-            ))}
-          </Table>
-        </div>
-      ) : null}
-    </FormSection>
-  );
+  if (users.isError) {
+    return (
+      <SettingRowNote>
+        <SectionFailed onRetry={() => void users.refetch()} />
+      </SettingRowNote>
+    );
+  }
+  if (!users.data) {
+    return (
+      <SettingRowNote>
+        <Skeleton rows={3} />
+      </SettingRowNote>
+    );
+  }
+
+  return users.data.users.map((person) => (
+    <PersonRow
+      key={person.id}
+      // By code point, so that a name starting with an emoji isn't cut in half.
+      letter={Array.from(person.name)[0]?.toUpperCase()}
+      name={person.name}
+      detail={`${person.email} · ${t(person.role === "admin" ? "admin.roleAdmin" : "admin.roleMember")}`}
+      action={
+        person.id === self.id ? (
+          t("admin.thisIsYou")
+        ) : (
+          <UserActions person={person} onRemoved={onRemoved} />
+        )
+      }
+    />
+  ));
 }

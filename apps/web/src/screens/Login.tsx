@@ -1,5 +1,5 @@
 import { signInInput } from "@mainquest/contracts";
-import { Button, Field, Form, FormMessage, HiddenTitle, Hint, PasswordField } from "@mainquest/ui";
+import { AuthTitle, Button, Field, Form, FormMessage, Hint, PasswordField } from "@mainquest/ui";
 import { ORPCError } from "@orpc/client";
 import { getRouteApi, useRouter, useRouterState } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -43,7 +43,7 @@ export function Login() {
 
   return (
     <>
-      <HiddenTitle>{t("login.title")}</HiddenTitle>
+      <AuthTitle>{t("login.title")}</AuthTitle>
       <Form onSubmit={form.onSubmit}>
         <Field
           {...form.field("email")}

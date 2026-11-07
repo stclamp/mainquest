@@ -5,6 +5,7 @@ import {
   PopoverLink,
   SearchMore,
   SearchRow,
+  SettingsNavLink,
   SpotlightFill,
   SpotlightLink,
   Tab,
@@ -28,3 +29,4 @@ export const SpotlightFillRouterLink = createLink(SpotlightFill);
 export const TabRouterLink = createLink(Tab);
 export const SearchRowRouterLink = createLink(SearchRow);
 export const SearchMoreRouterLink = createLink(SearchMore);
+export const SettingsRouterLink = createLink(SettingsNavLink);
