@@ -123,7 +123,7 @@ function Suggestions({ query, onOpenGame, onOpenResults }: SuggestionsProps) {
 
 export function SearchField() {
   const { t } = useTranslation();
-  const { value, setValue, submit, onSearchScreen } = useSearchInput();
+  const { value, setValue, submit, onSearchScreen, focusKey } = useSearchInput();
   const [isOpen, setIsOpen] = useState(false);
 
   const text = value.trim();
@@ -142,6 +142,7 @@ export function SearchField() {
       open={isOpen && hasList}
       onOpenChange={setIsOpen}
       collapsible
+      focusKey={focusKey}
     >
       <Suggestions
         query={query}

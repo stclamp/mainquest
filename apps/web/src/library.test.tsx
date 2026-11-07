@@ -131,6 +131,40 @@ describe("the home screen with no games", () => {
     expect(screen.getByRole("link", { name: "Find your first game" })).toBeTruthy();
     expect(screen.queryByRole("navigation", { name: "Filter by status" })).toBeNull();
   });
+
+  it("leads to search with the cursor already in the field", async () => {
+    const { user, router } = await open("/", () => undefined);
+
+    await user.click(await screen.findByRole("link", { name: "Find your first game" }));
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/search");
+    });
+    await waitFor(() => {
+      expect(document.activeElement).toBeInstanceOf(HTMLInputElement);
+      expect((document.activeElement as HTMLInputElement).type).toBe("search");
+    });
+  });
+
+  it("doesn't take the cursor to the field again on coming back", async () => {
+    const { user, router, history } = await open("/", () => undefined);
+    await user.click(await screen.findByRole("link", { name: "Find your first game" }));
+    await waitFor(() => {
+      expect(document.activeElement).toBeInstanceOf(HTMLInputElement);
+    });
+
+    await act(() => router.navigate({ to: "/connections" }));
+    (document.activeElement as HTMLElement).blur();
+    act(() => {
+      history.back();
+    });
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/search");
+    });
+    await screen.findByRole("heading", { name: "Search" });
+    expect(document.activeElement).toBe(document.body);
+  });
 });
 
 describe("the list", () => {
