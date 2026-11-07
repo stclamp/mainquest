@@ -776,6 +776,36 @@ describe("coming back after the first game was added", () => {
   });
 });
 
+describe("the first game added from search", () => {
+  it("is in the grid on going back to my games", async () => {
+    const { api, user } = await open("/", (fake) => {
+      fake.catalog.search.mockResolvedValue({
+        games: [{ id: "1", name: "Game 1", releaseYear: 2020, coverUrl: null, entry: null }],
+        state: "ok",
+      });
+    });
+    await user.click(await screen.findByRole("link", { name: "Find your first game" }));
+    api.library.set.mockResolvedValue(saved("1", { status: "completed", rating: 8 }));
+    api.library.counts.mockResolvedValue(counts({ all: 1, completed: 1 }));
+
+    await user.keyboard("game");
+    await user.click(await screen.findByRole("button", { name: "Game 1: add to my games" }));
+    await user.click(await screen.findByRole("radio", { name: "Completed" }));
+    await user.click(await screen.findByRole("radio", { name: "4 of 5" }));
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(api.library.set).toHaveBeenCalledTimes(2);
+    });
+    api.library.list.mockResolvedValue(page([game(1, { status: "completed", rating: 8 })]));
+    const [header] = screen.getAllByRole("navigation", { name: "Main menu" });
+    if (!header) throw new Error("No main menu");
+    await user.click(within(header).getByRole("link", { name: "My games" }));
+
+    expect(await screen.findByRole("link", { name: "Game 1" })).toBeTruthy();
+    expect(screen.queryByText("Nothing here yet")).toBeNull();
+  });
+});
+
 describe("loading more", () => {
   const firstPage = Array.from({ length: 3 }, (_, index) => game(index + 1));
   const secondPage = [game(3, { rating: 2 }), game(4)];

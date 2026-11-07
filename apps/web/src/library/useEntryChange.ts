@@ -57,20 +57,27 @@ function countsAfter(counts: LibraryCounts, from: State, to: State): LibraryCoun
 }
 
 function show(queryClient: QueryClient, gameId: string, from: State, to: State) {
-  queryClient.setQueriesData<InfiniteData<LibraryPage>>({ queryKey: listKey }, (data) =>
-    data
-      ? {
-          ...data,
-          pages: data.pages.map((page) => ({
-            ...page,
-            items: page.items.flatMap((item) => {
-              if (item.gameId !== gameId) return item;
-              return to ? { ...item, ...to } : [];
-            }),
-          })),
-        }
-      : data,
-  );
+  for (const { queryKey, state } of queryClient.getQueryCache().findAll({ queryKey: listKey })) {
+    queryClient.setQueryData<InfiniteData<LibraryPage>>(queryKey, (data) =>
+      data
+        ? {
+            ...data,
+            pages: data.pages.map((page) => ({
+              ...page,
+              items: page.items.flatMap((item) => {
+                if (item.gameId !== gameId) return item;
+                return to ? { ...item, ...to } : [];
+              }),
+            })),
+          }
+        : data,
+    );
+    // Writing counts as a fresh answer, and a list waiting to reload would then never reload:
+    // one loaded before the first game was added would stay empty.
+    if (state.isInvalidated) {
+      void queryClient.invalidateQueries({ queryKey, exact: true, refetchType: "none" });
+    }
+  }
   queryClient.setQueryData<LibraryCounts>(COUNTS_KEY, (counts) =>
     counts ? countsAfter(counts, from, to) : counts,
   );
