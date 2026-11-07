@@ -265,5 +265,7 @@ declare module "@tanstack/react-router" {
   interface HistoryState {
     /** Tells the sign-in screen that the server never confirmed the last sign-out. */
     signOutFailed?: boolean;
+    /** Puts the cursor in the search field on arrival, for links that are an invitation to type. */
+    focusSearch?: boolean;
   }
 }

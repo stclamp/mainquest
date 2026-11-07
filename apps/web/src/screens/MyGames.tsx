@@ -268,7 +268,9 @@ export function MyGames() {
       <Page title={t("nav.myGames")} isHome>
         <ActionRow>
           <TextRouterLink to="/connections">{t("home.connectLibrary")}</TextRouterLink>
-          <TextRouterLink to="/search">{t("home.findFirstGame")}</TextRouterLink>
+          <TextRouterLink to="/search" state={{ focusSearch: true }}>
+            {t("home.findFirstGame")}
+          </TextRouterLink>
         </ActionRow>
       </Page>
     );

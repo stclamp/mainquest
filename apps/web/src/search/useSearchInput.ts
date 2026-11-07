@@ -1,4 +1,4 @@
-import { useMatch, useNavigate } from "@tanstack/react-router";
+import { useMatch, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { SEARCH_DELAY_MS } from "./useGameSearch.js";
 
@@ -11,6 +11,10 @@ export function useSearchInput() {
   const [value, setValue] = useState(addressQuery);
   const [syncedQuery, setSyncedQuery] = useState(addressQuery);
   const [sentQuery, setSentQuery] = useState<string>();
+  // Keyed by the history entry, so that the field is focused once per arrival.
+  const focusKey = useRouterState({
+    select: ({ location: { state } }) => (state.focusSearch ? state.__TSR_key : undefined),
+  });
 
   // The address is the source of truth: back, forward and leaving the search screen must
   // all be reflected in the field. A space typed at the end isn't a change of the query.
@@ -41,5 +45,5 @@ export function useSearchInput() {
     void navigate({ to: "/search", search: q ? { q } : {} });
   }
 
-  return { value, setValue, submit, onSearchScreen };
+  return { value, setValue, submit, onSearchScreen, focusKey };
 }

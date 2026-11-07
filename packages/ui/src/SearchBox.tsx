@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { Search } from "iconoir-react";
-import { MAX_QUERY_LENGTH } from "./SearchForm.js";
+import { MAX_QUERY_LENGTH, useFocusOn } from "./SearchForm.js";
 import formStyles from "./SearchForm.module.css";
 import styles from "./SearchBox.module.css";
 
@@ -30,6 +30,8 @@ interface SearchBoxProps {
   onOpenChange: (open: boolean) => void;
   /** Shrinks to a mark while empty and out of focus. */
   collapsible?: boolean;
+  /** The field takes focus each time this changes to a new value. */
+  focusKey?: string | undefined;
   children: ReactNode;
 }
 
@@ -47,12 +49,14 @@ export function SearchBox({
   open,
   onOpenChange,
   collapsible = false,
+  focusKey,
   children,
 }: SearchBoxProps) {
   const listId = useId();
   const root = useRef<HTMLFormElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
+  useFocusOn(focusKey, input);
 
   useEffect(() => {
     if (!open) return;
