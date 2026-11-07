@@ -3,16 +3,28 @@ import { useId, useState, type ComponentProps, type ReactNode } from "react";
 import logoUrl from "./assets/logo.svg";
 import styles from "./Form.module.css";
 
-/** Screens outside the app: no header or menu, just the mark and a narrow form. */
+/**
+ * Screens outside the app: no header or menu. The picture is the mark itself, as a
+ * new server has no games to show and nobody signed in should see someone's collection.
+ */
 export function AuthFrame({ children }: { children: ReactNode }) {
   return (
     <main className={styles.frame}>
-      <div className={styles.brand}>
-        <img src={logoUrl} alt="" width="11" height="24" />
-        MainQuest
-      </div>
+      <img className={styles.crystal} src={logoUrl} alt="" />
+      <div className={styles.brand}>MainQuest</div>
       <div className={styles.column}>{children}</div>
     </main>
+  );
+}
+
+export function AuthTitle({ step, children }: { step?: string; children: ReactNode }) {
+  return (
+    <div className={styles.authHead}>
+      {step ? <p className={styles.hint}>{step}</p> : null}
+      <h1 className={styles.authTitle} data-screen-title="">
+        {children}
+      </h1>
+    </div>
   );
 }
 
@@ -124,22 +136,4 @@ export function FormMessage({ children }: { children?: ReactNode }) {
 
 export function Hint({ children }: { children: ReactNode }) {
   return <p className={styles.hint}>{children}</p>;
-}
-
-export function FormSection({ title, children }: { title: string; children: ReactNode }) {
-  const id = useId();
-
-  return (
-    <section className={styles.section} aria-labelledby={id}>
-      <h2 id={id} className={styles.sectionTitle}>
-        {title}
-      </h2>
-      {children}
-    </section>
-  );
-}
-
-/** Keeps sections to a readable width, while the page around them stays wide. */
-export function FormColumn({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
-  return <div className={wide ? styles.wideSections : styles.sections}>{children}</div>;
 }

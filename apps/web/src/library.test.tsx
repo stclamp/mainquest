@@ -1386,7 +1386,7 @@ describe("search", () => {
       fake.catalog.search.mockResolvedValue({ games: [], state: "unconfigured" });
     });
     const link = await screen.findByRole("link", { name: "Set it up" });
-    expect(link.getAttribute("href")).toBe("/admin");
+    expect(link.getAttribute("href")).toBe("/settings/keys");
   });
 
   it("tells a member who sets the catalog up", async () => {

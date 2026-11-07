@@ -1,5 +1,5 @@
 import { resetPasswordInput } from "@mainquest/contracts";
-import { Button, Form, FormMessage, PageTitle, PasswordField } from "@mainquest/ui";
+import { AuthTitle, Button, Form, FormMessage, PasswordField } from "@mainquest/ui";
 import { getRouteApi, useRouter } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { setSignedIn, setSignedOut, useApi } from "../auth/session.js";
@@ -60,7 +60,7 @@ export function Reset() {
 
   return (
     <>
-      <PageTitle>{t("reset.title")}</PageTitle>
+      <AuthTitle>{t("reset.title")}</AuthTitle>
       <LinkGate
         queryKey={["reset-preview", token]}
         rows={3}

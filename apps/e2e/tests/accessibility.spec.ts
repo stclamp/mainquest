@@ -10,6 +10,10 @@ const SCREENS = [
   "/connections",
   "/settings",
   "/admin",
+  "/settings/profile",
+  "/settings/devices",
+  "/settings/people",
+  "/settings/keys",
   "/no-such-screen",
 ];
 

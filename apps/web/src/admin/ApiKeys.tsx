@@ -1,18 +1,20 @@
 import type { KeyProvider, KeyStatus } from "@mainquest/contracts";
 import {
-  ActionRow,
   Button,
-  FormColumn,
+  Dialog,
   FormMessage,
-  FormSection,
-  Hint,
+  SettingRow,
+  SettingRowNote,
+  SettingRows,
   Skeleton,
   TextButton,
 } from "@mainquest/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useApi } from "../auth/session.js";
+import { useApi, useUser } from "../auth/session.js";
+import { NotFound } from "../screens/NotFound.js";
+import { SettingsPage } from "../settings/SettingsPage.js";
 import { IgdbKeyForm, keysQuery, SteamKeyForm } from "./keys.js";
 import { SectionFailed } from "./SectionFailed.js";
 
@@ -26,19 +28,13 @@ const STATUS_TEXT = {
 function KeyEntry({ provider, status }: { provider: KeyProvider; status: KeyStatus }) {
   const { t } = useTranslation();
   const { api, queryClient } = useApi();
-  const [isReplacing, setIsReplacing] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
   const [notice, setNotice] = useState<string>();
   const [isRemoving, setIsRemoving] = useState(false);
-  const entry = useRef<HTMLDivElement>(null);
+  // One button throughout: setting a key turns it from "Set" into "Replace" while it holds focus.
+  const editButton = useRef<HTMLButtonElement>(null);
   const KeyForm = provider === "igdb" ? IgdbKeyForm : SteamKeyForm;
-  const showsForm = isReplacing || status === "missing" || status === "undecryptable";
-
-  /** The button that was pressed is gone by now, and focus would fall back to the page. */
-  function keepFocusHere() {
-    requestAnimationFrame(() => {
-      entry.current?.focus();
-    });
-  }
+  const title = t(`keys.${provider}.title`);
 
   async function remove() {
     if (isRemoving) return;
@@ -47,7 +43,10 @@ function KeyEntry({ provider, status }: { provider: KeyProvider; status: KeyStat
     try {
       await api.admin.deleteKey({ provider });
       await queryClient.invalidateQueries({ queryKey: keysQuery(api).queryKey });
-      keepFocusHere();
+      // The pressed button is gone by now, and focus would fall back to the page.
+      requestAnimationFrame(() => {
+        editButton.current?.focus();
+      });
     } catch {
       setNotice(t("admin.actionFailed"));
     } finally {
@@ -56,72 +55,98 @@ function KeyEntry({ provider, status }: { provider: KeyProvider; status: KeyStat
   }
 
   return (
-    <div ref={entry} tabIndex={-1}>
-      <FormSection title={t(`keys.${provider}.title`)}>
-        <Hint>{t(STATUS_TEXT[status])}</Hint>
-        {showsForm ? (
-          <KeyForm
-            autoFocus={isReplacing}
-            onSaved={(verified) => {
-              setIsReplacing(false);
-              keepFocusHere();
-              setNotice(verified ? undefined : t(`keys.${provider}.unverified`));
-            }}
-            actions={(saving) => (
-              <Button type="submit" busy={saving}>
+    <>
+      <SettingRow
+        label={title}
+        value={t(STATUS_TEXT[status])}
+        actions={
+          status === "environment" ? null : (
+            <>
+              <TextButton
+                ref={editButton}
+                aria-label={`${t(status === "stored" ? "admin.replace" : "keys.set")}: ${title}`}
+                aria-disabled={isRemoving || undefined}
+                onClick={() => {
+                  if (isRemoving) return;
+                  setNotice(undefined);
+                  setIsEditing(true);
+                }}
+              >
+                {t(status === "stored" ? "admin.replace" : "keys.set")}
+              </TextButton>
+              {status === "stored" ? (
+                <TextButton
+                  aria-label={`${t("admin.delete")}: ${title}`}
+                  aria-disabled={isRemoving || undefined}
+                  onClick={() => void remove()}
+                >
+                  {t("admin.delete")}
+                </TextButton>
+              ) : null}
+            </>
+          )
+        }
+      />
+      {notice ? (
+        <SettingRowNote>
+          <FormMessage>{notice}</FormMessage>
+        </SettingRowNote>
+      ) : null}
+      <Dialog title={title} open={isEditing} onOpenChange={setIsEditing} returnFocus={editButton}>
+        <KeyForm
+          autoFocus
+          onSaved={(verified) => {
+            setIsEditing(false);
+            setNotice(verified ? undefined : t(`keys.${provider}.unverified`));
+          }}
+          actions={(saving) => (
+            <>
+              <Button type="submit" variant="main" busy={saving}>
                 {t("admin.save")}
               </Button>
-            )}
-          />
-        ) : null}
-        {isReplacing ? (
-          <TextButton
-            onClick={() => {
-              setIsReplacing(false);
-              keepFocusHere();
-            }}
-          >
-            {t("admin.cancel")}
-          </TextButton>
-        ) : null}
-        {status === "stored" && !isReplacing ? (
-          <ActionRow>
-            <TextButton
-              aria-disabled={isRemoving || undefined}
-              onClick={() => {
-                if (isRemoving) return;
-                setNotice(undefined);
-                setIsReplacing(true);
-              }}
-            >
-              {t("admin.replace")}
-            </TextButton>
-            <TextButton aria-disabled={isRemoving || undefined} onClick={() => void remove()}>
-              {t("admin.delete")}
-            </TextButton>
-          </ActionRow>
-        ) : null}
-        <FormMessage>{notice}</FormMessage>
-      </FormSection>
-    </div>
+              <Button
+                onClick={() => {
+                  setIsEditing(false);
+                }}
+              >
+                {t("admin.cancel")}
+              </Button>
+            </>
+          )}
+        />
+      </Dialog>
+    </>
   );
 }
 
 export function ApiKeys() {
   const { t } = useTranslation();
   const { api } = useApi();
-  const keys = useQuery(keysQuery(api));
+  const { role } = useUser();
+  const keys = useQuery({ ...keysQuery(api), enabled: role === "admin" });
+
+  if (role !== "admin") return <NotFound />;
 
   return (
-    <FormSection title={t("admin.apiKeys")}>
-      {keys.isError ? <SectionFailed onRetry={() => void keys.refetch()} /> : null}
-      {keys.isPending ? <Skeleton /> : null}
-      {keys.data ? (
-        <FormColumn>
-          <KeyEntry provider="igdb" status={keys.data.igdb} />
-          <KeyEntry provider="steam" status={keys.data.steam} />
-        </FormColumn>
-      ) : null}
-    </FormSection>
+    <SettingsPage title={t("settings.keys")}>
+      <SettingRows>
+        {keys.isError ? (
+          <SettingRowNote>
+            <SectionFailed onRetry={() => void keys.refetch()} />
+          </SettingRowNote>
+        ) : null}
+        {keys.isPending ? (
+          <SettingRowNote>
+            <Skeleton />
+          </SettingRowNote>
+        ) : null}
+        {keys.data ? (
+          <>
+            <KeyEntry provider="igdb" status={keys.data.igdb} />
+            <KeyEntry provider="steam" status={keys.data.steam} />
+          </>
+        ) : null}
+      </SettingRows>
+    </SettingsPage>
   );
 }

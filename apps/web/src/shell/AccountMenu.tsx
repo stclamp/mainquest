@@ -15,7 +15,15 @@ import { normalizePath } from "../auth/redirect.js";
 import { setSignedOut, useApi, useUser } from "../auth/session.js";
 import { PopoverRouterLink } from "./links.js";
 
-const ACCOUNT_PATHS = new Set(["/connections", "/settings", "/admin"]);
+const ACCOUNT_PATHS = new Set([
+  "/connections",
+  "/admin",
+  "/settings",
+  "/settings/profile",
+  "/settings/devices",
+  "/settings/people",
+  "/settings/keys",
+]);
 
 interface AccountMenuProps {
   /** The header shows a round icon button, the bottom bar an icon with a caption. */
@@ -82,11 +90,6 @@ export function AccountMenu({ variant }: AccountMenuProps) {
         <PopoverRouterLink to="/settings" onClick={close}>
           {t("nav.settings")}
         </PopoverRouterLink>
-        {user.role === "admin" ? (
-          <PopoverRouterLink to="/admin" onClick={close}>
-            {t("nav.server")}
-          </PopoverRouterLink>
-        ) : null}
         <PopoverButton onClick={() => void signOut()}>{t("nav.signOut")}</PopoverButton>
       </PopoverList>
     </Popover>

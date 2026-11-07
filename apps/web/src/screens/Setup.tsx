@@ -1,13 +1,12 @@
 import { createFirstAdminInput } from "@mainquest/contracts";
 import type { KeyProvider } from "@mainquest/contracts";
 import {
+  AuthTitle,
   Button,
   Field,
   Form,
   FormMessage,
-  FormSection,
   HiddenTitle,
-  Hint,
   PasswordField,
   Skeleton,
   TextButton,
@@ -58,33 +57,37 @@ function AccountStep() {
   });
 
   return (
-    <Form onSubmit={form.onSubmit}>
-      <Field
-        {...form.field("name")}
-        label={t("form.nameLabel")}
-        autoComplete="name"
-        maxLength={50}
-        autoFocus
-      />
-      <Field
-        {...form.field("email")}
-        label={t("form.emailLabel")}
-        type="email"
-        autoComplete="email"
-        maxLength={254}
-      />
-      <PasswordField
-        {...form.field("password")}
-        label={t("form.passwordLabel")}
-        showLabel={t("form.showPassword")}
-        autoComplete="new-password"
-        maxLength={128}
-      />
-      <Button type="submit" variant="main" busy={form.busy}>
-        {t("setup.submit")}
-      </Button>
-      <FormMessage>{form.message}</FormMessage>
-    </Form>
+    <>
+      {/* No step number here: keys set in the environment shorten the rest, and only the server knows. */}
+      <AuthTitle>{t("setup.accountTitle")}</AuthTitle>
+      <Form onSubmit={form.onSubmit}>
+        <Field
+          {...form.field("name")}
+          label={t("form.nameLabel")}
+          autoComplete="name"
+          maxLength={50}
+          autoFocus
+        />
+        <Field
+          {...form.field("email")}
+          label={t("form.emailLabel")}
+          type="email"
+          autoComplete="email"
+          maxLength={254}
+        />
+        <PasswordField
+          {...form.field("password")}
+          label={t("form.passwordLabel")}
+          showLabel={t("form.showPassword")}
+          autoComplete="new-password"
+          maxLength={128}
+        />
+        <Button type="submit" variant="main" busy={form.busy}>
+          {t("setup.submit")}
+        </Button>
+        <FormMessage>{form.message}</FormMessage>
+      </Form>
+    </>
   );
 }
 
@@ -115,8 +118,8 @@ function KeyStep({ provider, number, total, onNext }: KeyStepProps) {
   }
 
   return (
-    <FormSection title={t(`keys.${provider}.title`)}>
-      <Hint>{t("setup.step", { number, total })}</Hint>
+    <>
+      <AuthTitle step={t("setup.step", { number, total })}>{t(`keys.${provider}.title`)}</AuthTitle>
       <TextLink href={GUIDE_URL} target="_blank" rel="noreferrer">
         {t(`setup.${provider}Guide`)}
       </TextLink>
@@ -144,7 +147,18 @@ function KeyStep({ provider, number, total, onNext }: KeyStepProps) {
         }
       />
       <FormMessage>{failed ? t("form.saveFailed") : undefined}</FormMessage>
-    </FormSection>
+    </>
+  );
+}
+
+function Waiting() {
+  const { t } = useTranslation();
+
+  return (
+    <>
+      <HiddenTitle>{t("setup.title")}</HiddenTitle>
+      <Skeleton rows={3} />
+    </>
   );
 }
 
@@ -161,12 +175,13 @@ function KeySteps() {
   if (keys.isError && !steps) {
     return (
       <>
+        <HiddenTitle>{t("setup.title")}</HiddenTitle>
         <FormMessage>{t("admin.loadFailed")}</FormMessage>
         <TextButton onClick={() => void keys.refetch()}>{t("error.retry")}</TextButton>
       </>
     );
   }
-  if (!keys.data) return <Skeleton rows={3} />;
+  if (!keys.data) return <Waiting />;
 
   if (!steps) {
     const shown = (["igdb", "steam"] as const).filter((key) => keys.data[key] !== "environment");
@@ -174,7 +189,7 @@ function KeySteps() {
     setSteps(shown);
     // All saved means only finishing failed, and the last step can do that again.
     setIndex(firstOpen === -1 ? shown.length - 1 : firstOpen);
-    return <Skeleton rows={3} />;
+    return <Waiting />;
   }
 
   async function next() {
@@ -206,10 +221,5 @@ export function Setup() {
   const state = useAuthState();
   useTitle(t("setup.title"));
 
-  return (
-    <>
-      <HiddenTitle>{t("setup.title")}</HiddenTitle>
-      {state?.setup === "keys" ? <KeySteps /> : <AccountStep />}
-    </>
-  );
+  return state?.setup === "keys" ? <KeySteps /> : <AccountStep />;
 }

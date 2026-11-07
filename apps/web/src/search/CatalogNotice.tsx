@@ -11,7 +11,7 @@ export function CatalogNotConfigured() {
     <>
       {t("search.catalogUnconfigured")}.{" "}
       {role === "admin" ? (
-        <TextRouterLink to="/admin">{t("search.catalogSetUp")}</TextRouterLink>
+        <TextRouterLink to="/settings/keys">{t("search.catalogSetUp")}</TextRouterLink>
       ) : (
         t("search.catalogAdmin")
       )}

@@ -11,6 +11,13 @@ window.IntersectionObserver = class {
   disconnect = vi.fn();
 } as unknown as typeof IntersectionObserver;
 
+// Not in jsdom, and tests run at a computer's width unless they say otherwise.
+window.matchMedia = vi.fn().mockReturnValue({
+  matches: false,
+  addEventListener: vi.fn(),
+  removeEventListener: vi.fn(),
+});
+
 afterEach(cleanup);
 
 // Not in jsdom, and nothing here changes size anyway.

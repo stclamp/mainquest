@@ -78,13 +78,11 @@ describe("addresses", () => {
     expect(document.title).toBe(title);
   });
 
-  it("opens /admin directly", async () => {
+  it("opens /admin directly as the people in the settings", async () => {
     await open("/admin");
 
-    expect(
-      await screen.findByRole("heading", { level: 1, name: "Server management" }),
-    ).toBeTruthy();
-    expect(document.title).toBe("Server management — MainQuest");
+    expect(await screen.findByRole("heading", { level: 1, name: "People" })).toBeTruthy();
+    expect(document.title).toBe("People — MainQuest");
   });
 
   it("offers two equal first steps on the home screen", async () => {
@@ -168,7 +166,7 @@ describe("navigation", () => {
 
   const bottomAccount = () => within(bottomNav()).getByRole("button", { name: "Account" });
 
-  it.each(["/connections", "/settings", "/admin", "/settings/", "/Settings"])(
+  it.each(["/connections", "/settings", "/admin", "/settings/", "/Settings", "/settings/keys"])(
     "marks Account in the bottom bar on %s",
     async (path) => {
       await open(path);
