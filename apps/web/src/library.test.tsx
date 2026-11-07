@@ -1169,6 +1169,30 @@ describe("search", () => {
     await screen.findByRole("link", { name: "Set it up" });
   });
 
+  it("names each result and its year on the results page", async () => {
+    await open("/search?q=celeste", (fake) => {
+      fake.library.list.mockResolvedValue(page([]));
+      fake.catalog.search.mockResolvedValue({
+        games: [
+          {
+            ...found(1, "Celeste"),
+            coverUrl: "/api/images/covers/1",
+            releaseYear: 2018,
+            entry: { status: "completed", rating: 9 },
+          },
+          { ...found(2, "Celeste"), coverUrl: "/api/images/covers/2", releaseYear: 2023 },
+        ],
+        state: "ok",
+      });
+    });
+
+    const [own, other] = await screen.findAllByRole("listitem");
+    if (!own || !other) throw new Error("expected two results");
+    expect(own.textContent).toBe("Celeste2018");
+    within(own).getByRole("img", { name: "4.5 of 5" });
+    expect(other.textContent).toBe("Celeste2023");
+  });
+
   it("keeps new games and offers to try again when own games fail", async () => {
     const { api, user } = await open("/search?q=hades", (fake) => {
       fake.library.list.mockRejectedValue(new ORPCError("INTERNAL_SERVER_ERROR"));
