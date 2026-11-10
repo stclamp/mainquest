@@ -82,6 +82,7 @@ export type { FailedJob, JobRow, JobStatus, NewJob } from "./jobs.js";
 export {
   bindItem,
   countItemsByState,
+  countMatchedGames,
   countMatchedPortion,
   deleteConnection,
   dismissRecentHints,
