@@ -258,6 +258,21 @@ describe("the address", () => {
     });
   });
 
+  it("orders by play time, right after the rating", async () => {
+    const { api, history, user } = await open("/", withGames([game(1)]));
+
+    await user.click(await screen.findByRole("button", { name: /^Sort order/ }));
+    const options = screen.getAllByRole("button").map(({ textContent }) => textContent);
+    expect(options.indexOf("Play time")).toBe(options.indexOf("Rating") + 1);
+    await user.click(screen.getByRole("button", { name: "Play time" }));
+
+    await waitFor(() => {
+      expect(history.location.search).toBe("?sort=playtime");
+    });
+    expect(api.library.list).toHaveBeenCalledWith(expect.objectContaining({ sort: "playtime" }));
+    expect(await screen.findByRole("button", { name: "Sort order: Play time" })).toBeTruthy();
+  });
+
   it("shows the default view for values it doesn't know", async () => {
     const { api } = await open("/?status=nope&sort=nope", withGames([game(1)]));
 

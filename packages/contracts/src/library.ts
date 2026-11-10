@@ -9,7 +9,7 @@ const CURSOR_MAX_LENGTH = 4096;
 export const libraryStatusSchema = z.enum(["unsorted", "playing", "completed", "want", "dropped"]);
 export type LibraryStatus = z.infer<typeof libraryStatusSchema>;
 
-export const librarySortSchema = z.enum(["recent", "name", "rating", "year", "added"]);
+export const librarySortSchema = z.enum(["recent", "name", "rating", "playtime", "year", "added"]);
 export type LibrarySort = z.infer<typeof librarySortSchema>;
 
 /** Half-star steps, stored as a whole number so that no rounding can creep in. */
