@@ -10,7 +10,7 @@ import packageJson from "../package.json" with { type: "json" };
 import type { EnvironmentKeys } from "./config.js";
 import { createKeyStore } from "./modules/admin/keys.js";
 import { adminRouter } from "./modules/admin/router.js";
-import { createSignInLimiter } from "./modules/auth/limiter.js";
+import { createLimits } from "./modules/auth/limiter.js";
 import { authRouter } from "./modules/auth/router.js";
 import { createAuthService } from "./modules/auth/service.js";
 import { createImageStore } from "./modules/catalog/images.js";
@@ -79,7 +79,7 @@ export function createApp({
 }: AppOptions): Hono {
   const app = new Hono();
   const auth = createAuthService({ db, secret: appSecret, baseUrl: appUrl });
-  const limiter = createSignInLimiter();
+  const limits = createLimits();
   const keys = createKeyStore({ db, appSecret, environment: environmentKeys });
   const catalog = createCatalog({ db, keys, fetch });
   const library = createLibrary(db, catalog);
@@ -137,7 +137,7 @@ export function createApp({
       context: {
         db,
         auth,
-        limiter,
+        limits,
         keys,
         catalog,
         library,

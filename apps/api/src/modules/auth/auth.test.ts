@@ -374,3 +374,90 @@ describe("changing the email", () => {
     expect(await response.json()).toMatchObject({ code: "EMAIL_TAKEN" });
   });
 });
+
+describe("guessing the current password in settings", () => {
+  const changePassword = (cookie: string, currentPassword: string) =>
+    server.request("/api/auth/password", {
+      cookie,
+      body: { currentPassword, newPassword: "a new password" },
+    });
+  const changeEmail = (cookie: string, currentPassword: string) =>
+    server.request("/api/auth/email", {
+      cookie,
+      body: { newEmail: "new@example.com", currentPassword },
+    });
+
+  it("refuses the 6th wrong password across both forms, even the right one", async () => {
+    const { cookie } = await server.createFirstAdmin();
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      expect((await changePassword(cookie, "wrong password")).status).toBe(400);
+      if (attempt < 2) expect((await changeEmail(cookie, "wrong password")).status).toBe(400);
+    }
+
+    const response = await changeEmail(cookie, server.admin.password);
+
+    expect(response.status).toBe(429);
+    const body = (await response.json()) as { code: string; data: { retryAfterSeconds: number } };
+    expect(body.code).toBe("TOO_MANY_ATTEMPTS");
+    expect(body.data.retryAfterSeconds).toBeGreaterThan(800);
+    expect(body.data.retryAfterSeconds).toBeLessThanOrEqual(900);
+    expect((await changePassword(cookie, server.admin.password)).status).toBe(429);
+  });
+
+  it("counts by person, so a new session does not start over", async () => {
+    await server.createFirstAdmin();
+    const first = await server.signIn(server.admin.email, server.admin.password);
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      await changePassword(first.cookie, "wrong password");
+    }
+
+    const second = await server.signIn(server.admin.email, server.admin.password);
+
+    expect((await changePassword(second.cookie, server.admin.password)).status).toBe(429);
+  });
+
+  it("leaves signing in alone", async () => {
+    const { cookie } = await server.createFirstAdmin();
+    for (let attempt = 0; attempt < 5; attempt += 1) await changePassword(cookie, "wrong password");
+
+    const { response } = await server.signIn(server.admin.email, server.admin.password);
+
+    expect(response.status).toBe(200);
+  });
+
+  it("starts over after the right password", async () => {
+    const { cookie } = await server.createFirstAdmin();
+    for (let attempt = 0; attempt < 4; attempt += 1) await changeEmail(cookie, "wrong password");
+
+    expect((await changeEmail(cookie, server.admin.password)).status).toBe(200);
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      expect((await changeEmail(cookie, "wrong password")).status).toBe(400);
+    }
+  });
+
+  it("starts over after the right password, even when the email is taken", async () => {
+    const { cookie } = await server.createFirstAdmin();
+    server.db.insert(user).values({ id: "other", name: member.name, email: member.email }).run();
+    for (let attempt = 0; attempt < 4; attempt += 1) await changePassword(cookie, "wrong password");
+
+    const taken = await server.request("/api/auth/email", {
+      cookie,
+      body: { newEmail: member.email, currentPassword: server.admin.password },
+    });
+
+    expect(taken.status).toBe(409);
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      expect((await changePassword(cookie, "wrong password")).status).toBe(400);
+    }
+  });
+
+  it("starts over after changing the password", async () => {
+    const { cookie } = await server.createFirstAdmin();
+    for (let attempt = 0; attempt < 4; attempt += 1) await changeEmail(cookie, "wrong password");
+
+    expect((await changePassword(cookie, server.admin.password)).status).toBe(200);
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      expect((await changeEmail(cookie, "wrong password")).status).toBe(400);
+    }
+  });
+});

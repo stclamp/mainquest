@@ -1,18 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { createSignInLimiter } from "./limiter.js";
+import { createLimits } from "./limiter.js";
 
 function setup() {
   let time = 1_000_000;
-  const limiter = createSignInLimiter(() => time);
+  const limits = createLimits(() => time);
   return {
-    limiter,
+    limiter: limits.signIn,
+    limits,
     advance: (ms: number) => {
       time += ms;
     },
   };
 }
 
-describe("per address", () => {
+describe("signing in, per address", () => {
   it("refuses the 11th attempt and says how long to wait", () => {
     const { limiter } = setup();
     for (let attempt = 0; attempt < 10; attempt += 1) {
@@ -50,7 +51,7 @@ describe("per address", () => {
   });
 });
 
-describe("across the server", () => {
+describe("signing in, across the server", () => {
   it("refuses the 61st attempt in a minute, on different addresses too", () => {
     const { limiter, advance } = setup();
     for (let attempt = 0; attempt < 60; attempt += 1) {
@@ -61,5 +62,30 @@ describe("across the server", () => {
 
     advance(60_000);
     expect(limiter.begin("late@b.c")).toBe(0);
+  });
+});
+
+describe("the current password", () => {
+  it("refuses the 6th attempt and says how long to wait", () => {
+    const { limits } = setup();
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      expect(limits.currentPassword.begin("user-1")).toBe(0);
+    }
+
+    expect(limits.currentPassword.begin("user-1")).toBe(900);
+  });
+
+  it("has no server-wide cap, since every key is a person", () => {
+    const { limits } = setup();
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      expect(limits.currentPassword.begin(`user-${String(attempt)}`)).toBe(0);
+    }
+  });
+
+  it("is counted apart from signing in", () => {
+    const { limits } = setup();
+    for (let attempt = 0; attempt < 5; attempt += 1) limits.currentPassword.begin("a@b.c");
+
+    expect(limits.signIn.begin("a@b.c")).toBe(0);
   });
 });

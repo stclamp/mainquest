@@ -126,6 +126,8 @@ export const en = {
     password: "Use 8 to 128 characters.",
     passwordRequired: "Enter your password.",
     saveFailed: "Couldn't save. Try again.",
+    tooMany_one: "Too many attempts. Try again in {{count}} minute.",
+    tooMany_other: "Too many attempts. Try again in {{count}} minutes.",
   },
   login: {
     title: "Sign in",
@@ -133,8 +135,6 @@ export const en = {
     forgot: "Forgot your password? Ask your administrator for a reset link.",
     invalid: "Wrong email or password.",
     failed: "Couldn't sign in. Try again.",
-    tooMany_one: "Too many attempts. Try again in {{count}} minute.",
-    tooMany_other: "Too many attempts. Try again in {{count}} minutes.",
     sessionMayRemain: "The session may still be active.",
   },
   setup: {

@@ -19,8 +19,11 @@ import { SettingsPage } from "./SettingsPage.js";
 
 const PASSWORD_MASK = "••••••••••••";
 
-const isRefused = (error: unknown, code: string) =>
+const isRefused = (error: unknown, code: string): error is ORPCError<string, unknown> =>
   error instanceof ORPCError && error.code === code;
+
+const minutesToWait = (error: ORPCError<string, unknown>) =>
+  Math.ceil((error.data as { retryAfterSeconds: number }).retryAfterSeconds / 60);
 
 interface EditFormProps {
   onSaved: () => void;
@@ -101,6 +104,12 @@ function EmailForm({ onSaved, onCancel }: EditFormProps) {
         if (isRefused(error, "WRONG_PASSWORD")) {
           return { field: "currentPassword", text: t("settings.wrongPassword") };
         }
+        if (isRefused(error, "TOO_MANY_ATTEMPTS")) {
+          return {
+            field: "currentPassword",
+            text: t("form.tooMany", { count: minutesToWait(error) }),
+          };
+        }
         if (isRefused(error, "EMAIL_TAKEN")) {
           return { field: "newEmail", text: t("settings.emailTaken") };
         }
@@ -151,6 +160,12 @@ function PasswordForm({ onSaved, onCancel }: EditFormProps) {
       } catch (error) {
         if (isRefused(error, "WRONG_PASSWORD")) {
           return { field: "currentPassword", text: t("settings.wrongPassword") };
+        }
+        if (isRefused(error, "TOO_MANY_ATTEMPTS")) {
+          return {
+            field: "currentPassword",
+            text: t("form.tooMany", { count: minutesToWait(error) }),
+          };
         }
         throw error;
       }

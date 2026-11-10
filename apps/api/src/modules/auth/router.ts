@@ -14,7 +14,7 @@ export const authRouter = {
   }),
 
   signIn: open.auth.signIn.handler(async ({ context, input, errors }) => {
-    const waitSeconds = context.limiter.begin(input.email);
+    const waitSeconds = context.limits.signIn.begin(input.email);
     if (waitSeconds > 0) {
       throw errors.TOO_MANY_ATTEMPTS({ data: { retryAfterSeconds: waitSeconds } });
     }
@@ -22,7 +22,7 @@ export const authRouter = {
     const user = await context.auth.signIn(input, context.requestHeaders, context.responseHeaders);
     if (!user) throw errors.INVALID_CREDENTIALS();
 
-    context.limiter.succeed(input.email);
+    context.limits.signIn.succeed(input.email);
     return user;
   }),
 
@@ -81,19 +81,29 @@ export const authRouter = {
   ),
 
   changeEmail: signedIn.auth.changeEmail.handler(async ({ context, input, errors }) => {
-    const result = await context.auth.changeEmail(context.session.user.id, input);
+    const userId = context.session.user.id;
+    const waitSeconds = context.limits.currentPassword.begin(userId);
+    if (waitSeconds > 0) {
+      throw errors.TOO_MANY_ATTEMPTS({ data: { retryAfterSeconds: waitSeconds } });
+    }
+
+    const result = await context.auth.changeEmail(userId, input);
     if (result === "wrong-password") throw errors.WRONG_PASSWORD();
+    context.limits.currentPassword.succeed(userId);
     if (result === "taken") throw errors.EMAIL_TAKEN();
     return result;
   }),
 
   changePassword: signedIn.auth.changePassword.handler(async ({ context, input, errors }) => {
-    const changed = await context.auth.changePassword(
-      context.session.user.id,
-      context.session.token,
-      input,
-    );
+    const userId = context.session.user.id;
+    const waitSeconds = context.limits.currentPassword.begin(userId);
+    if (waitSeconds > 0) {
+      throw errors.TOO_MANY_ATTEMPTS({ data: { retryAfterSeconds: waitSeconds } });
+    }
+
+    const changed = await context.auth.changePassword(userId, context.session.token, input);
     if (!changed) throw errors.WRONG_PASSWORD();
+    context.limits.currentPassword.succeed(userId);
     return {};
   }),
 };
