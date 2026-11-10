@@ -39,6 +39,9 @@ export type {
   ViewSettings,
 } from "./library.js";
 
+export { FAILED_JOBS_LIMIT, jobPayloads, jobTypeSchema } from "./jobs.js";
+export type { FailedJobItem, JobPayload, JobType } from "./jobs.js";
+
 export const contract = {
   admin: adminContract,
   auth: authContract,

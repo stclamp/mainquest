@@ -19,6 +19,7 @@ import { normalizePath, safeNext } from "./auth/redirect.js";
 import { authStateOptions } from "./auth/session.js";
 import { spotlightOptions, viewOptions } from "./library/queries.js";
 import type { en } from "./locales/en.js";
+import { Jobs } from "./admin/Jobs.js";
 import { ApiKeys } from "./admin/ApiKeys.js";
 import { People } from "./admin/People.js";
 import { Admin } from "./screens/Admin.js";
@@ -217,6 +218,12 @@ const keysRoute = createRoute({
   component: ApiKeys,
 });
 
+const jobsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "jobs",
+  component: Jobs,
+});
+
 const adminRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin",
@@ -237,6 +244,7 @@ const routeTree = rootRoute.addChildren([
     devicesRoute,
     peopleRoute,
     keysRoute,
+    jobsRoute,
   ]),
   adminRoute,
   sectionRoute("/diary", "diary"),

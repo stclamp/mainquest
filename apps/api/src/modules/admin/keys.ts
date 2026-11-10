@@ -71,6 +71,25 @@ export function createKeyStore({ db, appSecret, environment }: KeyStoreOptions) 
       }
     },
 
+    /** Every key value the server knows, so that text bound for logs can be cleaned of them. */
+    secrets(): string[] {
+      const values = [
+        environment.igdbClientId,
+        environment.igdbClientSecret,
+        environment.steamApiKey,
+      ];
+      for (const name of [...SETTINGS.igdb, ...SETTINGS.steam]) {
+        const stored = getSetting(db, name);
+        if (stored === undefined) continue;
+        try {
+          values.push(cipher.decrypt(name, stored));
+        } catch {
+          // Unreadable here means unreadable to the providers too, so it never reaches a request.
+        }
+      }
+      return values.filter((value): value is string => value !== undefined && value !== "");
+    },
+
     saveIgdb(clientId: string, clientSecret: string): void {
       const [idName, secretName] = SETTINGS.igdb;
       setSetting(db, idName, cipher.encrypt(idName, clientId));

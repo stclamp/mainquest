@@ -20,6 +20,7 @@ export {
   game,
   gameExternalId,
   instanceSetting,
+  job,
   libraryEntry,
   session,
   user,
@@ -55,6 +56,20 @@ export {
   setUserSetting,
 } from "./settings.js";
 export type { UserSetting } from "./settings.js";
+export {
+  claimNextJob,
+  completeJob,
+  countPendingJobs,
+  deleteFinishedJobs,
+  extendJobLease,
+  failJob,
+  insertJob,
+  listFailedJobs,
+  releaseExpiredJobs,
+  rescheduleJob,
+  retryFailedJob,
+} from "./jobs.js";
+export type { FailedJob, JobRow, JobStatus, NewJob } from "./jobs.js";
 export { findUserIdByEmail, hasUsers, listUsers } from "./users.js";
 export type { MigrateOptions } from "./migrate.js";
 

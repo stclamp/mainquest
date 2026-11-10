@@ -57,6 +57,7 @@ export function Settings() {
             <SettingsGroup title={t("settings.groupServer")}>
               <SettingsRouterLink to="/settings/people">{t("settings.people")}</SettingsRouterLink>
               <SettingsRouterLink to="/settings/keys">{t("settings.keys")}</SettingsRouterLink>
+              <SettingsRouterLink to="/settings/jobs">{t("settings.jobs")}</SettingsRouterLink>
             </SettingsGroup>
           ) : null}
         </>

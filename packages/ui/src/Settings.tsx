@@ -1,4 +1,5 @@
 import { NavArrowRight } from "iconoir-react";
+import { useEffect, useRef, useState } from "react";
 import type { ComponentProps, ReactNode, Ref } from "react";
 import styles from "./Settings.module.css";
 
@@ -123,4 +124,63 @@ export function PersonRow({ letter, name, detail, action }: PersonRowProps) {
 /** A full-width entry of the list, for what stands in for rows that didn't come. */
 export function SettingRowNote({ children }: { children: ReactNode }) {
   return <li className={styles.note}>{children}</li>;
+}
+
+interface JobRowProps {
+  name: string;
+  when: string;
+  error: string;
+  moreLabel: string;
+  lessLabel: string;
+  action: ReactNode;
+  /** Shown under the row, such as a failed retry. */
+  message?: ReactNode;
+}
+
+/** A failed background job: what and when on top, the error below, cut to three lines. */
+export function JobRow({ name, when, error, moreLabel, lessLabel, action, message }: JobRowProps) {
+  const text = useRef<HTMLParagraphElement>(null);
+  const [isCut, setIsCut] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
+
+  useEffect(() => {
+    const element = text.current;
+    if (!element || isOpen) return;
+    const measure = () => {
+      setIsCut(element.scrollHeight > element.clientHeight);
+    };
+    measure();
+    // The same text takes more lines on a narrower screen.
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+    };
+  }, [isOpen]);
+
+  return (
+    <li className={styles.job}>
+      <div className={styles.jobHead}>
+        <span className={styles.name}>{name}</span>
+        <span className={styles.detail}>{when}</span>
+      </div>
+      <p ref={text} className={isOpen ? styles.jobError : styles.jobErrorCut}>
+        {error}
+      </p>
+      {isCut || isOpen ? (
+        <button
+          type="button"
+          className={styles.jobMore}
+          aria-expanded={isOpen}
+          onClick={() => {
+            setIsOpen(!isOpen);
+          }}
+        >
+          {isOpen ? lessLabel : moreLabel}
+        </button>
+      ) : null}
+      <div className={styles.jobAction}>{action}</div>
+      {message}
+    </li>
+  );
 }

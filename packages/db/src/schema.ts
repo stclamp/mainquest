@@ -181,3 +181,32 @@ export const userSetting = sqliteTable("user_setting", {
     .default("grid6"),
   showNames: integer("show_names", { mode: "boolean" }).notNull().default(false),
 });
+
+// Background work that has to survive a restart. Each type validates its own payload.
+export const job = sqliteTable(
+  "job",
+  {
+    id: text().primaryKey(),
+    type: text().notNull(),
+    payload: text({ mode: "json" }).$type<unknown>().notNull(),
+    // Empty for the server's own upkeep, which belongs to nobody.
+    userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+    status: text({ enum: ["queued", "running", "done", "failed"] }).notNull(),
+    attempts: integer().notNull().default(0),
+    maxAttempts: integer("max_attempts").notNull(),
+    runAt: integer("run_at", { mode: "timestamp_ms" }).notNull(),
+    lockedUntil: integer("locked_until", { mode: "timestamp_ms" }),
+    dedupeKey: text("dedupe_key"),
+    lastError: text("last_error"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    index("job_status_run_at_idx").on(table.status, table.runAt),
+    index("job_user_id_idx").on(table.userId),
+    // Only while the work is pending: a finished job must not block the next one.
+    uniqueIndex("job_dedupe_key_idx")
+      .on(table.dedupeKey)
+      .where(sql`${table.status} in ('queued', 'running')`),
+  ],
+);

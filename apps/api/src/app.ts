@@ -16,6 +16,8 @@ import { createAuthService } from "./modules/auth/service.js";
 import { createImageStore } from "./modules/catalog/images.js";
 import { catalogRouter } from "./modules/catalog/router.js";
 import { createCatalog } from "./modules/catalog/service.js";
+import { createJobs } from "./modules/jobs/index.js";
+import type { Jobs } from "./modules/jobs/index.js";
 import { libraryRouter } from "./modules/library/router.js";
 import { createLibrary } from "./modules/library/service.js";
 import { systemRouter } from "./modules/system/router.js";
@@ -68,7 +70,17 @@ export interface AppOptions {
   fetch?: Fetch;
 }
 
-export function createApp({
+export interface Server {
+  app: Hono;
+  /** Not started: the caller decides when background work may begin. */
+  jobs: Jobs;
+}
+
+export function createApp(options: AppOptions): Hono {
+  return createServer(options).app;
+}
+
+export function createServer({
   db,
   appSecret,
   appUrl,
@@ -76,7 +88,7 @@ export function createApp({
   webDir,
   environmentKeys = {},
   fetch = globalThis.fetch.bind(globalThis),
-}: AppOptions): Hono {
+}: AppOptions): Server {
   const app = new Hono();
   const auth = createAuthService({ db, secret: appSecret, baseUrl: appUrl });
   const limits = createLimits();
@@ -84,6 +96,7 @@ export function createApp({
   const catalog = createCatalog({ db, keys, fetch });
   const library = createLibrary(db, catalog);
   const images = createImageStore({ dataDir, fetch });
+  const jobs = createJobs({ db, secrets: () => keys.secrets() });
   const allowedOrigin = new URL(appUrl).origin;
 
   app.use("*", securityHeaders(appUrl));
@@ -141,6 +154,7 @@ export function createApp({
         keys,
         catalog,
         library,
+        jobs,
         appUrl,
         fetch,
         requestHeaders: c.req.raw.headers,
@@ -159,5 +173,5 @@ export function createApp({
     serveWeb(app, webDir);
   }
 
-  return app;
+  return { app, jobs };
 }

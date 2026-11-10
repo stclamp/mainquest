@@ -2,6 +2,7 @@ export { AppFrame, AppMain } from "./AppFrame.js";
 export { Dialog, DialogActions, DialogList, DialogListButton } from "./Dialog.js";
 export { Skeleton } from "./Rows.js";
 export {
+  JobRow,
   PersonRow,
   SettingRow,
   SettingRowNote,
@@ -19,6 +20,7 @@ export {
   Field,
   Form,
   FormMessage,
+  HiddenStatus,
   HiddenTitle,
   Hint,
   PasswordField,
