@@ -47,6 +47,7 @@ export {
   Splash,
 } from "./Form.js";
 export {
+  CaptionStart,
   CoverGrid,
   CoverGridSkeleton,
   CoverImage,

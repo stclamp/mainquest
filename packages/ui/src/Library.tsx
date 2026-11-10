@@ -87,6 +87,14 @@ export function CoverItem({ cover, button, caption, title, ...props }: CoverItem
   );
 }
 
+/**
+ * The start of the line under a cover: the rating, and the status when it no longer matches
+ * the open filter.
+ */
+export function CaptionStart({ children }: { children: ReactNode }) {
+  return <span className={styles.captionStart}>{children}</span>;
+}
+
 export function GameList(props: ComponentProps<"ul">) {
   return <ul {...props} className={styles.list} />;
 }

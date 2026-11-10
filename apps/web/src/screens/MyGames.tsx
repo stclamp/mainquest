@@ -367,6 +367,7 @@ export function MyGames() {
               key={game.gameId}
               game={game}
               showName={showNames}
+              filter={status}
               // Reaches the end from the keyboard too, wherever the page is scrolled to.
               onFocus={game.gameId === lastGameId ? loadMore : undefined}
               checked={isChoosing ? isChosen(chosen, game) : undefined}

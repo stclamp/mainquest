@@ -197,11 +197,21 @@
   line-clamp: 2;
 }
 
+/* Wraps rather than spilling over: a status, stars and hours don't fit a phone's column. */
+.captionStart {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+  min-width: 0;
+}
+
 .caption {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-8);
+  gap: var(--space-4) var(--space-8);
   min-height: 19px;
   margin-top: var(--space-8);
   color: var(--text-2);

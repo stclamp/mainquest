@@ -1,6 +1,14 @@
-import type { LibraryItem, SearchGame } from "@mainquest/contracts";
+import type { LibraryItem, LibraryStatus, SearchGame } from "@mainquest/contracts";
 import type { EntryState } from "@mainquest/domain";
-import { CoverHours, CoverImage, CoverItem, GameListRow, SelectTarget, Stars } from "@mainquest/ui";
+import {
+  CaptionStart,
+  CoverHours,
+  CoverImage,
+  CoverItem,
+  GameListRow,
+  SelectTarget,
+  Stars,
+} from "@mainquest/ui";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { memo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -115,6 +123,8 @@ interface GameCardProps {
   /** Set while games are being chosen. Kept apart, so the card stays memoised. */
   checked?: boolean | undefined;
   onToggle?: Choosing["onToggle"] | undefined;
+  /** The open filter. A game changed away from it stays put, so its new status is written. */
+  filter?: LibraryStatus | undefined;
 }
 
 // One game changing must not render the 800 others.
@@ -124,6 +134,7 @@ export const GameCard = memo(function GameCard({
   onFocus,
   checked,
   onToggle,
+  filter,
 }: GameCardProps) {
   const { t } = useTranslation();
   const { gameId, name, coverUrl, status, rating, minutes, imported } = game;
@@ -138,7 +149,10 @@ export const GameCard = memo(function GameCard({
       entry={{ status, rating }}
       caption={
         <>
-          {rating === null ? null : <Stars value={rating} label={ratingLabel(rating)} />}
+          <CaptionStart>
+            {filter !== undefined && status !== filter ? t(`library.status.${status}`) : null}
+            {rating === null ? null : <Stars value={rating} label={ratingLabel(rating)} />}
+          </CaptionStart>
           {minutes === null ? null : <CoverHours>{formatPlaytime(t, minutes)}</CoverHours>}
         </>
       }
