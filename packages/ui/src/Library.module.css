@@ -54,7 +54,8 @@
   color: var(--text-strong);
 }
 
-.tab[aria-current="page"] {
+.tab[aria-current="page"],
+.tab[aria-selected="true"] {
   color: var(--text-strong);
   font-weight: var(--weight-semibold);
 }
@@ -535,6 +536,11 @@
   align-items: center;
   padding: var(--space-8) 0;
   border-bottom: 1px solid var(--border);
+}
+
+/* While choosing, the name moves over for its box, and the year goes with it. */
+.listName:has([role="checkbox"]) .listYear {
+  padding-left: 36px;
 }
 
 .listCover {

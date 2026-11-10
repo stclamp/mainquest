@@ -22,9 +22,12 @@ export { catalogSearchInput, imageIdSchema, imageKindSchema, SEARCH_LIMIT_MAX } 
 export type { GameSummary, ImageKind, SearchGame } from "./catalog.js";
 
 export {
+  BULK_MAX,
   LIBRARY_PAGE_SIZE,
+  libraryBulkStatusInput,
   libraryListInput,
   librarySetInput,
+  librarySelectionSchema,
   librarySetNoteInput,
   librarySortSchema,
   libraryStatusSchema,
@@ -34,6 +37,7 @@ export {
 export type {
   LibraryEntry,
   LibraryItem,
+  LibrarySelection,
   LibrarySort,
   LibraryStatus,
   LibraryView,
@@ -44,6 +48,9 @@ export {
   connectInput,
   connectionProviderSchema,
   connectionStatusSchema,
+  IMPORT_ITEMS_PAGE_SIZE,
+  importItemStateSchema,
+  importItemsInput,
   PROFILE_INPUT_MAX_LENGTH,
   RECENT_GAMES_LIMIT,
 } from "./connections.js";
@@ -52,6 +59,8 @@ export type {
   ConnectionItem,
   ConnectionProvider,
   ConnectionStatus,
+  ImportItem,
+  ImportItemState,
   RecentGame,
 } from "./connections.js";
 

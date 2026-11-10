@@ -9,7 +9,7 @@ export const MIN_QUERY_LENGTH = 2;
 const OWN_GAMES_MAX = 50;
 const CATALOG_FRESH_MS = 60 * 1000;
 
-function catalogOptions(api: ApiClient, q: string) {
+export function catalogOptions(api: ApiClient, q: string) {
   return queryOptions({
     queryKey: [...CATALOG_SEARCH_KEY, q.toLowerCase()],
     queryFn: () => api.catalog.search({ q, limit: SEARCH_LIMIT_MAX }),

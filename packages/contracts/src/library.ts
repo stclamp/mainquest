@@ -66,6 +66,28 @@ export const librarySetNoteInput = gameTarget.extend({
   note: z.string().max(NOTE_MAX_LENGTH),
 });
 
+/** Games per bulk request: more go out in several, one after another. */
+export const BULK_MAX = 1000;
+
+const EXCEPT_MAX = 10_000;
+
+/** Chosen one by one, or every game under a filter apart from those taken back out. */
+export const librarySelectionSchema = z.union([
+  z.object({ ids: z.array(z.string()).min(1).max(BULK_MAX) }),
+  z.object({
+    filter: z.object({ status: libraryStatusSchema.optional() }),
+    // Unmarking is one press per game, so this can grow past a request's thousand: the
+    // database still takes far more in one query.
+    except: z.array(z.string()).max(EXCEPT_MAX).default([]),
+  }),
+]);
+export type LibrarySelection = z.input<typeof librarySelectionSchema>;
+
+export const libraryBulkStatusInput = z.object({
+  selection: librarySelectionSchema,
+  status: libraryStatusSchema.exclude(["unsorted"]),
+});
+
 export const libraryViewSchema = z.enum(["grid6", "grid5", "list"]);
 export type LibraryView = z.infer<typeof libraryViewSchema>;
 
@@ -122,4 +144,12 @@ export const libraryContract = {
     .input(gameTarget)
     .output(empty)
     .errors({ ENTRY_NOT_FOUND: { status: 404 } }),
+  bulkSetStatus: oc
+    .route({ method: "POST", path: "/library/bulk/status" })
+    .input(libraryBulkStatusInput)
+    .output(z.object({ changed: z.number().int().nonnegative() })),
+  bulkRemove: oc
+    .route({ method: "POST", path: "/library/bulk/remove" })
+    .input(z.object({ selection: librarySelectionSchema }))
+    .output(z.object({ removed: z.number().int().nonnegative() })),
 };

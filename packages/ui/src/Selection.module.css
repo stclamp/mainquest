@@ -1,0 +1,245 @@
+.cover,
+.row {
+  position: relative;
+  cursor: pointer;
+  user-select: none;
+}
+
+.cover {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: var(--radius-10);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-height: 44px;
+  padding-left: 36px;
+}
+
+.box {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--on-picture);
+  border-radius: var(--radius-4);
+  background: var(--overlay);
+  color: var(--text-strong);
+}
+
+.cover .box {
+  top: var(--space-8);
+  left: var(--space-8);
+}
+
+.row .box {
+  top: 50%;
+  left: 0;
+  border-color: var(--text-3);
+  transform: translateY(-50%);
+}
+
+/* Over the picture, which would hide a ring drawn on the box itself. */
+.cover[aria-checked="true"]::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px var(--text-strong);
+  content: "";
+  pointer-events: none;
+}
+
+.cover[aria-checked="true"] .box,
+.row[aria-checked="true"] .box {
+  border-color: var(--text-strong);
+  background: var(--text);
+  color: var(--bg);
+}
+
+.mark {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2;
+}
+
+.bar {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 3;
+  border-top: 1px solid var(--border-2);
+  background: var(--surface);
+  box-shadow: var(--shadow-popup);
+}
+
+.barInner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-16);
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: var(--space-12) var(--page-gutter);
+}
+
+.count {
+  flex: 1 1 auto;
+  min-width: max-content;
+  font-variant-numeric: tabular-nums;
+}
+
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.button,
+.dangerButton {
+  flex: none;
+  min-height: 44px;
+  padding: 0 var(--space-12);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-6);
+  background: transparent;
+  color: var(--text-mid);
+  font: inherit;
+  font-size: var(--font-14);
+  cursor: pointer;
+  transition:
+    color var(--transition),
+    border-color var(--transition);
+}
+
+.button:hover,
+.dangerButton:hover {
+  border-color: var(--text-3);
+  color: var(--text-strong);
+}
+
+.dangerButton {
+  color: var(--danger);
+}
+
+.button[aria-disabled="true"],
+.dangerButton[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.phoneOnly {
+  display: none;
+}
+
+.spacer {
+  height: 96px;
+}
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  background: var(--overlay);
+}
+
+.sheet {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-height: 80dvh;
+  padding: var(--space-16) var(--space-16) calc(var(--space-16) + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  border-top: 1px solid var(--border-2);
+  border-radius: var(--radius-8) var(--radius-8) 0 0;
+  background: var(--surface);
+  box-shadow: var(--shadow-popup);
+}
+
+.sheetTitle {
+  margin: 0 0 var(--space-8);
+  font-size: var(--font-15);
+  font-weight: var(--weight-semibold);
+}
+
+.sheetButton {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 var(--space-8);
+  border: 0;
+  border-radius: var(--radius-4);
+  background: none;
+  color: var(--text-mid);
+  font: inherit;
+  text-align: left;
+}
+
+.sheetButton:hover {
+  background: var(--hover);
+  color: var(--text-strong);
+}
+
+@media (max-width: 767px) {
+  .bar {
+    bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom));
+  }
+
+  .barInner {
+    flex-wrap: nowrap;
+    gap: var(--space-8);
+    padding: var(--space-8) var(--page-gutter);
+  }
+
+  .count {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .wideOnly {
+    display: none;
+  }
+
+  .phoneOnly {
+    display: inline-block;
+  }
+
+  .cover .box {
+    top: 2px;
+    left: 2px;
+    width: 32px;
+    height: 32px;
+  }
+
+  /* The box is small, the reach of a finger around it is not. */
+  .cover .box::before {
+    position: absolute;
+    inset: -6px;
+    content: "";
+  }
+
+  .spacer {
+    height: 72px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button,
+  .dangerButton {
+    transition: none;
+  }
+}

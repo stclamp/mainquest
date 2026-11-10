@@ -18,15 +18,25 @@ export function Tabs(props: ComponentProps<"nav">) {
   return <nav {...props} className={styles.tabs} />;
 }
 
+/** Tabs that switch what is shown under them, rather than leading to another page. */
+export function TabList(props: ComponentProps<"div">) {
+  return <div role="tablist" {...props} className={styles.tabs} />;
+}
+
 interface TabProps extends ComponentProps<"a"> {
   /** Set here, because a tab is current by its filter, whatever else the address holds. */
   current: boolean;
-  count?: number | undefined;
+  count?: number | string | undefined;
 }
 
 export function Tab({ current, count, children, ...props }: TabProps) {
+  // In a tab list a tab is chosen rather than being the current page.
+  const state =
+    props.role === "tab"
+      ? { "aria-selected": current }
+      : { "aria-current": current ? ("page" as const) : undefined };
   return (
-    <a {...props} className={styles.tab} aria-current={current ? "page" : undefined}>
+    <a {...props} className={styles.tab} {...state}>
       {children}
       {count === undefined ? null : <span className={styles.tabCount}> {count}</span>}
     </a>

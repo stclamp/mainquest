@@ -1,6 +1,12 @@
 import { RECENT_GAMES_LIMIT } from "@mainquest/contracts";
-import type { ConnectionCard, ConnectionItem } from "@mainquest/contracts";
+import type {
+  ConnectionCard,
+  ConnectionItem,
+  ImportItem,
+  ImportItemState,
+} from "@mainquest/contracts";
 import {
+  bindItem,
   countItemsByState,
   countMatchedPortion,
   deleteConnection,
@@ -11,9 +17,12 @@ import {
   findLiveConnection,
   getUserSetting,
   insertConnection,
+  isItemUnmatched,
   listConnectionsToSync,
+  listItemsInState,
   listPendingItems,
   listRecentlyStarted,
+  moveItem,
   saveOwnedGames,
   setItemMatched,
   setItemsUnmatched,
@@ -22,7 +31,7 @@ import {
   updateConnection,
   updateRun,
 } from "@mainquest/db";
-import type { ConnectionRow, ConnectionStatus, Db } from "@mainquest/db";
+import type { ConnectionRow, ConnectionStatus, Db, ItemPosition } from "@mainquest/db";
 import {
   chunk,
   isRecentlyPlayed,
@@ -54,10 +63,27 @@ export const NIGHTLY_SYNC_TIME = { hour: 4, minute: 0 };
 
 const DAY_MS = 24 * 60 * 60_000;
 
+const encodeCursor = ({ key, id }: ItemPosition) =>
+  Buffer.from(JSON.stringify([key, id])).toString("base64url");
+
+function decodeCursor(cursor: string): ItemPosition | undefined {
+  try {
+    const parsed: unknown = JSON.parse(Buffer.from(cursor, "base64url").toString());
+    if (!Array.isArray(parsed)) return undefined;
+    const [key, id] = parsed as unknown[];
+    return typeof key === "string" && typeof id === "string" ? { key, id } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 interface ConnectionsOptions {
   db: Db;
   keys: KeyStore;
-  catalog: Pick<Catalog, "isConfigured" | "knownSteamApps" | "matchSteamApps" | "matchTitle">;
+  catalog: Pick<
+    Catalog,
+    "hasGame" | "isConfigured" | "knownSteamApps" | "matchSteamApps" | "matchTitle"
+  >;
   library: Pick<Library, "addImported">;
   jobs: Pick<Jobs, "enqueue">;
   avatars: AvatarStore;
@@ -479,6 +505,58 @@ export function createConnections({
 
     dismissRecent(userId: string, gameIds: string[]): void {
       dismissRecentHints(db, userId, gameIds, now());
+    },
+
+    /** Answers `undefined` for someone else's connection, and the string for a bad cursor. */
+    items(
+      userId: string,
+      {
+        connectionId,
+        state,
+        cursor,
+        limit,
+      }: {
+        connectionId: string;
+        state: ImportItemState;
+        cursor?: string | undefined;
+        limit: number;
+      },
+    ) {
+      if (!findConnection(db, userId, connectionId)) return "not-found" as const;
+      const after = cursor === undefined ? undefined : decodeCursor(cursor);
+      if (cursor !== undefined && after === undefined) return "invalid-cursor" as const;
+
+      // One extra row tells whether there is anything after this page.
+      const rows = listItemsInState(db, userId, connectionId, state, after, limit + 1);
+      const page = rows.slice(0, limit);
+      const last = page.at(-1);
+      const counts = countItemsByState(db, userId, connectionId);
+      return {
+        items: page.map(({ id, name, minutes }): ImportItem => ({ id, name, minutes })),
+        nextCursor:
+          rows.length > limit && last ? encodeCursor({ key: last.sortKey, id: last.id }) : null,
+        counts: { unmatched: counts.unmatched ?? 0, hidden: counts.hidden ?? 0 },
+      };
+    },
+
+    /**
+     * Links a game nothing was found for to the one the person picked. Only for this person:
+     * a guess by one person isn't IGDB's word, so other imports of the app stay as they are.
+     */
+    bind(userId: string, itemId: string, gameId: string) {
+      if (!isItemUnmatched(db, userId, itemId)) return "item-not-found" as const;
+      if (!catalog.hasGame(gameId)) return "game-not-found" as const;
+      library.addImported(userId, gameId);
+      bindItem(db, userId, itemId, gameId);
+      return "ok" as const;
+    },
+
+    hide(userId: string, itemId: string): boolean {
+      return moveItem(db, userId, itemId, "unmatched", "hidden");
+    },
+
+    unhide(userId: string, itemId: string): boolean {
+      return moveItem(db, userId, itemId, "hidden", "unmatched");
     },
 
     sync,

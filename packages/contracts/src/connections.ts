@@ -66,6 +66,29 @@ export type RecentGame = z.infer<typeof recentGame>;
 /** Ten is far more than the hint shows, and enough to say how many more there are. */
 export const RECENT_GAMES_LIMIT = 10;
 
+/** Rows of a list of imported games per request, enough to fill a long screen. */
+export const IMPORT_ITEMS_PAGE_SIZE = 100;
+
+export const importItemStateSchema = z.enum(["unmatched", "hidden"]);
+export type ImportItemState = z.infer<typeof importItemStateSchema>;
+
+const importItem = z.object({
+  id: z.string(),
+  /** As the service wrote it, never translated or cleaned up. */
+  name: z.string(),
+  minutes: z.number().int().nonnegative(),
+});
+export type ImportItem = z.infer<typeof importItem>;
+
+export const importItemsInput = z.object({
+  connectionId: z.string(),
+  state: importItemStateSchema,
+  cursor: z.string().max(4096).optional(),
+  limit: z.coerce.number().int().min(1).max(IMPORT_ITEMS_PAGE_SIZE).default(IMPORT_ITEMS_PAGE_SIZE),
+});
+
+const itemTarget = z.object({ itemId: z.string() });
+
 export const connectionsContract = {
   list: oc
     .route({ method: "GET", path: "/connections" })
@@ -101,4 +124,33 @@ export const connectionsContract = {
     .route({ method: "POST", path: "/connections/recently-played/dismiss" })
     .input(z.object({ gameIds: z.array(z.string()).min(1).max(RECENT_GAMES_LIMIT) }))
     .output(empty),
+  items: oc
+    .route({ method: "GET", path: "/connections/items" })
+    .input(importItemsInput)
+    .output(
+      z.object({
+        items: z.array(importItem),
+        nextCursor: z.string().nullable(),
+        counts: z.object({
+          unmatched: z.number().int().nonnegative(),
+          hidden: z.number().int().nonnegative(),
+        }),
+      }),
+    )
+    .errors({ CONNECTION_NOT_FOUND: { status: 404 }, INVALID_CURSOR: { status: 400 } }),
+  bind: oc
+    .route({ method: "POST", path: "/connections/items/bind" })
+    .input(itemTarget.extend({ gameId: z.string() }))
+    .output(empty)
+    .errors({ ITEM_NOT_FOUND: { status: 404 }, GAME_NOT_FOUND: { status: 404 } }),
+  hide: oc
+    .route({ method: "POST", path: "/connections/items/hide" })
+    .input(itemTarget)
+    .output(empty)
+    .errors({ ITEM_NOT_FOUND: { status: 404 } }),
+  unhide: oc
+    .route({ method: "POST", path: "/connections/items/unhide" })
+    .input(itemTarget)
+    .output(empty)
+    .errors({ ITEM_NOT_FOUND: { status: 404 } }),
 };

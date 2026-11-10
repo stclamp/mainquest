@@ -2,6 +2,7 @@ import {
   findGamePlaytime,
   markImportsRemoved,
   markImportsRestored,
+  markManyImportsRemoved,
   sumMinutes,
 } from "@mainquest/db";
 import type { Db } from "@mainquest/db";
@@ -14,6 +15,9 @@ export function createImportRecords(db: Db) {
     /** The game left the collection by hand, so a sync must not put it back. */
     onRemoved: (userId: string, gameId: string) => {
       markImportsRemoved(db, userId, gameId);
+    },
+    onManyRemoved: (userId: string, gameIds: string[]) => {
+      markManyImportsRemoved(db, userId, gameIds);
     },
     /** The game came back by hand, so it counts as imported again. */
     onAdded: (userId: string, gameId: string) => {

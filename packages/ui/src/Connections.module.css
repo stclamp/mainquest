@@ -206,3 +206,168 @@
     min-height: 44px;
   }
 }
+
+.items {
+  margin: var(--space-16) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.itemRow {
+  border-bottom: 1px solid var(--border);
+}
+
+.itemMain {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+  min-height: 56px;
+  padding: var(--space-8) 0;
+}
+
+.itemText {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: baseline;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+.itemName {
+  overflow-wrap: anywhere;
+}
+
+.itemDetail {
+  flex: none;
+  color: var(--text-3);
+  font-size: var(--font-13);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.itemActions {
+  display: flex;
+  flex: none;
+  gap: var(--space-8);
+}
+
+/* Held back like every skeleton, so that a fast answer replaces it before anything flashes. */
+.itemSkeleton {
+  margin-top: var(--space-16);
+  opacity: 0;
+  animation: appear 1ms 200ms forwards;
+}
+
+@keyframes appear {
+  to {
+    opacity: 1;
+  }
+}
+
+.itemSkeletonRow {
+  height: 56px;
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(var(--surface-2), var(--surface-2)) left center / 40% 14px no-repeat;
+}
+
+.itemSearch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: 0 0 var(--space-16);
+}
+
+.itemSearchInput {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 var(--space-12);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-6);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+
+.picks {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pick {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  width: 100%;
+  min-height: 52px;
+  padding: var(--space-4) var(--space-8);
+  border: 0;
+  border-radius: var(--radius-4);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--transition);
+}
+
+.pick:hover {
+  background: var(--hover);
+}
+
+.pickCover {
+  flex: none;
+  width: 33px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: var(--radius-2);
+  background: var(--surface-2);
+}
+
+.pickCover img,
+.pickCover > * {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  font-size: 0;
+}
+
+.pickName {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pickYear {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-3);
+  font-size: var(--font-13);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 767px) {
+  .itemMain {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-8);
+  }
+
+  .itemText {
+    justify-content: space-between;
+  }
+
+  .itemSearchInput {
+    font-size: 16px;
+  }
+}
+
+.rowLines {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  min-width: 0;
+}

@@ -17,6 +17,7 @@ import {
   ProfilePicture,
   Progress,
   ProgressText,
+  RowLines,
   SectionTitle,
   SettingRow,
   SettingRows,
@@ -32,29 +33,13 @@ import { connectionsOptions, isImporting, setConnection } from "../connections/q
 import { formatDay, formatSyncedAt } from "../connections/format.js";
 import { reloadListsNextTime } from "../library/queries.js";
 import { TextRouterLink } from "../shell/links.js";
+import { useDelayed } from "../shell/useDelayed.js";
 import { Page } from "./Page.js";
 
 // A quick answer never flashes a placeholder.
 const SKELETON_DELAY_MS = 200;
 
 const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-function useDelayed(active: boolean, delayMs: number): boolean {
-  const [isShown, setIsShown] = useState(false);
-  useEffect(() => {
-    if (!active) {
-      setIsShown(false);
-      return;
-    }
-    const timer = setTimeout(() => {
-      setIsShown(true);
-    }, delayMs);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [active, delayMs]);
-  return isShown;
-}
 
 function ConnectForm({ notFound }: { notFound: boolean }) {
   const { t } = useTranslation();
@@ -246,6 +231,13 @@ function ConnectedSteam({ connection }: { connection: ConnectionItem }) {
               >
                 {text}
               </ProgressText>
+            ) : connection.unmatchedCount > 0 ? (
+              <RowLines>
+                <span>{text}</span>
+                <TextRouterLink to="/connections/unmatched">
+                  {t("connections.notInCatalog", { count: connection.unmatchedCount })}
+                </TextRouterLink>
+              </RowLines>
             ) : (
               <span>{text}</span>
             )

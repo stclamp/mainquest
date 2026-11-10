@@ -701,6 +701,172 @@ describe("removing an imported game", () => {
   });
 });
 
+describe("sorting out what wasn't found", () => {
+  interface ItemsBody {
+    items: { id: string; name: string; minutes: number }[];
+    nextCursor: string | null;
+    counts: { unmatched: number; hidden: number };
+  }
+
+  async function listItems(state: string, as = cookie, query = ""): Promise<ItemsBody> {
+    const id = (await card(as)).connection?.id ?? "";
+    const response = await server.request(
+      `/api/connections/items?connectionId=${id}&state=${state}${query}`,
+      { cookie: as },
+    );
+    expect(response.status).toBe(200);
+    return (await response.json()) as ItemsBody;
+  }
+
+  const post = async (path: string, body: object, as = cookie) =>
+    server.request(`/api/connections/items/${path}`, { body, cookie: as });
+
+  async function findInCatalog(q: string): Promise<string> {
+    const response = await server.request(`/api/catalog/search?q=${encodeURIComponent(q)}`, {
+      cookie,
+    });
+    const { games } = (await response.json()) as { games: { id: string; name: string }[] };
+    const found = games.find(({ name }) => name === q);
+    if (!found) throw new Error(`${q} is not in the catalog`);
+    return found.id;
+  }
+
+  beforeEach(async () => {
+    steam.owned[STEAM_ID] = [
+      owned(620, "Portal 2", 1860),
+      owned(2280, "Doom", 5),
+      owned(280, "Half-Life: Source", 600),
+      owned(431960, "Wallpaper Engine", 3000),
+    ];
+    await connect(STEAM_ID);
+    await runJobs();
+  });
+
+  it("lists the games nothing was found for, by name, with their counts", async () => {
+    expect((await card()).connection?.unmatchedCount).toBe(3);
+    expect(await listItems("unmatched")).toEqual({
+      items: [
+        expect.objectContaining({ name: "Doom", minutes: 5 }),
+        expect.objectContaining({ name: "Half-Life: Source", minutes: 600 }),
+        expect.objectContaining({ name: "Wallpaper Engine", minutes: 3000 }),
+      ],
+      nextCursor: null,
+      counts: { unmatched: 3, hidden: 0 },
+    });
+  });
+
+  it("pages through a long list without skipping what was sorted out meanwhile", async () => {
+    const first = await listItems("unmatched", cookie, "&limit=2");
+    expect(first.items.map(({ name }) => name)).toEqual(["Doom", "Half-Life: Source"]);
+    await post("hide", { itemId: first.items[0]?.id });
+
+    const rest = await listItems("unmatched", cookie, `&limit=2&cursor=${first.nextCursor ?? ""}`);
+    expect(rest.items.map(({ name }) => name)).toEqual(["Wallpaper Engine"]);
+    expect(rest.nextCursor).toBeNull();
+  });
+
+  it("adds the game picked in the catalog, for this person only", async () => {
+    const { cookie: otherCookie } = await server.createMember(cookie);
+    expect((await connect(STEAM_ID, otherCookie)).status).toBe(200);
+    await runJobs();
+
+    const halfLife = (await listItems("unmatched")).items.find(({ name }) =>
+      name.startsWith("Half-Life"),
+    );
+    const gameId = await findInCatalog("Half-Life");
+    expect((await post("bind", { itemId: halfLife?.id, gameId })).status).toBe(200);
+
+    expect((await listItems("unmatched")).items.map(({ name }) => name)).toEqual([
+      "Doom",
+      "Wallpaper Engine",
+    ]);
+    expect((await libraryItems()).find((item) => item.gameId === gameId)).toMatchObject({
+      status: "unsorted",
+      minutes: 600,
+    });
+    expect(items().find(({ id }) => id === halfLife?.id)).toMatchObject({
+      state: "matched",
+      matchedBy: "user",
+    });
+    // A guess of one person is not a link for the whole server.
+    const links = server.db
+      .select()
+      .from(gameExternalId)
+      .where(and(eq(gameExternalId.provider, "steam"), eq(gameExternalId.externalId, "280")))
+      .all();
+    expect(links).toEqual([]);
+    expect((await listItems("unmatched", otherCookie)).items.map(({ name }) => name)).toContain(
+      "Half-Life: Source",
+    );
+  });
+
+  it("keeps the status of a game that was in the collection already", async () => {
+    const gameId = await findInCatalog("Half-Life");
+    await server.request("/api/library/set", { body: { gameId, status: "completed" }, cookie });
+
+    const halfLife = (await listItems("unmatched")).items[1];
+    await post("bind", { itemId: halfLife?.id, gameId });
+
+    expect((await libraryItems()).find((item) => item.gameId === gameId)).toMatchObject({
+      status: "completed",
+      minutes: 600,
+    });
+  });
+
+  it("hides a game and brings it back, and a sync leaves hidden games alone", async () => {
+    const wallpaper = (await listItems("unmatched")).items[2];
+    expect((await post("hide", { itemId: wallpaper?.id })).status).toBe(200);
+    expect(await listItems("hidden")).toMatchObject({
+      items: [{ name: "Wallpaper Engine" }],
+      counts: { unmatched: 2, hidden: 1 },
+    });
+
+    server.jobs.enqueue("library.syncAll", {});
+    await runJobs();
+    expect((await listItems("hidden")).items.map(({ name }) => name)).toEqual(["Wallpaper Engine"]);
+    expect((await card()).connection?.unmatchedCount).toBe(2);
+
+    expect((await post("unhide", { itemId: wallpaper?.id })).status).toBe(200);
+    expect((await listItems("unmatched")).counts).toEqual({ unmatched: 3, hidden: 0 });
+  });
+
+  it("refuses someone else's items, a game not in the catalog and a second change", async () => {
+    const { cookie: otherCookie } = await server.createMember(cookie);
+    const [doom] = (await listItems("unmatched")).items;
+    const gameId = await findInCatalog("Half-Life");
+
+    expect((await post("hide", { itemId: doom?.id }, otherCookie)).status).toBe(404);
+    expect((await post("bind", { itemId: doom?.id, gameId }, otherCookie)).status).toBe(404);
+    expect((await post("bind", { itemId: doom?.id, gameId: randomUUIDv7() })).status).toBe(404);
+    expect((await post("unhide", { itemId: doom?.id })).status).toBe(404);
+
+    const id = await connectionId();
+    const response = await server.request(
+      `/api/connections/items?connectionId=${id}&state=unmatched`,
+      { cookie: otherCookie },
+    );
+    expect(response.status).toBe(404);
+  });
+});
+
+describe("removing imported games in bulk", () => {
+  it("keeps them out on the next sync", async () => {
+    await connect(STEAM_ID);
+    await runJobs();
+    const [portal] = await libraryItems();
+
+    await server.request("/api/library/bulk/remove", {
+      body: { selection: { ids: [portal?.gameId] } },
+      cookie,
+    });
+    await sync(await connectionId());
+    await runJobs();
+
+    expect(await libraryItems()).toEqual([]);
+    expect(items()[0]?.state).toBe("removed");
+  });
+});
+
 describe("recently played", () => {
   const daysAgo = (days: number) => new Date(clock.getTime() - days * DAY * 1000);
 

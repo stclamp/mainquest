@@ -45,6 +45,7 @@ export type { NewIgdbGame } from "./games.js";
 export {
   countEntries,
   deleteEntry,
+  deleteSelectedEntries,
   findEntries,
   findEntry,
   findSpotlight,
@@ -53,8 +54,9 @@ export {
   listEntries,
   updateEntry,
   updateEntryNote,
+  updateSelectedStatus,
 } from "./library.js";
-export type { EntryFields, EntryListOptions, EntryPosition } from "./library.js";
+export type { EntryFields, EntryListOptions, EntryPosition, EntrySelection } from "./library.js";
 export {
   deleteSetting,
   getSetting,
@@ -78,6 +80,7 @@ export {
 } from "./jobs.js";
 export type { FailedJob, JobRow, JobStatus, NewJob } from "./jobs.js";
 export {
+  bindItem,
   countItemsByState,
   countMatchedPortion,
   deleteConnection,
@@ -88,12 +91,16 @@ export {
   findGamePlaytime,
   findLiveConnection,
   insertConnection,
+  isItemUnmatched,
   isRunLive,
   listConnectionsToSync,
+  listItemsInState,
   listPendingItems,
   listRecentlyStarted,
   markImportsRemoved,
   markImportsRestored,
+  markManyImportsRemoved,
+  moveItem,
   saveOwnedGames,
   setItemMatched,
   setItemsUnmatched,
@@ -107,6 +114,7 @@ export type {
   ConnectionStatus,
   ImportItemRow,
   ImportState,
+  ItemPosition,
   MatchedBy,
   NewConnection,
   OwnedGame,

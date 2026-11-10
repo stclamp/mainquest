@@ -1,5 +1,5 @@
 import { randomUUIDv7 } from "node:crypto";
-import { and, eq, gte, inArray, isNotNull, min, ne, notInArray, sql, sum } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, min, ne, notInArray, or, sql, sum } from "drizzle-orm";
 import type { Db } from "./client.js";
 import { connection, game, importItem, libraryEntry, playtimeSnapshot } from "./schema.js";
 
@@ -387,5 +387,101 @@ export function dismissRecentHints(db: Db, userId: string, gameIds: string[], no
   db.update(importItem)
     .set({ hintDismissedAt: now })
     .where(and(ownItems(userId), inArray(importItem.gameId, gameIds)))
+    .run();
+}
+
+/** Where a page of import items stopped: the sort key of the last name, then its ID. */
+export interface ItemPosition {
+  key: string;
+  id: string;
+}
+
+const itemKey = sql<string>`title_sort_key(${importItem.name})`;
+
+/**
+ * A connection's items in one state, by name. Paged by position: rows leave the list while
+ * someone works through it, and an offset would then skip the ones after them.
+ */
+export function listItemsInState(
+  db: Db,
+  userId: string,
+  connectionId: string,
+  state: ImportState,
+  after: ItemPosition | undefined,
+  limit: number,
+) {
+  return db
+    .select({
+      id: importItem.id,
+      name: importItem.name,
+      minutes: importItem.minutes,
+      sortKey: itemKey,
+    })
+    .from(importItem)
+    .innerJoin(connection, eq(connection.id, importItem.connectionId))
+    .where(
+      and(
+        eq(connection.userId, userId),
+        eq(importItem.connectionId, connectionId),
+        eq(importItem.state, state),
+        after === undefined
+          ? undefined
+          : or(
+              sql`${itemKey} > ${after.key}`,
+              and(sql`${itemKey} = ${after.key}`, sql`${importItem.id} > ${after.id}`),
+            ),
+      ),
+    )
+    .orderBy(itemKey, importItem.id)
+    .limit(limit)
+    .all();
+}
+
+/** Moves one of the person's items from one state to another; false if it wasn't in `from`. */
+export function moveItem(
+  db: Db,
+  userId: string,
+  itemId: string,
+  from: ImportState,
+  to: ImportState,
+): boolean {
+  return (
+    db
+      .update(importItem)
+      .set({ state: to })
+      .where(and(ownItems(userId), eq(importItem.id, itemId), eq(importItem.state, from)))
+      .run().changes > 0
+  );
+}
+
+/** Links an item nothing was found for to the game the person chose; false if it wasn't one. */
+export function bindItem(db: Db, userId: string, itemId: string, gameId: string): boolean {
+  return (
+    db
+      .update(importItem)
+      .set({ state: "matched", gameId, matchedBy: "user" })
+      .where(and(ownItems(userId), eq(importItem.id, itemId), eq(importItem.state, "unmatched")))
+      .run().changes > 0
+  );
+}
+
+/** Whether the person has an item waiting to be linked under this ID. */
+export function isItemUnmatched(db: Db, userId: string, itemId: string): boolean {
+  const row = db
+    .select({ id: importItem.id })
+    .from(importItem)
+    .where(and(ownItems(userId), eq(importItem.id, itemId), eq(importItem.state, "unmatched")))
+    .get();
+  return row !== undefined;
+}
+
+/** `markImportsRemoved` for many games at once. */
+export function markManyImportsRemoved(db: Db, userId: string, gameIds: string[]): void {
+  if (gameIds.length === 0) return;
+  db.update(importItem)
+    .set({ state: "removed" })
+    .where(
+      and(ownItems(userId), inArray(importItem.gameId, gameIds), eq(importItem.state, "matched")),
+    )
     .run();
 }
