@@ -328,6 +328,54 @@ describe("the unsorted filter", () => {
   });
 });
 
+describe("a status changed under a filter", () => {
+  const unsorted = (api: Api) => {
+    withGames([game(1, { status: "unsorted" })], counts({ all: 1, unsorted: 1 }))(api);
+  };
+  const grid = { view: "grid6", showNames: false };
+  const coverCaption = (name: string) =>
+    screen.getByRole("link", { name }).closest("li")?.textContent ?? "";
+
+  it("keeps the game in place and writes its new status under the cover", async () => {
+    const { user } = await open("/?status=unsorted", unsorted, grid);
+    const button = await quickButton("Game 1");
+    expect(coverCaption("Game 1")).not.toContain("Unsorted");
+
+    await user.click(button);
+    await user.click(await screen.findByRole("radio", { name: "Want" }));
+    await user.keyboard("{Escape}");
+
+    expect(screen.getByRole("link", { name: "Game 1" })).toBeTruthy();
+    expect(coverCaption("Game 1")).toContain("Want");
+  });
+
+  it("takes the status away again when the server refuses", async () => {
+    const answer = deferred<unknown>();
+    const { api, user } = await open("/?status=unsorted", unsorted, grid);
+    api.library.set.mockReturnValue(answer.promise);
+
+    await user.click(await quickButton("Game 1"));
+    await user.click(await screen.findByRole("radio", { name: "Want" }));
+    await user.keyboard("{Escape}");
+    expect(coverCaption("Game 1")).toContain("Want");
+
+    await act(async () => {
+      answer.reject(new ORPCError("INTERNAL_SERVER_ERROR"));
+      await answer.promise.catch(() => undefined);
+    });
+    await waitFor(() => {
+      expect(coverCaption("Game 1")).not.toContain("Want");
+    });
+  });
+
+  it("writes no status on the tab with every game", async () => {
+    await open("/", withGames([game(1)]), grid);
+
+    await quickButton("Game 1");
+    expect(coverCaption("Game 1")).not.toContain("Want");
+  });
+});
+
 describe("the quick panel", () => {
   it("opens without leaving the list", async () => {
     const { history, user } = await open("/", withGames([game(1)]));
