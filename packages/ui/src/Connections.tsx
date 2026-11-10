@@ -144,3 +144,78 @@ export function CoverHours({ children }: { children: ReactNode }) {
 export function ConnectionsColumn({ children }: { children: ReactNode }) {
   return <div className={styles.column}>{children}</div>;
 }
+
+export function ItemList(props: ComponentProps<"ul">) {
+  return <ul {...props} className={styles.items} />;
+}
+
+interface ItemRowProps extends ComponentProps<"li"> {
+  name: string;
+  detail: ReactNode;
+  actions: ReactNode;
+  /** Opens under the row, such as a search for the game. */
+  panel?: ReactNode;
+}
+
+/** One imported game: its name as the service wrote it, and what can be done with it. */
+export function ItemRow({ name, detail, actions, panel, ...props }: ItemRowProps) {
+  return (
+    <li {...props} className={styles.itemRow}>
+      <div className={styles.itemMain}>
+        <span className={styles.itemText}>
+          <span className={styles.itemName}>{name}</span>
+          <span className={styles.itemDetail}>{detail}</span>
+        </span>
+        <span className={styles.itemActions}>{actions}</span>
+      </div>
+      {panel}
+    </li>
+  );
+}
+
+/** Holds the place of rows on their way, at the height they will take. */
+export function ItemSkeleton({ rows }: { rows: number }) {
+  return (
+    <div className={styles.itemSkeleton} aria-hidden="true">
+      {Array.from({ length: rows }, (_, index) => (
+        <div key={index} className={styles.itemSkeletonRow} />
+      ))}
+    </div>
+  );
+}
+
+export function ItemSearch({ children }: { children: ReactNode }) {
+  return <div className={styles.itemSearch}>{children}</div>;
+}
+
+export function ItemSearchInput(props: ComponentProps<"input">) {
+  return <input type="search" {...props} className={styles.itemSearchInput} />;
+}
+
+export function ItemPicks(props: ComponentProps<"ul">) {
+  return <ul {...props} className={styles.picks} />;
+}
+
+interface ItemPickProps extends ComponentProps<"button"> {
+  cover: ReactNode;
+  name: string;
+  year: number | null;
+}
+
+/** A game of the catalog to link the imported one to. */
+export function ItemPick({ cover, name, year, ...props }: ItemPickProps) {
+  return (
+    <li>
+      <button type="button" {...props} className={styles.pick}>
+        <span className={styles.pickCover}>{cover}</span>
+        <span className={styles.pickName}>{name}</span>
+        {year === null ? null : <span className={styles.pickYear}>{year}</span>}
+      </button>
+    </li>
+  );
+}
+
+/** Lines of one value in a row of settings, one under another. */
+export function RowLines({ children }: { children: ReactNode }) {
+  return <span className={styles.rowLines}>{children}</span>;
+}

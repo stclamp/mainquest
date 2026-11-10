@@ -10,6 +10,7 @@ import {
   ListBarSkeleton,
   ListMore,
   MutedText,
+  SelectionSpacer,
   Popover,
   PopoverButton,
   PopoverList,
@@ -24,11 +25,13 @@ import {
 } from "@mainquest/ui";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { List, ViewColumns3, ViewGrid } from "iconoir-react";
 import { useApi } from "../auth/session.js";
 import { ImportProgress, RecentlyPlayed } from "../connections/HomeImport.js";
+import { ChoosingBar, useChoosing } from "../library/Choosing.js";
+import { isChosen } from "../library/useBulk.js";
 import { GameCard, GameRow } from "../library/GameCard.js";
 import {
   countsOptions,
@@ -38,6 +41,7 @@ import {
   spotlightOptions,
 } from "../library/queries.js";
 import { useViewSettings } from "../library/useViewSettings.js";
+import { useLoadAhead } from "../shell/useLoadAhead.js";
 import type { HomeSearch } from "../router.js";
 import {
   SpotlightFillRouterLink,
@@ -52,8 +56,6 @@ const SORTS: LibrarySort[] = ["recent", "name", "rating", "year", "added"];
 const DEFAULT_SORT: LibrarySort = "recent";
 const PAGE_SKELETON_COVERS = 12;
 const ROW_SKELETON_COVERS = 8;
-/** How far ahead of the end the next games are asked for. */
-const LOAD_AHEAD_PX = 1000;
 
 const searchFor = (status: LibraryStatus | undefined, sort: LibrarySort): HomeSearch => ({
   ...(status ? { status } : {}),
@@ -183,33 +185,6 @@ function Spotlight() {
   );
 }
 
-function useLoadAhead(onReach: () => void): RefObject<HTMLDivElement | null> {
-  const marker = useRef<HTMLDivElement>(null);
-  const latest = useRef(onReach);
-
-  useEffect(() => {
-    latest.current = onReach;
-  });
-
-  useEffect(() => {
-    const element = marker.current;
-    if (!element) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.at(-1)?.isIntersecting) latest.current();
-      },
-      { rootMargin: `0px 0px ${String(LOAD_AHEAD_PX)}px 0px` },
-    );
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-    };
-  });
-
-  return marker;
-}
-
 export function MyGames() {
   const { t } = useTranslation();
   const { api, queryClient } = useApi();
@@ -259,6 +234,32 @@ export function MyGames() {
   const showUnsorted = status === "unsorted" || Boolean(counts.data?.unsorted);
   const filters = showUnsorted ? (["unsorted", ...FILTERS] as const) : FILTERS;
   const lastGameId = games.at(-1)?.gameId;
+  const filterTotal = counts.data?.[status ?? "all"] ?? games.length;
+
+  const [isChoosing, setIsChoosing] = useState(false);
+  const { chosen, toggle, chooseAll, clear } = useChoosing(games, status);
+  const selectButton = useRef<HTMLButtonElement>(null);
+  const canChoose = filterTotal > 0 && games.length > 0;
+
+  const stopChoosing = useCallback(() => {
+    setIsChoosing(false);
+    clear();
+    selectButton.current?.focus();
+  }, [clear]);
+
+  // Esc belongs to a window while one is open over the page.
+  useEffect(() => {
+    if (!isChoosing) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || document.querySelector("[role=dialog]")) return;
+      stopChoosing();
+    };
+    // Caught on the way down, before a window's own Esc closes it and the check finds nothing.
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("keydown", onKey, true);
+    };
+  }, [isChoosing, stopChoosing]);
 
   const leaveCurrentView = () => {
     reloadListsNextTime(queryClient);
@@ -308,6 +309,17 @@ export function MyGames() {
             ))}
           </Tabs>
           <SortMenu status={status} sort={sort} onLeave={leaveCurrentView} />
+          <ToggleButton
+            ref={selectButton}
+            pressed={isChoosing}
+            disabled={!canChoose && !isChoosing}
+            onClick={() => {
+              if (isChoosing) stopChoosing();
+              else setIsChoosing(true);
+            }}
+          >
+            {t("select.select")}
+          </ToggleButton>
           <ViewMenu />
         </ListBar>
       )}
@@ -342,6 +354,8 @@ export function MyGames() {
               key={game.gameId}
               game={game}
               onFocus={game.gameId === lastGameId ? loadMore : undefined}
+              checked={isChoosing ? isChosen(chosen, game) : undefined}
+              onToggle={isChoosing ? toggle : undefined}
             />
           ))}
         </GameList>
@@ -355,6 +369,8 @@ export function MyGames() {
               showName={showNames}
               // Reaches the end from the keyboard too, wherever the page is scrolled to.
               onFocus={game.gameId === lastGameId ? loadMore : undefined}
+              checked={isChoosing ? isChosen(chosen, game) : undefined}
+              onToggle={isChoosing ? toggle : undefined}
             />
           ))}
         </CoverGrid>
@@ -372,6 +388,19 @@ export function MyGames() {
         </ListMore>
       ) : null}
       <div ref={marker} />
+      {isChoosing ? (
+        <>
+          <SelectionSpacer />
+          <ChoosingBar
+            chosen={chosen}
+            total={filterTotal}
+            games={games}
+            onChooseAll={chooseAll}
+            onDone={clear}
+            onLeave={stopChoosing}
+          />
+        </>
+      ) : null}
     </Page>
   );
 }

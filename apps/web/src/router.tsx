@@ -36,6 +36,7 @@ import { Section } from "./screens/Section.js";
 import { ServerDown } from "./screens/ServerDown.js";
 import { Settings, SettingsIndex } from "./screens/Settings.js";
 import { Setup } from "./screens/Setup.js";
+import { Unmatched } from "./screens/Unmatched.js";
 import { Devices } from "./settings/Devices.js";
 import { Profile } from "./settings/Profile.js";
 import { AppShell } from "./shell/AppShell.js";
@@ -189,6 +190,15 @@ const connectionsRoute = createRoute({
   component: Connections,
 });
 
+const unmatchedRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/connections/unmatched",
+  validateSearch: ({ tab }: Record<string, unknown>): { tab?: "hidden" | undefined } => ({
+    tab: tab === "hidden" ? "hidden" : undefined,
+  }),
+  component: Unmatched,
+});
+
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings",
@@ -242,6 +252,7 @@ const routeTree = rootRoute.addChildren([
   gameRoute,
   searchRoute,
   connectionsRoute,
+  unmatchedRoute,
   loginRoute,
   setupRoute,
   inviteRoute,

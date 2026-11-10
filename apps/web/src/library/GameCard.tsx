@@ -1,6 +1,6 @@
 import type { LibraryItem, SearchGame } from "@mainquest/contracts";
 import type { EntryState } from "@mainquest/domain";
-import { CoverHours, CoverImage, CoverItem, GameListRow, Stars } from "@mainquest/ui";
+import { CoverHours, CoverImage, CoverItem, GameListRow, SelectTarget, Stars } from "@mainquest/ui";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { memo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -41,7 +41,14 @@ export function useShownEntry(gameId: string, known: EntryState | null): EntrySt
   return data;
 }
 
+/** While games are being chosen, a cover marks its game instead of opening it. */
+export interface Choosing {
+  checked: boolean;
+  onToggle: (gameId: string, range: boolean) => void;
+}
+
 interface CardProps {
+  choosing?: Choosing | undefined;
   gameId: string;
   name: string;
   coverUrl: string | null;
@@ -52,23 +59,49 @@ interface CardProps {
   onFocus?: (() => void) | undefined;
 }
 
-function Card({ gameId, name, coverUrl, entry, caption, showName, imported, onFocus }: CardProps) {
+function Card({
+  choosing,
+  gameId,
+  name,
+  coverUrl,
+  entry,
+  caption,
+  showName,
+  imported,
+  onFocus,
+}: CardProps) {
   return (
     <CoverItem
       {...(onFocus ? { onFocus } : {})}
       title={showName ? name : undefined}
       cover={
-        <CoverRouterLink to="/games/$gameId" params={{ gameId }} aria-label={name} title={name}>
-          <CoverImage src={coverUrl} name={name} />
-        </CoverRouterLink>
+        choosing ? (
+          <SelectTarget
+            shape="cover"
+            checked={choosing.checked}
+            label={name}
+            onToggle={(range) => {
+              choosing.onToggle(gameId, range);
+            }}
+          >
+            <CoverImage src={coverUrl} name={name} />
+          </SelectTarget>
+        ) : (
+          <CoverRouterLink to="/games/$gameId" params={{ gameId }} aria-label={name} title={name}>
+            <CoverImage src={coverUrl} name={name} />
+          </CoverRouterLink>
+        )
       }
       button={
-        <QuickStatus
-          gameId={gameId}
-          name={name}
-          entry={entry}
-          {...(imported === undefined ? {} : { imported })}
-        />
+        // Hidden while choosing: a press on the cover marks it, and the button would be in the way.
+        choosing ? null : (
+          <QuickStatus
+            gameId={gameId}
+            name={name}
+            entry={entry}
+            {...(imported === undefined ? {} : { imported })}
+          />
+        )
       }
       caption={caption}
     />
@@ -79,16 +112,26 @@ interface GameCardProps {
   game: LibraryItem;
   showName: boolean;
   onFocus?: (() => void) | undefined;
+  /** Set while games are being chosen. Kept apart, so the card stays memoised. */
+  checked?: boolean | undefined;
+  onToggle?: Choosing["onToggle"] | undefined;
 }
 
 // One game changing must not render the 800 others.
-export const GameCard = memo(function GameCard({ game, showName, onFocus }: GameCardProps) {
+export const GameCard = memo(function GameCard({
+  game,
+  showName,
+  onFocus,
+  checked,
+  onToggle,
+}: GameCardProps) {
   const { t } = useTranslation();
   const { gameId, name, coverUrl, status, rating, minutes, imported } = game;
   const ratingLabel = useRatingLabel();
 
   return (
     <Card
+      choosing={onToggle ? { checked: checked ?? false, onToggle } : undefined}
       gameId={gameId}
       name={name}
       coverUrl={coverUrl}
@@ -109,9 +152,11 @@ export const GameCard = memo(function GameCard({ game, showName, onFocus }: Game
 interface GameRowProps {
   game: LibraryItem;
   onFocus?: (() => void) | undefined;
+  checked?: boolean | undefined;
+  onToggle?: Choosing["onToggle"] | undefined;
 }
 
-export const GameRow = memo(function GameRow({ game, onFocus }: GameRowProps) {
+export const GameRow = memo(function GameRow({ game, onFocus, checked, onToggle }: GameRowProps) {
   const { t } = useTranslation();
   const { gameId, name, coverUrl, releaseYear, status, rating, imported } = game;
   const ratingLabel = useRatingLabel();
@@ -122,21 +167,38 @@ export const GameRow = memo(function GameRow({ game, onFocus }: GameRowProps) {
       // The name is right beside it, and a screen reader shouldn't hear it twice.
       cover={<CoverImage src={coverUrl} name="" />}
       name={
-        <CoverNameRouterLink to="/games/$gameId" params={{ gameId }}>
-          {name}
-        </CoverNameRouterLink>
+        onToggle ? (
+          <SelectTarget
+            shape="row"
+            checked={checked ?? false}
+            label={name}
+            onToggle={(range) => {
+              onToggle(gameId, range);
+            }}
+          >
+            {name}
+          </SelectTarget>
+        ) : (
+          <CoverNameRouterLink to="/games/$gameId" params={{ gameId }}>
+            {name}
+          </CoverNameRouterLink>
+        )
       }
       year={releaseYear}
       status={t(`library.status.${status}`)}
       rating={rating === null ? null : <Stars value={rating} label={ratingLabel(rating)} />}
       button={
-        <QuickStatus
-          gameId={gameId}
-          name={name}
-          entry={{ status, rating }}
-          onCover={false}
-          imported={imported}
-        />
+        onToggle ? (
+          <span />
+        ) : (
+          <QuickStatus
+            gameId={gameId}
+            name={name}
+            entry={{ status, rating }}
+            onCover={false}
+            imported={imported}
+          />
+        )
       }
     />
   );

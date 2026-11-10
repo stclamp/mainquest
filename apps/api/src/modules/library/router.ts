@@ -47,4 +47,12 @@ export const libraryRouter = {
     }
     return {};
   }),
+
+  bulkSetStatus: signedIn.library.bulkSetStatus.handler(({ context, input }) => ({
+    changed: context.library.bulkSetStatus(context.session.user.id, input.selection, input.status),
+  })),
+
+  bulkRemove: signedIn.library.bulkRemove.handler(({ context, input }) => ({
+    removed: context.library.bulkRemove(context.session.user.id, input.selection),
+  })),
 };

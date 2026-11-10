@@ -431,6 +431,92 @@ describe("two people on one server", () => {
   });
 });
 
+describe("bulk changes", () => {
+  const bulkStatus = async (body: object, as = cookie) =>
+    server.request("/api/library/bulk/status", { body, cookie: as });
+  const bulkRemove = async (body: object, as = cookie) =>
+    server.request("/api/library/bulk/remove", { body, cookie: as });
+  const statuses = async () =>
+    Object.fromEntries((await list("?sort=name")).items.map(({ name, status }) => [name, status]));
+
+  let ids: Record<string, string>;
+  const old = new Date("2026-01-01T00:00:00Z");
+
+  beforeEach(() => {
+    ids = {};
+    for (const [name, status] of [
+      ["Celeste", "unsorted"],
+      ["Doom", "unsorted"],
+      ["Hades", "unsorted"],
+      ["Portal 2", "playing"],
+    ] as const) {
+      ids[name] = addGame(name);
+      addEntry(adminId, ids[name], { status, addedAt: old, updatedAt: old });
+    }
+  });
+
+  it("gives the chosen games one status in one request", async () => {
+    const response = await bulkStatus({
+      selection: { ids: [ids.Celeste, ids.Hades] },
+      status: "completed",
+    });
+
+    expect(await response.json()).toEqual({ changed: 2 });
+    expect(await statuses()).toEqual({
+      Celeste: "completed",
+      Doom: "unsorted",
+      Hades: "completed",
+      "Portal 2": "playing",
+    });
+  });
+
+  it("changes every game under a filter, apart from those taken out", async () => {
+    const response = await bulkStatus({
+      selection: { filter: { status: "unsorted" }, except: [ids.Doom] },
+      status: "want",
+    });
+
+    expect(await response.json()).toEqual({ changed: 2 });
+    expect(await statuses()).toMatchObject({ Celeste: "want", Doom: "unsorted", Hades: "want" });
+  });
+
+  it("leaves games that already have the status in their place", async () => {
+    await bulkStatus({ selection: { filter: {} }, status: "playing" });
+
+    const portal = server.db
+      .select()
+      .from(libraryEntry)
+      .all()
+      .find((row) => row.gameId === ids["Portal 2"]);
+    expect(portal?.updatedAt).toEqual(old);
+  });
+
+  it("refuses unsorted, an empty choice and more than a thousand games", async () => {
+    expect((await bulkStatus({ selection: { ids: [ids.Doom] }, status: "unsorted" })).status).toBe(
+      400,
+    );
+    expect((await bulkStatus({ selection: { ids: [] }, status: "want" })).status).toBe(400);
+    const many = Array.from({ length: 1001 }, () => randomUUIDv7());
+    expect((await bulkStatus({ selection: { ids: many }, status: "want" })).status).toBe(400);
+  });
+
+  it("removes the chosen games", async () => {
+    const response = await bulkRemove({ selection: { ids: [ids.Celeste, ids.Doom] } });
+
+    expect(await response.json()).toEqual({ removed: 2 });
+    expect(Object.keys(await statuses())).toEqual(["Hades", "Portal 2"]);
+  });
+
+  it("touches no one else's games", async () => {
+    const { cookie: otherCookie } = await server.createMember(cookie);
+
+    await bulkStatus({ selection: { filter: {} }, status: "dropped" }, otherCookie);
+    await bulkRemove({ selection: { ids: [ids.Celeste] } }, otherCookie);
+
+    expect(await statuses()).toMatchObject({ Celeste: "unsorted", "Portal 2": "playing" });
+  });
+});
+
 describe("without a session", () => {
   it.each([
     ["GET", "/api/library"],
@@ -439,6 +525,8 @@ describe("without a session", () => {
     ["POST", "/api/library/set"],
     ["POST", "/api/library/note"],
     ["POST", "/api/library/remove"],
+    ["POST", "/api/library/bulk/status"],
+    ["POST", "/api/library/bulk/remove"],
   ])("%s %s answers 401", async (method, target) => {
     const response = await server.request(target, { method });
     expect(response.status).toBe(401);

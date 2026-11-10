@@ -46,4 +46,32 @@ export const connectionsRouter = {
     context.connections.dismissRecent(context.session.user.id, input.gameIds);
     return {};
   }),
+
+  items: signedIn.connections.items.handler(({ context, input, errors }) => {
+    const page = context.connections.items(context.session.user.id, input);
+    if (page === "not-found") throw errors.CONNECTION_NOT_FOUND();
+    if (page === "invalid-cursor") throw errors.INVALID_CURSOR();
+    return page;
+  }),
+
+  bind: signedIn.connections.bind.handler(({ context, input, errors }) => {
+    const result = context.connections.bind(context.session.user.id, input.itemId, input.gameId);
+    if (result === "item-not-found") throw errors.ITEM_NOT_FOUND();
+    if (result === "game-not-found") throw errors.GAME_NOT_FOUND();
+    return {};
+  }),
+
+  hide: signedIn.connections.hide.handler(({ context, input, errors }) => {
+    if (!context.connections.hide(context.session.user.id, input.itemId)) {
+      throw errors.ITEM_NOT_FOUND();
+    }
+    return {};
+  }),
+
+  unhide: signedIn.connections.unhide.handler(({ context, input, errors }) => {
+    if (!context.connections.unhide(context.session.user.id, input.itemId)) {
+      throw errors.ITEM_NOT_FOUND();
+    }
+    return {};
+  }),
 };

@@ -1,7 +1,14 @@
-import type { LibraryEntry, LibraryItem, ViewSettings } from "@mainquest/contracts";
+import type {
+  LibraryEntry,
+  LibraryItem,
+  LibrarySelection,
+  LibraryStatus,
+  ViewSettings,
+} from "@mainquest/contracts";
 import {
   countEntries,
   deleteEntry,
+  deleteSelectedEntries,
   findEntry,
   findSpotlight,
   getUserSetting,
@@ -11,8 +18,9 @@ import {
   setUserSetting,
   updateEntry,
   updateEntryNote,
+  updateSelectedStatus,
 } from "@mainquest/db";
-import type { Db, EntryListOptions, EntryPosition } from "@mainquest/db";
+import type { Db, EntryListOptions, EntryPosition, EntrySelection } from "@mainquest/db";
 import { applyEntryChange } from "@mainquest/domain";
 import type { EntryChange } from "@mainquest/domain";
 import { imageUrl } from "../catalog/service.js";
@@ -48,6 +56,11 @@ function toEntry(row: EntryRow, playtime: Playtime): LibraryEntry {
     playtime,
   };
 }
+
+const toSelection = (selection: LibrarySelection): EntrySelection =>
+  "ids" in selection
+    ? { gameIds: selection.ids }
+    : { status: selection.filter.status, except: selection.except ?? [] };
 
 type ListOptions = Omit<EntryListOptions, "after"> & { cursor?: string | undefined };
 
@@ -165,6 +178,22 @@ export function createLibrary(db: Db, catalog: Pick<Catalog, "hasGame">, imports
       const removed = deleteEntry(db, userId, gameId);
       if (removed) imports.onRemoved(userId, gameId);
       return removed;
+    },
+
+    /** Answers with how many games changed; those that had the status already don't count. */
+    bulkSetStatus(
+      userId: string,
+      selection: LibrarySelection,
+      status: Exclude<LibraryStatus, "unsorted">,
+    ): number {
+      return updateSelectedStatus(db, userId, toSelection(selection), status, new Date());
+    },
+
+    /** Answers with how many games left the collection. */
+    bulkRemove(userId: string, selection: LibrarySelection): number {
+      const removed = deleteSelectedEntries(db, userId, toSelection(selection));
+      imports.onManyRemoved(userId, removed);
+      return removed.length;
     },
 
     /** Files an imported game as unsorted, or leaves it as it is if it is there already. */

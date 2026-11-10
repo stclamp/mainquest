@@ -98,6 +98,16 @@ export function createFakeApi(state: Partial<AuthState> = {}) {
       setTimeZone: vi.fn(() => Promise.resolve({})),
       recentlyPlayed: vi.fn(() => Promise.resolve({ games: [] as unknown[], more: 0 })),
       dismissRecent: vi.fn(() => Promise.resolve({})),
+      items: vi.fn(() =>
+        Promise.resolve({
+          items: [] as unknown[],
+          nextCursor: null,
+          counts: { unmatched: 0, hidden: 0 },
+        }),
+      ),
+      bind: vi.fn(() => Promise.resolve({})),
+      hide: vi.fn(() => Promise.resolve({})),
+      unhide: vi.fn(() => Promise.resolve({})),
     },
     library: {
       list: vi.fn(() => Promise.resolve({ items: [] as unknown[], nextCursor: null })),
@@ -109,6 +119,8 @@ export function createFakeApi(state: Partial<AuthState> = {}) {
       setView: vi.fn(() => Promise.resolve({ view: "grid6", showNames: false })),
       setNote: vi.fn(() => Promise.resolve({ updatedAt: ENTRY.updatedAt })),
       remove: vi.fn(() => Promise.resolve({})),
+      bulkSetStatus: vi.fn(() => Promise.resolve({ changed: 0 })),
+      bulkRemove: vi.fn(() => Promise.resolve({ removed: 0 })),
     },
   } as unknown as ApiClient & {
     auth: { [K in keyof ApiClient["auth"]]: Mock<() => Promise<unknown>> };
