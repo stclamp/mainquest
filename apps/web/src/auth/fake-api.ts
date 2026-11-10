@@ -78,6 +78,10 @@ export function createFakeApi(state: Partial<AuthState> = {}) {
       setSteamKey: vi.fn(() => Promise.resolve({ verified: true })),
       deleteKey: vi.fn(() => Promise.resolve({})),
       finishSetup: vi.fn(() => Promise.resolve({})),
+      jobs: {
+        summary: vi.fn(() => Promise.resolve({ queued: 0, running: 0, failed: [] as unknown[] })),
+        retry: vi.fn(() => Promise.resolve({})),
+      },
     },
     catalog: {
       search: vi.fn(() => Promise.resolve({ games: [], state: "ok" })),
@@ -96,7 +100,9 @@ export function createFakeApi(state: Partial<AuthState> = {}) {
     },
   } as unknown as ApiClient & {
     auth: { [K in keyof ApiClient["auth"]]: Mock<() => Promise<unknown>> };
-    admin: { [K in keyof ApiClient["admin"]]: Mock<() => Promise<unknown>> };
+    admin: Record<Exclude<keyof ApiClient["admin"], "jobs">, Mock<() => Promise<unknown>>> & {
+      jobs: { [K in keyof ApiClient["admin"]["jobs"]]: Mock<(input?: never) => Promise<unknown>> };
+    };
     catalog: { [K in keyof ApiClient["catalog"]]: Mock<() => Promise<unknown>> };
     library: { [K in keyof ApiClient["library"]]: Mock<(input?: never) => Promise<unknown>> };
   };

@@ -5,6 +5,7 @@ import { checkIgdbKeys } from "../../providers/igdb.js";
 import type { KeyCheck } from "../../providers/key-check.js";
 import { checkSteamKey } from "../../providers/steam.js";
 import { issueInvite, issueReset } from "../auth/links.js";
+import { adminJobsRouter } from "../jobs/router.js";
 
 /** Answers for a key that passed or could not be judged: only a clear "no" stops the save. */
 function saveAfterCheck(check: KeyCheck, save: () => void): { verified: boolean } | undefined {
@@ -95,4 +96,6 @@ export const adminRouter = {
     context.keys.finishSetup(new Date());
     return {};
   }),
+
+  jobs: adminJobsRouter,
 };

@@ -6,6 +6,7 @@ import type { KeyStore } from "./modules/admin/keys.js";
 import type { Limits } from "./modules/auth/limiter.js";
 import type { AuthService } from "./modules/auth/service.js";
 import type { Catalog } from "./modules/catalog/service.js";
+import type { Jobs } from "./modules/jobs/index.js";
 import type { Library } from "./modules/library/service.js";
 
 export interface RequestContext {
@@ -15,6 +16,7 @@ export interface RequestContext {
   keys: KeyStore;
   catalog: Catalog;
   library: Library;
+  jobs: Jobs;
   appUrl: string;
   /** Replaced in tests, so that they never reach the real services. */
   fetch: Fetch;

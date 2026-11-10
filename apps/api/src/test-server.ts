@@ -3,8 +3,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { initDatabase } from "@mainquest/db";
 import type { Hono } from "hono";
-import { createApp } from "./app.js";
+import { createServer } from "./app.js";
 import type { AppOptions } from "./app.js";
+import type { Jobs } from "./modules/jobs/index.js";
 
 export const TEST_URL = "http://mainquest.test";
 
@@ -30,7 +31,7 @@ export function cookieFrom(response: Response): string {
 export function createTestServer(options: Partial<AppOptions> = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), "mainquest-api-"));
   const db = initDatabase(dir);
-  const app: Hono = createApp({
+  const { app, jobs }: { app: Hono; jobs: Jobs } = createServer({
     db,
     appSecret: "test-secret-test-secret-test-secret",
     appUrl: TEST_URL,
@@ -55,6 +56,7 @@ export function createTestServer(options: Partial<AppOptions> = {}) {
 
   return {
     app,
+    jobs,
     db,
     dir,
     request,

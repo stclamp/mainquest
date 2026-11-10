@@ -185,6 +185,63 @@
   border-bottom: 1px solid var(--border);
 }
 
+.job {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-4) var(--space-24);
+  padding: var(--space-16) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.job > :not(.jobAction) {
+  grid-column: 1;
+}
+
+.jobHead {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.jobError,
+.jobErrorCut {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--font-13);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.jobErrorCut {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.jobMore {
+  justify-self: start;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font-size: var(--font-13);
+}
+
+.jobMore:hover {
+  color: var(--text-strong);
+  text-decoration: underline;
+}
+
+.jobAction {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: start;
+}
+
 @media (max-width: 767px) {
   .layout {
     display: block;
@@ -284,4 +341,21 @@
 .actions > :is(button, a) {
   justify-content: flex-end;
   min-width: 44px;
+}
+
+@media (max-width: 767px) {
+  .job {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .jobAction {
+    grid-column: 1;
+    grid-row: auto;
+    margin-top: var(--space-8);
+  }
+
+  .jobAction > * {
+    width: 100%;
+    min-height: 44px;
+  }
 }

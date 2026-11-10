@@ -42,6 +42,15 @@ export function HiddenTitle({ children }: { children: ReactNode }) {
   return <h1 className={styles.hidden}>{children}</h1>;
 }
 
+/** Read out by screen readers when it changes, and not shown. */
+export function HiddenStatus({ children }: { children?: ReactNode }) {
+  return (
+    <p className={styles.hidden} aria-live="polite">
+      {children}
+    </p>
+  );
+}
+
 export function Form(props: ComponentProps<"form">) {
   // Native bubbles would answer in the browser's language, not the interface's.
   return <form noValidate {...props} className={styles.form} />;
