@@ -1,8 +1,21 @@
 import { SEARCH_LIMIT_MAX } from "@mainquest/contracts";
 import type { GameSummary, ImageKind } from "@mainquest/contracts";
-import { findEntries, findGame, findGames, saveIgdbGames } from "@mainquest/db";
+import {
+  findEntries,
+  findGame,
+  findGames,
+  findGamesByExternalIds,
+  linkExternalId,
+  saveIgdbGames,
+} from "@mainquest/db";
 import type { Db, NewIgdbGame } from "@mainquest/db";
-import { pickBackground, pickLogo, rankSearchResults } from "@mainquest/domain";
+import {
+  normalizeTitle,
+  pickBackground,
+  pickExactTitle,
+  pickLogo,
+  rankSearchResults,
+} from "@mainquest/domain";
 import { createIgdbClient, IgdbError } from "../../providers/igdb.js";
 import type { IgdbGame } from "../../providers/igdb.js";
 import type { Fetch } from "../../providers/key-check.js";
@@ -59,6 +72,51 @@ export function createCatalog({ db, keys, fetch }: CatalogOptions) {
 
   return {
     hasGame: (gameId: string) => findGame(db, gameId) !== undefined,
+
+    /** Whether the catalog can be asked at all: without keys only known games are found. */
+    isConfigured: () => keys.igdb() !== undefined,
+
+    /** Games already on this server under these Steam app IDs, by app ID. */
+    knownSteamApps: (appIds: string[]) => findGamesByExternalIds(db, "steam", appIds),
+
+    /**
+     * Asks IGDB which games these Steam apps are, keeps them, and remembers each app's game:
+     * that is IGDB's data, so it serves everyone on the server. Throws `IgdbError` when IGDB
+     * can't be reached, for the caller to try again later.
+     */
+    async matchSteamApps(appIds: string[], signal?: AbortSignal): Promise<Map<string, string>> {
+      const igdbKeys = keys.igdb();
+      if (igdbKeys === undefined || appIds.length === 0) return new Map();
+      const found = await igdb.findBySteamApps(igdbKeys, appIds, signal);
+      const entries = [...found];
+      const gameIds = saveIgdbGames(
+        db,
+        entries.map(([, game]) => toRow(game)),
+        new Date(),
+      );
+      const matched = new Map<string, string>();
+      entries.forEach(([appId], index) => {
+        const gameId = gameIds[index];
+        if (gameId === undefined) return;
+        linkExternalId(db, gameId, "steam", appId);
+        matched.set(appId, gameId);
+      });
+      return matched;
+    },
+
+    /**
+     * The one game in the catalog with exactly this title. A guess would file the wrong game
+     * without anyone noticing, so two games of that name or a near miss give nothing.
+     */
+    async matchTitle(title: string, signal?: AbortSignal): Promise<string | undefined> {
+      const igdbKeys = keys.igdb();
+      if (igdbKeys === undefined) return undefined;
+      // A trademark sign in the query would only narrow IGDB's search for nothing.
+      const candidates = await igdb.findByTitle(igdbKeys, normalizeTitle(title), signal);
+      const match = pickExactTitle(title, candidates);
+      if (match === undefined) return undefined;
+      return saveIgdbGames(db, [toRow(match)], new Date())[0];
+    },
 
     async search(text: string, limit: number, userId: string) {
       const igdbKeys = keys.igdb();

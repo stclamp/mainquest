@@ -23,9 +23,10 @@ interface PanelProps {
   entry: EntryState | null;
   /** The rating is set beside the button, so the panel leaves it out. */
   statusOnly: boolean;
+  imported: boolean;
 }
 
-function QuickPanel({ gameId, name, entry, statusOnly }: PanelProps) {
+function QuickPanel({ gameId, name, entry, statusOnly, imported }: PanelProps) {
   const { t, i18n } = useTranslation();
   const { api, queryClient } = useApi();
   const [isAsking, setIsAsking] = useState(false);
@@ -68,6 +69,13 @@ function QuickPanel({ gameId, name, entry, statusOnly }: PanelProps) {
     if (isDeciding.current) return;
     isDeciding.current = true;
     if (document.activeElement instanceof HTMLElement) returnFocus.current = document.activeElement;
+    // Removing an imported game also keeps it out of later syncs, which nobody should
+    // learn by surprise, so that always asks.
+    if (imported) {
+      isDeciding.current = false;
+      setIsAsking(true);
+      return;
+    }
     // The panel stays through the pause, because the second click of a double click would
     // otherwise land on whatever lies beneath it: another game, or nothing to ignore it.
     const [saved] =
@@ -111,6 +119,7 @@ function QuickPanel({ gameId, name, entry, statusOnly }: PanelProps) {
       <PanelMessage>{saveFailed ? t("library.notSaved") : null}</PanelMessage>
       <RemoveDialog
         name={name}
+        imported={imported}
         open={isAsking}
         onOpenChange={setIsAsking}
         returnFocus={returnFocus}
@@ -132,6 +141,8 @@ interface QuickStatusProps {
   /** Replaces the small round button, where there is room to say what is chosen. */
   trigger?: ReactElement;
   statusOnly?: boolean;
+  /** Came from an import, which the removal has to mention. */
+  imported?: boolean;
 }
 
 export function QuickStatus({
@@ -141,6 +152,7 @@ export function QuickStatus({
   onCover,
   trigger,
   statusOnly = false,
+  imported = false,
 }: QuickStatusProps) {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
@@ -179,7 +191,13 @@ export function QuickStatus({
         )
       }
     >
-      <QuickPanel gameId={gameId} name={name} entry={entry} statusOnly={statusOnly} />
+      <QuickPanel
+        gameId={gameId}
+        name={name}
+        entry={entry}
+        statusOnly={statusOnly}
+        imported={imported}
+      />
     </Popover>
   );
 }

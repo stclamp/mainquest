@@ -36,6 +36,13 @@
       "when": 1794305927998,
       "tag": "0004_salty_multiple_man",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1794314608422,
+      "tag": "0005_bitter_wendell_rand",
+      "breakpoints": true
     }
   ]
 }

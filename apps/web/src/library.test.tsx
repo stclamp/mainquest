@@ -17,6 +17,8 @@ interface Item {
   coverUrl: string | null;
   status: string;
   rating: number | null;
+  minutes: number | null;
+  imported: boolean;
 }
 
 const game = (id: number, fields: Partial<Item> = {}): Item => ({
@@ -26,6 +28,8 @@ const game = (id: number, fields: Partial<Item> = {}): Item => ({
   coverUrl: `/api/images/covers/${String(id)}`,
   status: "want",
   rating: null,
+  minutes: null,
+  imported: false,
   ...fields,
 });
 

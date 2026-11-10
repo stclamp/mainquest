@@ -78,7 +78,8 @@ export function SettingRows(props: ComponentProps<"ul">) {
 
 interface SettingRowProps {
   label: string;
-  value?: string | undefined;
+  /** Text is cut short with its whole self as a tooltip; anything else lays itself out. */
+  value?: ReactNode;
   actions?: ReactNode;
 }
 
@@ -86,7 +87,10 @@ export function SettingRow({ label, value, actions }: SettingRowProps) {
   return (
     <li className={styles.row}>
       <span className={styles.label}>{label}</span>
-      <span className={styles.value} title={value}>
+      <span
+        className={typeof value === "string" ? styles.value : styles.richValue}
+        title={typeof value === "string" ? value : undefined}
+      >
         {value}
       </span>
       <div className={styles.actions}>{actions}</div>

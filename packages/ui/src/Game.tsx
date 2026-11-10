@@ -281,3 +281,13 @@ export function GameSkeleton() {
     </div>
   );
 }
+
+/** Imported hours, and the day their history starts: the past before it can't be known. */
+export function GamePlaytime({ hours, history }: { hours: string; history: string | null }) {
+  return (
+    <div className={styles.playtime}>
+      <p className={styles.playtimeHours}>{hours}</p>
+      {history === null ? null : <p className={styles.playtimeHistory}>{history}</p>}
+    </div>
+  );
+}

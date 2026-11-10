@@ -505,3 +505,22 @@
     transition: none;
   }
 }
+
+.playtime {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-bottom: var(--space-24);
+}
+
+.playtimeHours {
+  margin: 0;
+  font-size: var(--font-18);
+  font-weight: var(--weight-semibold);
+}
+
+.playtimeHistory {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--font-13);
+}

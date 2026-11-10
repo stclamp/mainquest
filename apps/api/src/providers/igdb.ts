@@ -4,6 +4,15 @@ import { createPacer } from "./pacer.js";
 
 const TOKEN_URL = "https://id.twitch.tv/oauth2/token";
 const GAMES_URL = "https://api.igdb.com/v4/games";
+const EXTERNAL_GAMES_URL = "https://api.igdb.com/v4/external_games";
+// IGDB's number for Steam among the stores it links games to.
+const STEAM_SOURCE = 1;
+// The most IGDB answers with at once.
+const MAX_LIMIT = 500;
+// Background work has no one waiting on a screen, so it can wait out a slow answer.
+const JOB_TIMEOUT_MS = 30_000;
+// Enough to tell whether one title is shared by several games.
+const TITLE_CANDIDATES = 10;
 // Twitch answers 400 to an unknown client ID. 401 and 403 are refusals in any API.
 const REJECTED = [400, 401, 403];
 const REQUESTS_PER_SECOND = 4;
@@ -77,6 +86,7 @@ interface RawPicture {
 
 interface RawGame {
   id: number;
+  version_parent?: number;
   name?: string;
   first_release_date?: number;
   summary?: string;
@@ -189,9 +199,15 @@ export function createIgdbClient(fetch: Fetch, timeoutMs = SEARCH_TIMEOUT_MS) {
     return currentToken(keys, signal);
   }
 
-  async function post(keys: IgdbKeys, token: string, query: string, signal: AbortSignal) {
+  async function post(
+    keys: IgdbKeys,
+    token: string,
+    query: string,
+    signal: AbortSignal,
+    url = GAMES_URL,
+  ) {
     await pace(signal);
-    return fetch(GAMES_URL, {
+    return fetch(url, {
       method: "POST",
       headers: { "Client-ID": keys.clientId, Authorization: `Bearer ${token}` },
       body: query,
@@ -199,20 +215,114 @@ export function createIgdbClient(fetch: Fetch, timeoutMs = SEARCH_TIMEOUT_MS) {
     });
   }
 
-  async function query(keys: IgdbKeys, text: string, signal: AbortSignal): Promise<IgdbGame[]> {
+  async function request<T>(
+    keys: IgdbKeys,
+    text: string,
+    signal: AbortSignal,
+    url = GAMES_URL,
+  ): Promise<T[]> {
     const token = await currentToken(keys, signal);
-    let response = await post(keys, token, text, signal);
+    let response = await post(keys, token, text, signal, url);
     if (response.status === 401) {
       // Whichever query notices first drops the token, the other then shares the new one.
       const seen = tokenEntry;
       if ((await seen?.value)?.token === token && tokenEntry === seen) tokenEntry = undefined;
-      response = await post(keys, await currentToken(keys, signal), text, signal);
+      response = await post(keys, await currentToken(keys, signal), text, signal, url);
     }
     if (!response.ok) throw new IgdbError(String(response.status));
-    return ((await response.json()) as RawGame[]).flatMap((raw) => toGame(raw) ?? []);
+    return (await response.json()) as T[];
   }
 
+  async function query(keys: IgdbKeys, text: string, signal: AbortSignal): Promise<IgdbGame[]> {
+    return (await request<RawGame>(keys, text, signal)).flatMap((raw) => toGame(raw) ?? []);
+  }
+
+  /** Runs `work` with a deadline, and lets no error out that could quote a key. */
+  async function guarded<T>(
+    timeoutMs: number,
+    outer: AbortSignal | undefined,
+    work: (signal: AbortSignal) => Promise<T>,
+  ): Promise<T> {
+    const timeout = AbortSignal.timeout(timeoutMs);
+    const signal = outer ? AbortSignal.any([outer, timeout]) : timeout;
+    try {
+      return await work(signal);
+    } catch (error) {
+      if (error instanceof IgdbError) throw error;
+      throw new IgdbError(signal.aborted ? "timeout" : "network");
+    }
+  }
+
+  const idList = (ids: (string | number)[]) => ids.map(String).join(",");
+
   return {
+    /**
+     * The games IGDB links to these Steam apps, by app. An edition that IGDB files under
+     * another game counts as that game, the way the search shows it.
+     */
+    async findBySteamApps(
+      keys: IgdbKeys,
+      appIds: string[],
+      outer?: AbortSignal,
+    ): Promise<Map<string, IgdbGame>> {
+      if (appIds.length === 0) return new Map<string, IgdbGame>();
+      return guarded(JOB_TIMEOUT_MS, outer, async (signal) => {
+        const links = await request<{ game?: number; uid?: string }>(
+          keys,
+          `fields game,uid; where external_game_source = ${String(STEAM_SOURCE)} & ` +
+            `uid = (${appIds.map(quoted).join(",")}); limit ${String(MAX_LIMIT)};`,
+          signal,
+          EXTERNAL_GAMES_URL,
+        );
+        const gameIds = [...new Set(links.flatMap(({ game }) => game ?? []))];
+        if (gameIds.length === 0) return new Map<string, IgdbGame>();
+
+        const raw = await request<RawGame>(
+          keys,
+          `fields ${FIELDS},version_parent; where id = (${idList(gameIds)}); ` +
+            `limit ${String(MAX_LIMIT)};`,
+          signal,
+        );
+        const parentIds = [...new Set(raw.flatMap(({ version_parent: parent }) => parent ?? []))];
+        const parents =
+          parentIds.length === 0
+            ? []
+            : await request<RawGame>(
+                keys,
+                `fields ${FIELDS}; where id = (${idList(parentIds)}); limit ${String(MAX_LIMIT)};`,
+                signal,
+              );
+
+        const byId = new Map<number, IgdbGame>();
+        for (const game of [...raw, ...parents]) {
+          const parsed = toGame(game);
+          if (parsed) byId.set(game.id, parsed);
+        }
+        const shown = (game: RawGame) => byId.get(game.version_parent ?? game.id);
+        const rawById = new Map(raw.map((game) => [game.id, game]));
+
+        const found = new Map<string, IgdbGame>();
+        for (const { game, uid } of links) {
+          const linked = game === undefined ? undefined : rawById.get(game);
+          const target = linked ? shown(linked) : undefined;
+          if (uid !== undefined && target && !found.has(uid)) found.set(uid, target);
+        }
+        return found;
+      });
+    },
+
+    /** Games the search would show for `title`, a few at most, to look for the same name. */
+    async findByTitle(keys: IgdbKeys, title: string, outer?: AbortSignal): Promise<IgdbGame[]> {
+      return guarded(JOB_TIMEOUT_MS, outer, (signal) =>
+        query(
+          keys,
+          `fields ${FIELDS}; search ${quoted(title)}; where ${SHOWN_GAMES}; ` +
+            `limit ${String(TITLE_CANDIDATES)};`,
+          signal,
+        ),
+      );
+    },
+
     /** Sent as typed, whatever the language: IGDB matches other names of a game itself. */
     async search(keys: IgdbKeys, text: string) {
       const signal = AbortSignal.timeout(timeoutMs);

@@ -37,7 +37,7 @@ function createSlots(size: number) {
 }
 
 /** The declared length can be absent or false, so the bytes themselves are counted. */
-async function readLimited(response: Response): Promise<Buffer | undefined> {
+export async function readLimited(response: Response): Promise<Buffer | undefined> {
   if (response.body === null) return undefined;
   const chunks: Uint8Array[] = [];
   let total = 0;

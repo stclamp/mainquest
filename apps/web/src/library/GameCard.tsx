@@ -1,9 +1,10 @@
 import type { LibraryItem, SearchGame } from "@mainquest/contracts";
 import type { EntryState } from "@mainquest/domain";
-import { CoverImage, CoverItem, GameListRow, Stars } from "@mainquest/ui";
+import { CoverHours, CoverImage, CoverItem, GameListRow, Stars } from "@mainquest/ui";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { memo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { formatPlaytime } from "../connections/format.js";
 import { CoverNameRouterLink, CoverRouterLink } from "../shell/links.js";
 import { shownKey } from "./queries.js";
 import { QuickStatus } from "./QuickStatus.js";
@@ -47,10 +48,11 @@ interface CardProps {
   entry: EntryState | null;
   caption: ReactNode;
   showName?: boolean;
+  imported?: boolean;
   onFocus?: (() => void) | undefined;
 }
 
-function Card({ gameId, name, coverUrl, entry, caption, showName, onFocus }: CardProps) {
+function Card({ gameId, name, coverUrl, entry, caption, showName, imported, onFocus }: CardProps) {
   return (
     <CoverItem
       {...(onFocus ? { onFocus } : {})}
@@ -60,7 +62,14 @@ function Card({ gameId, name, coverUrl, entry, caption, showName, onFocus }: Car
           <CoverImage src={coverUrl} name={name} />
         </CoverRouterLink>
       }
-      button={<QuickStatus gameId={gameId} name={name} entry={entry} />}
+      button={
+        <QuickStatus
+          gameId={gameId}
+          name={name}
+          entry={entry}
+          {...(imported === undefined ? {} : { imported })}
+        />
+      }
       caption={caption}
     />
   );
@@ -74,7 +83,8 @@ interface GameCardProps {
 
 // One game changing must not render the 800 others.
 export const GameCard = memo(function GameCard({ game, showName, onFocus }: GameCardProps) {
-  const { gameId, name, coverUrl, status, rating } = game;
+  const { t } = useTranslation();
+  const { gameId, name, coverUrl, status, rating, minutes, imported } = game;
   const ratingLabel = useRatingLabel();
 
   return (
@@ -83,8 +93,14 @@ export const GameCard = memo(function GameCard({ game, showName, onFocus }: Game
       name={name}
       coverUrl={coverUrl}
       entry={{ status, rating }}
-      caption={rating === null ? null : <Stars value={rating} label={ratingLabel(rating)} />}
+      caption={
+        <>
+          {rating === null ? null : <Stars value={rating} label={ratingLabel(rating)} />}
+          {minutes === null ? null : <CoverHours>{formatPlaytime(t, minutes)}</CoverHours>}
+        </>
+      }
       showName={showName}
+      imported={imported}
       onFocus={onFocus}
     />
   );
@@ -97,7 +113,7 @@ interface GameRowProps {
 
 export const GameRow = memo(function GameRow({ game, onFocus }: GameRowProps) {
   const { t } = useTranslation();
-  const { gameId, name, coverUrl, releaseYear, status, rating } = game;
+  const { gameId, name, coverUrl, releaseYear, status, rating, imported } = game;
   const ratingLabel = useRatingLabel();
 
   return (
@@ -114,7 +130,13 @@ export const GameRow = memo(function GameRow({ game, onFocus }: GameRowProps) {
       status={t(`library.status.${status}`)}
       rating={rating === null ? null : <Stars value={rating} label={ratingLabel(rating)} />}
       button={
-        <QuickStatus gameId={gameId} name={name} entry={{ status, rating }} onCover={false} />
+        <QuickStatus
+          gameId={gameId}
+          name={name}
+          entry={{ status, rating }}
+          onCover={false}
+          imported={imported}
+        />
       }
     />
   );

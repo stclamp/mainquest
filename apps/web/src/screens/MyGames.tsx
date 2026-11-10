@@ -28,6 +28,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { useTranslation } from "react-i18next";
 import { List, ViewColumns3, ViewGrid } from "iconoir-react";
 import { useApi } from "../auth/session.js";
+import { ImportProgress, RecentlyPlayed } from "../connections/HomeImport.js";
 import { GameCard, GameRow } from "../library/GameCard.js";
 import {
   countsOptions,
@@ -266,6 +267,7 @@ export function MyGames() {
   if (hasNoGames) {
     return (
       <Page title={t("nav.myGames")} isHome>
+        <ImportProgress />
         <ActionRow>
           <TextRouterLink to="/connections">{t("home.connectLibrary")}</TextRouterLink>
           <TextRouterLink to="/search" state={{ focusSearch: true }}>
@@ -279,6 +281,8 @@ export function MyGames() {
   return (
     <Page title={t("nav.myGames")} isHome hideTitle={Boolean(spotlight.data)}>
       <Spotlight />
+      <ImportProgress />
+      <RecentlyPlayed />
       {/* Stays through a change of view: replacing it would drop the focus on the chosen tab. */}
       {counts.isPending && list.isPending ? (
         <ListBarSkeleton />

@@ -25,6 +25,10 @@ const entry = z.object({
   note: z.string(),
   addedAt: timestamp,
   updatedAt: timestamp,
+  /** Set for a game that came from an import, at 0 minutes too. */
+  playtime: z
+    .object({ minutes: z.number().int().nonnegative(), since: z.iso.date().nullable() })
+    .nullable(),
 });
 export type LibraryEntry = z.infer<typeof entry>;
 
@@ -35,6 +39,10 @@ const listItem = z.object({
   coverUrl: z.string().nullable(),
   status: libraryStatusSchema,
   rating: ratingSchema.nullable(),
+  /** Imported play time; empty when nothing was imported or it was never played. */
+  minutes: z.number().int().positive().nullable(),
+  /** Came from an import, which brings it back unless removing it is remembered. */
+  imported: z.boolean(),
 });
 export type LibraryItem = z.infer<typeof listItem>;
 

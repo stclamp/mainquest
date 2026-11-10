@@ -1,5 +1,6 @@
 import { adminContract, authContract } from "./auth.js";
 import { catalogContract } from "./catalog.js";
+import { connectionsContract } from "./connections.js";
 import { libraryContract } from "./library.js";
 import { systemContract } from "./system.js";
 
@@ -39,6 +40,21 @@ export type {
   ViewSettings,
 } from "./library.js";
 
+export {
+  connectInput,
+  connectionProviderSchema,
+  connectionStatusSchema,
+  PROFILE_INPUT_MAX_LENGTH,
+  RECENT_GAMES_LIMIT,
+} from "./connections.js";
+export type {
+  ConnectionCard,
+  ConnectionItem,
+  ConnectionProvider,
+  ConnectionStatus,
+  RecentGame,
+} from "./connections.js";
+
 export { FAILED_JOBS_LIMIT, jobPayloads, jobTypeSchema } from "./jobs.js";
 export type { FailedJobItem, JobPayload, JobType } from "./jobs.js";
 
@@ -46,6 +62,7 @@ export const contract = {
   admin: adminContract,
   auth: authContract,
   catalog: catalogContract,
+  connections: connectionsContract,
   library: libraryContract,
   system: systemContract,
 };

@@ -11,6 +11,7 @@ import {
   GameFoot,
   GameHead,
   GameName,
+  GamePlaytime,
   GameSkeleton,
   GameStatusButton,
   GameTint,
@@ -30,6 +31,7 @@ import { useParams } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "../auth/session.js";
+import { formatDay, formatPlaytime } from "../connections/format.js";
 import { useReportSaveFailed } from "../library/SaveNotice.js";
 import { entryOptions, gameOptions } from "../library/queries.js";
 import { QuickStatus } from "../library/QuickStatus.js";
@@ -104,9 +106,10 @@ interface RemoveProps {
   name: string;
   entry: EntryState | null;
   igdbUrl: string;
+  imported: boolean;
 }
 
-function Remove({ gameId, name, entry, igdbUrl }: RemoveProps) {
+function Remove({ gameId, name, entry, igdbUrl, imported }: RemoveProps) {
   const { t } = useTranslation();
   const [isAsking, setIsAsking] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -165,6 +168,7 @@ function Remove({ gameId, name, entry, igdbUrl }: RemoveProps) {
       </GameFoot>
       <RemoveDialog
         name={name}
+        imported={imported}
         open={isAsking}
         busy={change.isPending}
         failed={failed}
@@ -222,6 +226,20 @@ function Rating({ gameId, entry }: { gameId: string; entry: EntryState | null })
       }}
       valueLabel={(value) => t("library.ratingValue", { value: number.format(value / 2) })}
       clearLabel={t("library.clearRating")}
+    />
+  );
+}
+
+function Playtime({ playtime }: { playtime: { minutes: number; since: string | null } }) {
+  const { t, i18n } = useTranslation();
+  return (
+    <GamePlaytime
+      hours={t("hours.onSteam", { hours: formatPlaytime(t, playtime.minutes) })}
+      history={
+        playtime.since === null
+          ? null
+          : t("hours.history", { date: formatDay(i18n.language, playtime.since) })
+      }
     />
   );
 }
@@ -296,7 +314,16 @@ function GameView({ gameId }: { gameId: string }) {
           {entry.data ? <Note gameId={gameId} stored={entry.data.note} /> : null}
         </GameColumn>
         <GameColumn>
-          <Remove gameId={gameId} name={name} entry={entry.data} igdbUrl={igdbUrl} />
+          {entry.data?.playtime && entry.data.playtime.minutes > 0 ? (
+            <Playtime playtime={entry.data.playtime} />
+          ) : null}
+          <Remove
+            gameId={gameId}
+            name={name}
+            entry={entry.data}
+            igdbUrl={igdbUrl}
+            imported={Boolean(entry.data?.playtime)}
+          />
         </GameColumn>
       </GameBody>
     </>

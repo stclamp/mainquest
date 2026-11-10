@@ -180,6 +180,8 @@ export const userSetting = sqliteTable("user_setting", {
     .notNull()
     .default("grid6"),
   showNames: integer("show_names", { mode: "boolean" }).notNull().default(false),
+  // IANA name, as the browser reports it. Empty until it has, and the server's own zone counts.
+  timeZone: text("time_zone"),
 });
 
 // Background work that has to survive a restart. Each type validates its own payload.
@@ -209,4 +211,88 @@ export const job = sqliteTable(
       .on(table.dedupeKey)
       .where(sql`${table.status} in ('queued', 'running')`),
   ],
+);
+
+export const CONNECTION_STATUSES = [
+  "pending",
+  "syncing",
+  "ok",
+  "private",
+  "not_found",
+  "unavailable",
+  "no_key",
+  "disconnected",
+] as const;
+
+// A disconnected row stays: the imported games and the history of hours hang on it.
+export const connection = sqliteTable(
+  "connection",
+  {
+    id: text().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    provider: text({ enum: ["steam"] }).notNull(),
+    // Unknown until a custom profile name is looked up.
+    externalId: text("external_id"),
+    profileInput: text("profile_input").notNull(),
+    displayName: text("display_name"),
+    avatarUrl: text("avatar_url"),
+    status: text({ enum: CONNECTION_STATUSES }).notNull(),
+    statusDetail: text("status_detail"),
+    syncedAt: integer("synced_at", { mode: "timestamp_ms" }),
+    // Portions of matching in the current run, for the progress shown while it lasts.
+    // The sync job that started the current run: portions left from an earlier run don't count.
+    runId: text("run_id"),
+    runTotal: integer("run_total").notNull().default(0),
+    runDone: integer("run_done").notNull().default(0),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    // One live connection per service, while earlier accounts keep their history.
+    uniqueIndex("connection_user_provider_live_idx")
+      .on(table.userId, table.provider)
+      .where(sql`${table.status} <> 'disconnected'`),
+    uniqueIndex("connection_user_provider_account_idx")
+      .on(table.userId, table.provider, table.externalId)
+      .where(sql`${table.externalId} is not null`),
+  ],
+);
+
+export const importItem = sqliteTable(
+  "import_item",
+  {
+    id: text().primaryKey(),
+    connectionId: text("connection_id")
+      .notNull()
+      .references(() => connection.id, { onDelete: "cascade" }),
+    externalId: text("external_id").notNull(),
+    name: text().notNull(),
+    minutes: integer().notNull(),
+    lastPlayedAt: integer("last_played_at", { mode: "timestamp_ms" }),
+    // `removed`: taken out of the collection by the person, so a sync must not bring it back.
+    state: text({ enum: ["pending", "matched", "unmatched", "hidden", "removed"] }).notNull(),
+    gameId: text("game_id").references(() => game.id),
+    matchedBy: text("matched_by", { enum: ["steam_id", "title", "user"] }),
+    hintDismissedAt: integer("hint_dismissed_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    uniqueIndex("import_item_connection_external_idx").on(table.connectionId, table.externalId),
+    index("import_item_game_id_idx").on(table.gameId),
+  ],
+);
+
+// Keyed by the store's ID rather than the game, so that hours keep a history before a match.
+export const playtimeSnapshot = sqliteTable(
+  "playtime_snapshot",
+  {
+    connectionId: text("connection_id")
+      .notNull()
+      .references(() => connection.id, { onDelete: "cascade" }),
+    externalId: text("external_id").notNull(),
+    // The person's own calendar day, YYYY-MM-DD.
+    date: text().notNull(),
+    minutes: integer().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.connectionId, table.externalId, table.date] })],
 );

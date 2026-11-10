@@ -23,6 +23,7 @@ import { Jobs } from "./admin/Jobs.js";
 import { ApiKeys } from "./admin/ApiKeys.js";
 import { People } from "./admin/People.js";
 import { Admin } from "./screens/Admin.js";
+import { Connections } from "./screens/Connections.js";
 import { Game } from "./screens/Game.js";
 import { Invite } from "./screens/Invite.js";
 import { Login } from "./screens/Login.js";
@@ -182,6 +183,12 @@ const resetRoute = createRoute({
   component: Reset,
 });
 
+const connectionsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/connections",
+  component: Connections,
+});
+
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings",
@@ -234,6 +241,7 @@ const routeTree = rootRoute.addChildren([
   homeRoute,
   gameRoute,
   searchRoute,
+  connectionsRoute,
   loginRoute,
   setupRoute,
   inviteRoute,
@@ -249,7 +257,6 @@ const routeTree = rootRoute.addChildren([
   adminRoute,
   sectionRoute("/diary", "diary"),
   sectionRoute("/stats", "stats"),
-  sectionRoute("/connections", "connections"),
 ]);
 
 export function createAppRouter(context: RouterContext, history?: RouterHistory) {

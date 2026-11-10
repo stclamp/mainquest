@@ -6,6 +6,7 @@ import {
   findSpotlight,
   getUserSetting,
   insertEntry,
+  insertEntryIfMissing,
   listEntries,
   setUserSetting,
   updateEntry,
@@ -16,6 +17,7 @@ import { applyEntryChange } from "@mainquest/domain";
 import type { EntryChange } from "@mainquest/domain";
 import { imageUrl } from "../catalog/service.js";
 import type { Catalog } from "../catalog/service.js";
+import type { ImportRecords } from "../connections/imports.js";
 
 const encodeCursor = (position: EntryPosition) =>
   Buffer.from(JSON.stringify([position.value, position.id])).toString("base64url");
@@ -32,7 +34,10 @@ function decodeCursor(cursor: string): EntryPosition | undefined {
   }
 }
 
-function toEntry(row: NonNullable<ReturnType<typeof findEntry>>): LibraryEntry {
+type EntryRow = NonNullable<ReturnType<typeof findEntry>>;
+type Playtime = LibraryEntry["playtime"];
+
+function toEntry(row: EntryRow, playtime: Playtime): LibraryEntry {
   return {
     gameId: row.gameId,
     status: row.status,
@@ -40,12 +45,17 @@ function toEntry(row: NonNullable<ReturnType<typeof findEntry>>): LibraryEntry {
     note: row.note,
     addedAt: row.addedAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+    playtime,
   };
 }
 
 type ListOptions = Omit<EntryListOptions, "after"> & { cursor?: string | undefined };
 
-export function createLibrary(db: Db, catalog: Pick<Catalog, "hasGame">) {
+export function createLibrary(db: Db, catalog: Pick<Catalog, "hasGame">, imports: ImportRecords) {
+  const playtimeOf = (userId: string, gameId: string): Playtime =>
+    imports.gamePlaytime(userId, gameId) ?? null;
+  const entryOf = (userId: string, row: EntryRow) => toEntry(row, playtimeOf(userId, row.gameId));
+
   return {
     /** Answers `undefined` for a cursor this server could not have issued. */
     list(userId: string, { cursor, limit, ...options }: ListOptions) {
@@ -56,6 +66,10 @@ export function createLibrary(db: Db, catalog: Pick<Catalog, "hasGame">) {
       const rows = listEntries(db, userId, { ...options, after, limit: limit + 1 });
       const page = rows.slice(0, limit);
       const last = page.at(-1);
+      const minutes = imports.minutesByGame(
+        userId,
+        page.map(({ gameId }) => gameId),
+      );
       const items: LibraryItem[] = page.map((row) => ({
         gameId: row.gameId,
         name: row.name,
@@ -63,6 +77,9 @@ export function createLibrary(db: Db, catalog: Pick<Catalog, "hasGame">) {
         coverUrl: imageUrl("covers", row.coverImageId),
         status: row.status,
         rating: row.rating,
+        // Never played says nothing worth showing, the same as not imported.
+        minutes: (minutes.get(row.gameId) ?? 0) > 0 ? (minutes.get(row.gameId) ?? null) : null,
+        imported: minutes.has(row.gameId),
       }));
 
       return {
@@ -115,7 +132,7 @@ export function createLibrary(db: Db, catalog: Pick<Catalog, "hasGame">) {
 
     entry(userId: string, gameId: string) {
       const row = findEntry(db, userId, gameId);
-      return row ? toEntry(row) : null;
+      return row ? entryOf(userId, row) : null;
     },
 
     set(userId: string, gameId: string, change: EntryChange) {
@@ -124,12 +141,18 @@ export function createLibrary(db: Db, catalog: Pick<Catalog, "hasGame">) {
 
       const next = applyEntryChange(current, change);
       if (!next) return "nothing-to-change" as const;
-      if (!current) return toEntry(insertEntry(db, userId, gameId, next, new Date()));
+      if (!current) {
+        const added = insertEntry(db, userId, gameId, next, new Date());
+        imports.onAdded(userId, gameId);
+        return entryOf(userId, added);
+      }
 
       // Choosing what is already set changes nothing, so the game keeps its place in the
       // recently changed order.
-      if (next.status === current.status && next.rating === current.rating) return toEntry(current);
-      return toEntry(updateEntry(db, userId, gameId, next, new Date()));
+      if (next.status === current.status && next.rating === current.rating) {
+        return entryOf(userId, current);
+      }
+      return entryOf(userId, updateEntry(db, userId, gameId, next, new Date()));
     },
 
     /** Answers `undefined` if the game isn't in the collection. */
@@ -139,7 +162,14 @@ export function createLibrary(db: Db, catalog: Pick<Catalog, "hasGame">) {
     },
 
     remove(userId: string, gameId: string): boolean {
-      return deleteEntry(db, userId, gameId);
+      const removed = deleteEntry(db, userId, gameId);
+      if (removed) imports.onRemoved(userId, gameId);
+      return removed;
+    },
+
+    /** Files an imported game as unsorted, or leaves it as it is if it is there already. */
+    addImported(userId: string, gameId: string): void {
+      insertEntryIfMissing(db, userId, gameId, new Date());
     },
   };
 }

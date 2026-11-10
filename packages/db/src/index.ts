@@ -17,11 +17,15 @@ export {
 export {
   account,
   authLink,
+  connection,
+  CONNECTION_STATUSES,
   game,
   gameExternalId,
+  importItem,
   instanceSetting,
   job,
   libraryEntry,
+  playtimeSnapshot,
   session,
   user,
   verification,
@@ -30,9 +34,11 @@ export type { GamePlatform } from "./schema.js";
 export {
   findGame,
   findGames,
+  findGamesByExternalIds,
   isBackgroundKnown,
   isCoverKnown,
   isLogoKnown,
+  linkExternalId,
   saveIgdbGames,
 } from "./games.js";
 export type { NewIgdbGame } from "./games.js";
@@ -43,6 +49,7 @@ export {
   findEntry,
   findSpotlight,
   insertEntry,
+  insertEntryIfMissing,
   listEntries,
   updateEntry,
   updateEntryNote,
@@ -70,6 +77,40 @@ export {
   retryFailedJob,
 } from "./jobs.js";
 export type { FailedJob, JobRow, JobStatus, NewJob } from "./jobs.js";
+export {
+  countItemsByState,
+  countMatchedPortion,
+  deleteConnection,
+  dismissRecentHints,
+  findConnection,
+  findConnectionByAccount,
+  findFirstSnapshotDate,
+  findGamePlaytime,
+  findLiveConnection,
+  insertConnection,
+  isRunLive,
+  listConnectionsToSync,
+  listPendingItems,
+  listRecentlyStarted,
+  markImportsRemoved,
+  markImportsRestored,
+  saveOwnedGames,
+  setItemMatched,
+  setItemsUnmatched,
+  sumMinutes,
+  updateConnection,
+  updateRun,
+} from "./connections.js";
+export type {
+  ConnectionProvider,
+  ConnectionRow,
+  ConnectionStatus,
+  ImportItemRow,
+  ImportState,
+  MatchedBy,
+  NewConnection,
+  OwnedGame,
+} from "./connections.js";
 export { findUserIdByEmail, hasUsers, listUsers } from "./users.js";
 export type { MigrateOptions } from "./migrate.js";
 

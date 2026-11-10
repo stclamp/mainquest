@@ -1,0 +1,101 @@
+/** A Steam profile as a person may give it: the account number, or the custom name of its address. */
+export type SteamProfile = { kind: "id"; steamId: string } | { kind: "vanity"; name: string };
+
+const STEAM_ID = /^\d{17}$/u;
+// Steam allows 2 to 32 letters, digits, dashes and underscores in a custom address.
+const VANITY = /^[\w-]{2,32}$/u;
+const PROFILE_URL =
+  /^(?:https?:\/\/)?(?:www\.)?steamcommunity\.com\/(profiles|id)\/([^/?#\s]+)\/?(?:[?#].*)?$/iu;
+
+/** Undefined when the text can't be a profile, so the person learns that before any request. */
+export function parseSteamProfile(input: string): SteamProfile | undefined {
+  const text = input.trim();
+  const url = PROFILE_URL.exec(text);
+  if (url) {
+    const [, kind = "", value = ""] = url;
+    if (kind.toLowerCase() === "profiles") {
+      return STEAM_ID.test(value) ? { kind: "id", steamId: value } : undefined;
+    }
+    return VANITY.test(value) ? { kind: "vanity", name: value } : undefined;
+  }
+  if (STEAM_ID.test(text)) return { kind: "id", steamId: text };
+  if (VANITY.test(text)) return { kind: "vanity", name: text };
+  return undefined;
+}
+
+const MARKS = /[™®©]/gu;
+const SPACES = /\s+/gu;
+
+/**
+ * Store names and catalog names differ in small ways that mean nothing: a curly apostrophe,
+ * a trademark sign, a line break at the end. Anything else is a real difference.
+ */
+export function normalizeTitle(title: string): string {
+  // The marks go first: NFKC would spell ™ out as "TM".
+  return title
+    .replace(MARKS, "")
+    .normalize("NFKC")
+    .toLowerCase()
+    .replaceAll("’", "'")
+    .replace(SPACES, " ")
+    .trim();
+}
+
+/** The one candidate whose name is the same title, or undefined when none is or several are. */
+export function pickExactTitle<T extends { name: string }>(
+  title: string,
+  candidates: T[],
+): T | undefined {
+  const wanted = normalizeTitle(title);
+  const same = candidates.filter(({ name }) => normalizeTitle(name) === wanted);
+  return same.length === 1 ? same[0] : undefined;
+}
+
+/** The calendar day `instant` falls on for someone in `timeZone`, as `YYYY-MM-DD`. */
+export function localDate(instant: Date, timeZone: string): string {
+  // Canadian English writes dates in the ISO order.
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(instant);
+}
+
+export function isTimeZone(value: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function chunk<T>(items: T[], size: number): T[][] {
+  const chunks: T[][] = [];
+  for (let start = 0; start < items.length; start += size) {
+    chunks.push(items.slice(start, start + size));
+  }
+  return chunks;
+}
+
+/** How long ago a game was started for it to still count as one being played now. */
+export const RECENT_PLAY_DAYS = 14;
+
+export interface RecentCandidate {
+  lastPlayedAt: Date | null;
+  hintDismissedAt: Date | null;
+  status: string;
+}
+
+/**
+ * Only games someone hasn't sorted yet or only meant to play: for the rest the status already
+ * says more than a launch does. Hiding the hint lasts until the game is started again.
+ */
+export function isRecentlyPlayed(game: RecentCandidate, now: Date): boolean {
+  const { lastPlayedAt, hintDismissedAt, status } = game;
+  if (lastPlayedAt === null) return false;
+  if (status !== "unsorted" && status !== "want") return false;
+  if (now.getTime() - lastPlayedAt.getTime() > RECENT_PLAY_DAYS * 24 * 60 * 60_000) return false;
+  return hintDismissedAt === null || hintDismissedAt <= lastPlayedAt;
+}
