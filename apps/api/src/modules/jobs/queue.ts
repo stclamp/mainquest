@@ -23,6 +23,8 @@ export interface JobContext {
   id: string;
   /** 1 on the first run. */
   attempt: number;
+  /** After a failure on this attempt the job is given up. */
+  maxAttempts: number;
   /** Fires when the server is shutting down; the job should stop at the next safe point. */
   signal: AbortSignal;
 }
@@ -186,6 +188,7 @@ export function createJobQueue({
       await handler(payload.data as never, {
         id: row.id,
         attempt: row.attempts,
+        maxAttempts: row.maxAttempts,
         signal: shutdown.signal,
       });
       completeJob(db, row.id, now());

@@ -6,6 +6,14 @@ import { z } from "zod";
  * again when it runs, since the row may have been written by an older version of the server.
  */
 export const jobPayloads = {
+  "library.sync": z.object({ userId: z.string(), connectionId: z.string() }),
+  "library.syncAll": z.object({}),
+  "library.match": z.object({
+    userId: z.string(),
+    connectionId: z.string(),
+    runId: z.string(),
+    itemIds: z.array(z.string()).min(1),
+  }),
   "maintenance.cleanup": z.object({}),
 };
 

@@ -210,6 +210,18 @@ describe("restarts", () => {
     ]);
   });
 
+  it("keeps a failed daily run's retry where it is, not at tomorrow's time", async () => {
+    clock = new Date(2026, 10, 10, 4, 0);
+    const jobs = createJobs({ db, now, log });
+    jobs.register("maintenance.cleanup", () => Promise.reject(new Error("disk busy")));
+    jobs.recover();
+    clock = new Date(2026, 10, 10, 4, 30);
+    await jobs.runNext();
+
+    const retry = rows().find((item) => item.status === "queued");
+    expect(retry?.runAt).toEqual(new Date(2026, 10, 10, 4, 30, 30));
+  });
+
   it("queues tomorrow's daily run after today's one", async () => {
     clock = new Date(2026, 10, 10, 4, 0);
     const jobs = createJobs({ db, now, log });

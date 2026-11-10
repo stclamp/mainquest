@@ -1,0 +1,25 @@
+import {
+  findGamePlaytime,
+  markImportsRemoved,
+  markImportsRestored,
+  sumMinutes,
+} from "@mainquest/db";
+import type { Db } from "@mainquest/db";
+
+/** What the collection needs to know about imported games, without reaching into imports itself. */
+export function createImportRecords(db: Db) {
+  return {
+    minutesByGame: (userId: string, gameIds: string[]) => sumMinutes(db, userId, gameIds),
+    gamePlaytime: (userId: string, gameId: string) => findGamePlaytime(db, userId, gameId),
+    /** The game left the collection by hand, so a sync must not put it back. */
+    onRemoved: (userId: string, gameId: string) => {
+      markImportsRemoved(db, userId, gameId);
+    },
+    /** The game came back by hand, so it counts as imported again. */
+    onAdded: (userId: string, gameId: string) => {
+      markImportsRestored(db, userId, gameId);
+    },
+  };
+}
+
+export type ImportRecords = ReturnType<typeof createImportRecords>;

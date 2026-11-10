@@ -82,3 +82,27 @@ export function isBackgroundKnown(db: Db, imageId: string): boolean {
     .get();
   return row !== undefined;
 }
+
+type Provider = (typeof gameExternalId.$inferSelect)["provider"];
+
+/** The games already known under these store IDs, by store ID. */
+export function findGamesByExternalIds(
+  db: Db,
+  provider: Provider,
+  externalIds: string[],
+): Map<string, string> {
+  if (externalIds.length === 0) return new Map();
+  const rows = db
+    .select({ externalId: gameExternalId.externalId, gameId: gameExternalId.gameId })
+    .from(gameExternalId)
+    .where(
+      and(eq(gameExternalId.provider, provider), inArray(gameExternalId.externalId, externalIds)),
+    )
+    .all();
+  return new Map(rows.map(({ externalId, gameId }) => [externalId, gameId]));
+}
+
+/** Records that a store sells `gameId` under `externalId`. A link that exists stays as it is. */
+export function linkExternalId(db: Db, gameId: string, provider: Provider, externalId: string) {
+  db.insert(gameExternalId).values({ gameId, provider, externalId }).onConflictDoNothing().run();
+}

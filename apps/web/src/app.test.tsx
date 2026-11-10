@@ -69,13 +69,20 @@ describe("addresses", () => {
   it.each([
     ["/diary", "Diary", "Diary — MainQuest"],
     ["/stats", "Statistics", "Statistics — MainQuest"],
-    ["/connections", "Connections", "Connections — MainQuest"],
   ])("opens %s directly", async (path, heading, title) => {
     await open(path);
 
     expect(await screen.findByRole("heading", { level: 1, name: heading })).toBeTruthy();
     expect(screen.getByText("This section is empty for now.")).toBeTruthy();
     expect(document.title).toBe(title);
+  });
+
+  it("opens /connections directly", async () => {
+    await open("/connections");
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Connections" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 2, name: "Steam" })).toBeTruthy();
+    expect(document.title).toBe("Connections — MainQuest");
   });
 
   it("opens /admin directly as the people in the settings", async () => {

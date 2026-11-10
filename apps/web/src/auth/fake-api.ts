@@ -21,6 +21,8 @@ export const LINK = {
   expiresAt: "2026-11-13T10:00:00.000Z",
 };
 
+export const STEAM_CARD = { provider: "steam", available: true, connection: null };
+
 export const NO_GAMES = { all: 0, unsorted: 0, playing: 0, completed: 0, want: 0, dropped: 0 };
 
 const ENTRY = {
@@ -30,6 +32,7 @@ const ENTRY = {
   note: "",
   addedAt: "2026-11-06T10:00:00.000Z",
   updatedAt: "2026-11-06T10:00:00.000Z",
+  playtime: null,
 };
 
 const GAME = {
@@ -87,6 +90,15 @@ export function createFakeApi(state: Partial<AuthState> = {}) {
       search: vi.fn(() => Promise.resolve({ games: [], state: "ok" })),
       game: vi.fn(() => Promise.resolve(GAME)),
     },
+    connections: {
+      list: vi.fn(() => Promise.resolve({ cards: [STEAM_CARD], timeZone: null })),
+      connect: vi.fn(() => Promise.resolve({})),
+      sync: vi.fn(() => Promise.resolve({})),
+      disconnect: vi.fn(() => Promise.resolve({})),
+      setTimeZone: vi.fn(() => Promise.resolve({})),
+      recentlyPlayed: vi.fn(() => Promise.resolve({ games: [] as unknown[], more: 0 })),
+      dismissRecent: vi.fn(() => Promise.resolve({})),
+    },
     library: {
       list: vi.fn(() => Promise.resolve({ items: [] as unknown[], nextCursor: null })),
       counts: vi.fn(() => Promise.resolve(NO_GAMES)),
@@ -104,6 +116,9 @@ export function createFakeApi(state: Partial<AuthState> = {}) {
       jobs: { [K in keyof ApiClient["admin"]["jobs"]]: Mock<(input?: never) => Promise<unknown>> };
     };
     catalog: { [K in keyof ApiClient["catalog"]]: Mock<() => Promise<unknown>> };
+    connections: {
+      [K in keyof ApiClient["connections"]]: Mock<(input?: never) => Promise<unknown>>;
+    };
     library: { [K in keyof ApiClient["library"]]: Mock<(input?: never) => Promise<unknown>> };
   };
 }

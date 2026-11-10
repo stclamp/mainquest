@@ -178,6 +178,25 @@ export function updateEntryNote(
   return changes > 0;
 }
 
+/**
+ * Files an imported game as unsorted, unless it is in the collection already: what the person
+ * set there stays, and so does its place in the recently changed order.
+ */
+export function insertEntryIfMissing(db: Db, userId: string, gameId: string, now: Date): void {
+  db.insert(libraryEntry)
+    .values({
+      id: randomUUIDv7(),
+      userId,
+      gameId,
+      status: "unsorted",
+      rating: null,
+      addedAt: now,
+      updatedAt: now,
+    })
+    .onConflictDoNothing()
+    .run();
+}
+
 /** Answers with whether the game was in the collection at all. */
 export function deleteEntry(db: Db, userId: string, gameId: string): boolean {
   return db.delete(libraryEntry).where(ownEntry(userId, gameId)).run().changes > 0;

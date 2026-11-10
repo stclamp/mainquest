@@ -19,7 +19,8 @@ const PENDING: JobStatus[] = ["queued", "running"];
 
 /**
  * Adds a job, or returns the ID of the pending one holding the same dedupe key, so that
- * pressing a button twice or restarting the server never queues the same work twice.
+ * pressing a button twice or restarting the server never queues the same work twice. Asking
+ * for it sooner brings the waiting one forward: a retry pausing after a failure then runs now.
  */
 export function insertJob(db: Db, values: NewJob, now: Date): string {
   return db.transaction((tx) => {
@@ -29,7 +30,15 @@ export function insertJob(db: Db, values: NewJob, now: Date): string {
         .from(job)
         .where(and(eq(job.dedupeKey, values.dedupeKey), inArray(job.status, PENDING)))
         .get();
-      if (existing) return existing.id;
+      if (existing) {
+        tx.update(job)
+          .set({ runAt: values.runAt })
+          .where(
+            and(eq(job.id, existing.id), eq(job.status, "queued"), gt(job.runAt, values.runAt)),
+          )
+          .run();
+        return existing.id;
+      }
     }
     const id = randomUUIDv7();
     tx.insert(job)

@@ -1,4 +1,16 @@
 export { AppFrame, AppMain } from "./AppFrame.js";
+export {
+  ConnectionsColumn,
+  CoverHours,
+  ImportLine,
+  ProfileLine,
+  ProfilePicture,
+  Progress,
+  ProgressText,
+  RecentGame,
+  RecentGames,
+  SmallButton,
+} from "./Connections.js";
 export { Dialog, DialogActions, DialogList, DialogListButton } from "./Dialog.js";
 export { Skeleton } from "./Rows.js";
 export {
@@ -58,6 +70,7 @@ export {
   GameFoot,
   GameHead,
   GameName,
+  GamePlaytime,
   GameSkeleton,
   GameStatusButton,
   GameTint,

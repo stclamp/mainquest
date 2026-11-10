@@ -71,6 +71,19 @@ export function createKeyStore({ db, appSecret, environment }: KeyStoreOptions) 
       }
     },
 
+    /** An unreadable stored key counts as none, the same as for IGDB. */
+    steam(): string | undefined {
+      if (environment.steamApiKey !== undefined) return environment.steamApiKey;
+      const [name] = SETTINGS.steam;
+      const stored = getSetting(db, name);
+      if (stored === undefined) return undefined;
+      try {
+        return cipher.decrypt(name, stored);
+      } catch {
+        return undefined;
+      }
+    },
+
     /** Every key value the server knows, so that text bound for logs can be cleaned of them. */
     secrets(): string[] {
       const values = [

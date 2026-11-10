@@ -23,11 +23,19 @@ export function deleteSetting(db: Db, key: string): void {
 
 export type UserSetting = Omit<typeof userSetting.$inferSelect, "userId">;
 
-const DEFAULT_USER_SETTING: UserSetting = { libraryView: "grid6", showNames: false };
+const DEFAULT_USER_SETTING: UserSetting = {
+  libraryView: "grid6",
+  showNames: false,
+  timeZone: null,
+};
 
 export function getUserSetting(db: Db, userId: string): UserSetting {
   const row = db
-    .select({ libraryView: userSetting.libraryView, showNames: userSetting.showNames })
+    .select({
+      libraryView: userSetting.libraryView,
+      showNames: userSetting.showNames,
+      timeZone: userSetting.timeZone,
+    })
     .from(userSetting)
     .where(eq(userSetting.userId, userId))
     .get();

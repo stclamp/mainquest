@@ -16,6 +16,10 @@ import { createAuthService } from "./modules/auth/service.js";
 import { createImageStore } from "./modules/catalog/images.js";
 import { catalogRouter } from "./modules/catalog/router.js";
 import { createCatalog } from "./modules/catalog/service.js";
+import { createAvatarStore } from "./modules/connections/avatars.js";
+import { createImportRecords } from "./modules/connections/imports.js";
+import { connectionsRouter } from "./modules/connections/router.js";
+import { createConnections, NIGHTLY_SYNC_TIME } from "./modules/connections/service.js";
 import { createJobs } from "./modules/jobs/index.js";
 import type { Jobs } from "./modules/jobs/index.js";
 import { libraryRouter } from "./modules/library/router.js";
@@ -23,6 +27,7 @@ import { createLibrary } from "./modules/library/service.js";
 import { systemRouter } from "./modules/system/router.js";
 import type { RequestContext } from "./orpc.js";
 import type { Fetch } from "./providers/key-check.js";
+import type { Pace } from "./providers/steam.js";
 import { securityHeaders } from "./security-headers.js";
 import { serveWeb } from "./web.js";
 import { IMAGE_FORMATS } from "./providers/igdb-images.js";
@@ -35,6 +40,7 @@ const router = {
   admin: adminRouter,
   auth: authRouter,
   catalog: catalogRouter,
+  connections: connectionsRouter,
   library: libraryRouter,
   system: systemRouter,
 };
@@ -68,6 +74,11 @@ export interface AppOptions {
   environmentKeys?: EnvironmentKeys;
   /** How the server reaches outside services. */
   fetch?: Fetch;
+  /** Replaced in tests, which shouldn't sit out Valve's rate limit. */
+  steamPace?: Pace;
+  now?: () => Date;
+  /** The zone of people whose browser hasn't reported one yet. */
+  serverTimeZone?: string;
 }
 
 export interface Server {
@@ -88,15 +99,37 @@ export function createServer({
   webDir,
   environmentKeys = {},
   fetch = globalThis.fetch.bind(globalThis),
+  steamPace,
+  now,
+  serverTimeZone,
 }: AppOptions): Server {
   const app = new Hono();
   const auth = createAuthService({ db, secret: appSecret, baseUrl: appUrl });
   const limits = createLimits();
   const keys = createKeyStore({ db, appSecret, environment: environmentKeys });
   const catalog = createCatalog({ db, keys, fetch });
-  const library = createLibrary(db, catalog);
+  const library = createLibrary(db, catalog, createImportRecords(db));
   const images = createImageStore({ dataDir, fetch });
-  const jobs = createJobs({ db, secrets: () => keys.secrets() });
+  const jobs = createJobs({ db, secrets: () => keys.secrets(), ...(now ? { now } : {}) });
+  const connections = createConnections({
+    db,
+    keys,
+    catalog,
+    library,
+    jobs,
+    avatars: createAvatarStore(dataDir, fetch),
+    fetch,
+    steamPace,
+    ...(now ? { now } : {}),
+    ...(serverTimeZone === undefined ? {} : { serverTimeZone }),
+  });
+  jobs.register("library.sync", (payload, job) => connections.sync(payload, job));
+  jobs.register("library.match", (payload, job) => connections.match(payload, job));
+  jobs.register("library.syncAll", () => {
+    connections.syncAll();
+    return Promise.resolve();
+  });
+  jobs.daily("library.syncAll", {}, NIGHTLY_SYNC_TIME);
   const allowedOrigin = new URL(appUrl).origin;
 
   app.use("*", securityHeaders(appUrl));
@@ -143,6 +176,19 @@ export function createServer({
     return new Response(new Uint8Array(bytes), { headers: responseHeaders });
   });
 
+  // A file again, and only ever the asker's own connection.
+  app.get(`${API_PREFIX}/connections/avatar/:id`, async (c) => {
+    const responseHeaders = new Headers();
+    const session = await auth.getSession(c.req.raw.headers, responseHeaders);
+    if (!session) return c.json({ code: "UNAUTHORIZED", status: 401 }, 401);
+    const bytes = await connections.avatar(session.user.id, c.req.param("id"));
+    if (bytes === undefined) return c.notFound();
+    responseHeaders.set("content-type", "image/jpeg");
+    // The address carries the picture's hash, so a new avatar gets a new address.
+    responseHeaders.set("cache-control", "private, max-age=31536000, immutable");
+    return new Response(new Uint8Array(bytes), { headers: responseHeaders });
+  });
+
   app.all(`${API_PREFIX}/*`, async (c) => {
     const responseHeaders = new Headers();
     const { matched, response } = await handler.handle(c.req.raw, {
@@ -153,6 +199,7 @@ export function createServer({
         limits,
         keys,
         catalog,
+        connections,
         library,
         jobs,
         appUrl,

@@ -119,6 +119,11 @@
   white-space: nowrap;
 }
 
+.richValue {
+  min-width: 0;
+  font-size: var(--font-18);
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -315,7 +320,8 @@
     font-size: var(--font-13);
   }
 
-  .value {
+  .value,
+  .richValue {
     grid-area: value;
     font-size: var(--font-15);
   }
