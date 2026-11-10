@@ -1,5 +1,6 @@
 import { randomUUIDv7 } from "node:crypto";
 import { and, eq, gte, inArray, isNotNull, min, ne, notInArray, or, sql, sum } from "drizzle-orm";
+import type { AnyColumn } from "drizzle-orm";
 import type { Db } from "./client.js";
 import { connection, game, importItem, libraryEntry, playtimeSnapshot } from "./schema.js";
 
@@ -238,11 +239,23 @@ export function listPendingItems(db: Db, userId: string, connectionId: string, i
     .all();
 }
 
-const ownItems = (userId: string) =>
+const ownItems = (userId: string | AnyColumn) =>
   inArray(
     importItem.connectionId,
     sql`(select ${connection.id} from ${connection} where ${connection.userId} = ${userId})`,
   );
+
+/** The items whose hours count for a game: one rule for the hours shown and for the order. */
+const countedItems = (userId: string | AnyColumn) =>
+  and(ownItems(userId), eq(importItem.state, "matched"));
+
+/**
+ * A game's hours inside a query of the collection, for ordering by them. Never played gives
+ * null, the same as not imported.
+ */
+export const playedMinutes = (userId: AnyColumn, gameId: AnyColumn) =>
+  sql<number | null>`(select nullif(sum(${importItem.minutes}), 0) from ${importItem}
+    where ${countedItems(userId)} and ${importItem.gameId} = ${gameId})`;
 
 export function setItemMatched(
   db: Db,
@@ -287,9 +300,7 @@ export function sumMinutes(db: Db, userId: string, gameIds: string[]): Map<strin
   const rows = db
     .select({ gameId: importItem.gameId, minutes: sum(importItem.minutes).mapWith(Number) })
     .from(importItem)
-    .where(
-      and(ownItems(userId), inArray(importItem.gameId, gameIds), eq(importItem.state, "matched")),
-    )
+    .where(and(countedItems(userId), inArray(importItem.gameId, gameIds)))
     .groupBy(importItem.gameId)
     .all();
   return new Map(

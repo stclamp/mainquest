@@ -1,11 +1,17 @@
 import { randomUUIDv7 } from "node:crypto";
-import { game, libraryEntry } from "@mainquest/db";
+import { connection, game, importItem, libraryEntry } from "@mainquest/db";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createTestServer } from "../../test-server.js";
 import type { TestServer } from "../../test-server.js";
 
 interface ListBody {
-  items: { gameId: string; name: string; status: string; rating: number | null }[];
+  items: {
+    gameId: string;
+    name: string;
+    status: string;
+    rating: number | null;
+    minutes: number | null;
+  }[];
   nextCursor: string | null;
 }
 
@@ -514,6 +520,123 @@ describe("bulk changes", () => {
     await bulkRemove({ selection: { ids: [ids.Celeste] } }, otherCookie);
 
     expect(await statuses()).toMatchObject({ Celeste: "unsorted", "Portal 2": "playing" });
+  });
+});
+
+describe("sorting by play time", () => {
+  let appId = 0;
+
+  function addConnection(userId: string, status: "ok" | "disconnected" = "ok") {
+    const id = randomUUIDv7();
+    server.db
+      .insert(connection)
+      .values({
+        id,
+        userId,
+        provider: "steam",
+        externalId: id,
+        profileInput: "someone",
+        status,
+        createdAt: new Date(),
+      })
+      .run();
+    return id;
+  }
+
+  function addHours(connectionId: string, gameId: string, minutes: number, state = "matched") {
+    appId += 1;
+    server.db
+      .insert(importItem)
+      .values({
+        id: randomUUIDv7(),
+        connectionId,
+        externalId: String(appId),
+        name: "From Steam",
+        minutes,
+        state: state as "matched",
+        gameId,
+      })
+      .run();
+  }
+
+  it("puts the most played first, and games without hours last", async () => {
+    const steam = addConnection(adminId);
+    for (const [name, minutes] of [
+      ["Celeste", 40],
+      ["Hades", 3000],
+      ["Never played", 0],
+      ["Portal 2", 600],
+    ] as const) {
+      const gameId = addGame(name);
+      addEntry(adminId, gameId);
+      addHours(steam, gameId, minutes);
+    }
+    addEntry(adminId, addGame("Added by hand"));
+
+    const order = await names("?sort=playtime");
+    expect(order.slice(0, 3)).toEqual(["Hades", "Portal 2", "Celeste"]);
+    expect(order.slice(3).sort()).toEqual(["Added by hand", "Never played"]);
+
+    // The same order under a filter: Celeste and Hades move to Playing.
+    const byName = (await list("?sort=name")).items;
+    for (const name of ["Celeste", "Hades"]) {
+      const gameId = byName.find((item) => item.name === name)?.gameId;
+      await set({ gameId, status: "playing" });
+    }
+    expect(await names("?sort=playtime&status=playing")).toEqual(["Hades", "Celeste"]);
+  });
+
+  it("adds up the hours of every account, and leaves out what was removed", async () => {
+    const before = addConnection(adminId, "disconnected");
+    const now = addConnection(adminId);
+    const both = addGame("Both accounts");
+    const one = addGame("One account");
+    for (const gameId of [both, one]) addEntry(adminId, gameId);
+    addHours(before, both, 300);
+    addHours(now, both, 300);
+    addHours(now, one, 500);
+    addHours(now, one, 900, "removed");
+
+    expect(await names("?sort=playtime")).toEqual(["Both accounts", "One account"]);
+  });
+
+  it("counts only the person's own hours", async () => {
+    const { id: otherId } = await server.createMember(cookie);
+    const mine = addGame("Mine");
+    const theirs = addGame("Theirs");
+    for (const gameId of [mine, theirs]) addEntry(adminId, gameId);
+    addHours(addConnection(adminId), mine, 60);
+    addHours(addConnection(otherId), theirs, 6000);
+
+    expect(await names("?sort=playtime")).toEqual(["Mine", "Theirs"]);
+  });
+
+  it("pages through 250 games without repeating or losing one", async () => {
+    const steam = addConnection(adminId);
+    for (let index = 0; index < 250; index += 1) {
+      const gameId = addGame(`Game ${String(index)}`);
+      addEntry(adminId, gameId);
+      // Many share their hours, every tenth was never played and every seventh has no import.
+      if (index % 7 !== 0) addHours(steam, gameId, (index % 10) * 60);
+    }
+
+    const seen: string[] = [];
+    const minutes: (number | null)[] = [];
+    let cursor: string | null = null;
+    do {
+      const query = `?sort=playtime${cursor === null ? "" : `&cursor=${cursor}`}`;
+      const page = await list(query);
+      seen.push(...page.items.map(({ gameId }) => gameId));
+      minutes.push(...page.items.map((item) => item.minutes));
+      cursor = page.nextCursor;
+    } while (cursor !== null);
+
+    expect(seen).toHaveLength(250);
+    expect(new Set(seen).size).toBe(250);
+    // Falling across page boundaries too, with every game without hours at the end.
+    const played = minutes.filter((value) => value !== null);
+    expect(played).toEqual([...played].sort((a, b) => b - a));
+    expect(minutes.slice(played.length).every((value) => value === null)).toBe(true);
   });
 });
 

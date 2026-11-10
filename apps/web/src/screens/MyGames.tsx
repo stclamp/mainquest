@@ -52,7 +52,7 @@ import {
 import { Page } from "./Page.js";
 
 const FILTERS = ["playing", "completed", "want", "dropped"] as const;
-const SORTS: LibrarySort[] = ["recent", "name", "rating", "year", "added"];
+const SORTS: LibrarySort[] = ["recent", "name", "rating", "playtime", "year", "added"];
 const DEFAULT_SORT: LibrarySort = "recent";
 const PAGE_SKELETON_COVERS = 12;
 const ROW_SKELETON_COVERS = 8;

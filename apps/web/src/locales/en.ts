@@ -140,6 +140,7 @@ export const en = {
       recent: "Recently changed",
       name: "Title",
       rating: "Rating",
+      playtime: "Play time",
       year: "Release year",
       added: "Date added",
     },

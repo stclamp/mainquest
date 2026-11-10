@@ -2,10 +2,11 @@ import { randomUUIDv7 } from "node:crypto";
 import { and, count, desc, eq, inArray, isNotNull, ne, notInArray, or, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 import type { Db } from "./client.js";
+import { playedMinutes } from "./connections.js";
 import { game, libraryEntry } from "./schema.js";
 
 type Status = (typeof libraryEntry.$inferSelect)["status"];
-type Sort = "recent" | "name" | "rating" | "year" | "added";
+type Sort = "recent" | "name" | "rating" | "playtime" | "year" | "added";
 
 export interface EntryFields {
   status: Status;
@@ -30,6 +31,8 @@ const SORTS: Record<Sort, { key: SQL; ascending: boolean }> = {
   recent: { key: sql`${libraryEntry.updatedAt}`, ascending: false },
   name: { key: sql`title_sort_key(${game.name})`, ascending: true },
   rating: { key: sql`${libraryEntry.rating}`, ascending: false },
+  // The same hours as under a cover. Never played counts as no hours, so it goes last.
+  playtime: { key: playedMinutes(libraryEntry.userId, libraryEntry.gameId), ascending: false },
   year: { key: sql`${game.releaseYear}`, ascending: false },
   added: { key: sql`${libraryEntry.addedAt}`, ascending: false },
 };
