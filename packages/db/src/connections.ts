@@ -351,6 +351,27 @@ export function countItemsByState(db: Db, userId: string, connectionId: string) 
   >;
 }
 
+/**
+ * Games, not store entries: several editions of one game in Steam land on a single game in the
+ * library, and the card should agree with what the person sees there.
+ */
+export function countMatchedGames(db: Db, userId: string, connectionId: string): number {
+  return (
+    db
+      .select({ total: sql<number>`count(distinct ${importItem.gameId})` })
+      .from(importItem)
+      .innerJoin(connection, eq(connection.id, importItem.connectionId))
+      .where(
+        and(
+          eq(connection.userId, userId),
+          eq(importItem.connectionId, connectionId),
+          eq(importItem.state, "matched"),
+        ),
+      )
+      .get()?.total ?? 0
+  );
+}
+
 export function findFirstSnapshotDate(db: Db, userId: string, connectionId: string) {
   return (
     db

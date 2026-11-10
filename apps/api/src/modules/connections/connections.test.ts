@@ -382,6 +382,19 @@ describe("the import", () => {
     ]);
   });
 
+  it("counts two Steam editions of one game as one game", async () => {
+    steam.owned[STEAM_ID] = [
+      owned(292030, "The Witcher 3: Wild Hunt", 600),
+      owned(499450, "The Witcher 3: Wild Hunt GOTY", 30),
+    ];
+    await connect(STEAM_ID);
+    await runJobs();
+
+    expect(items().filter((item) => item.state === "matched")).toHaveLength(2);
+    expect(await libraryItems()).toHaveLength(1);
+    expect((await card()).connection).toMatchObject({ gameCount: 1, unmatchedCount: 0 });
+  });
+
   it("matches by known link, by IGDB's Steam link and by exact title", async () => {
     // Known before: another person's import already linked it.
     const known = randomUUIDv7();

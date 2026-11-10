@@ -8,6 +8,7 @@ import type {
 import {
   bindItem,
   countItemsByState,
+  countMatchedGames,
   countMatchedPortion,
   deleteConnection,
   dismissRecentHints,
@@ -129,7 +130,7 @@ export function createConnections({
       syncedAt: row.syncedAt?.toISOString() ?? null,
       // Counted in games rather than portions of work: that is what the person can check.
       progress: running ? { done: total - (counts.pending ?? 0), total } : null,
-      gameCount: counts.matched ?? 0,
+      gameCount: countMatchedGames(db, userId, row.id),
       unmatchedCount: counts.unmatched ?? 0,
       firstSnapshotDate: findFirstSnapshotDate(db, userId, row.id),
     };
