@@ -32,7 +32,7 @@ export function Login() {
         }
         if (error instanceof ORPCError && error.code === "TOO_MANY_ATTEMPTS") {
           const { retryAfterSeconds } = error.data as { retryAfterSeconds: number };
-          return { text: t("login.tooMany", { count: Math.ceil(retryAfterSeconds / 60) }) };
+          return { text: t("form.tooMany", { count: Math.ceil(retryAfterSeconds / 60) }) };
         }
         throw error;
       }

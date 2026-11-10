@@ -201,7 +201,7 @@ describe("the sign-in screen", () => {
 
     expect(
       await screen.findByText(
-        (ru.login as Record<string, string>).tooMany_many?.replace("{{count}}", "5") ?? "",
+        (ru.form as Record<string, string>).tooMany_many?.replace("{{count}}", "5") ?? "",
       ),
     ).toBeTruthy();
   });
@@ -579,6 +579,32 @@ describe("settings", () => {
 
     expect(await form.findByText("Wrong password.")).toBeTruthy();
     expect(document.activeElement).toBe(form.getByLabelText("Current password"));
+  });
+
+  it("says how long to wait after too many wrong passwords", async () => {
+    const api = createFakeApi({ user: ADMIN });
+    api.auth.changePassword.mockRejectedValue(
+      refused("TOO_MANY_ATTEMPTS", { retryAfterSeconds: 14 * 60 + 1 }),
+    );
+    const { user } = await openSettings(api);
+    const form = await change(user, "Password");
+
+    await user.type(form.getByLabelText("Current password"), "wrong");
+    await user.type(form.getByLabelText("New password"), "a new password{Enter}");
+
+    expect(await form.findByText("Too many attempts. Try again in 15 minutes.")).toBeTruthy();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("says how long to wait when changing the email too", async () => {
+    const api = createFakeApi({ user: ADMIN });
+    api.auth.changeEmail.mockRejectedValue(refused("TOO_MANY_ATTEMPTS", { retryAfterSeconds: 60 }));
+    const { user } = await openSettings(api);
+    const form = await change(user, "Email");
+
+    await user.type(form.getByLabelText("Current password"), "password{Enter}");
+
+    expect(await form.findByText("Too many attempts. Try again in 1 minute.")).toBeTruthy();
   });
 
   it("changes the password and closes the window", async () => {

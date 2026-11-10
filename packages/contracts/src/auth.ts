@@ -57,6 +57,11 @@ const keyErrors = { INVALID_KEY: { status: 400 }, KEY_IN_ENVIRONMENT: { status: 
 
 const empty = z.object({});
 
+const tooManyAttempts = {
+  status: 429,
+  data: z.object({ retryAfterSeconds: z.number().int().positive() }),
+} as const;
+
 export const authContract = {
   state: oc.route({ method: "GET", path: "/auth/state" }).output(
     z.object({
@@ -70,10 +75,7 @@ export const authContract = {
     .output(sessionUser)
     .errors({
       INVALID_CREDENTIALS: { status: 401 },
-      TOO_MANY_ATTEMPTS: {
-        status: 429,
-        data: z.object({ retryAfterSeconds: z.number().int().positive() }),
-      },
+      TOO_MANY_ATTEMPTS: tooManyAttempts,
     }),
   signOut: oc.route({ method: "POST", path: "/auth/sign-out" }).output(empty),
   createFirstAdmin: oc
@@ -112,12 +114,16 @@ export const authContract = {
     .route({ method: "POST", path: "/auth/email" })
     .input(changeEmailInput)
     .output(sessionUser)
-    .errors({ WRONG_PASSWORD: { status: 400 }, EMAIL_TAKEN: { status: 409 } }),
+    .errors({
+      WRONG_PASSWORD: { status: 400 },
+      EMAIL_TAKEN: { status: 409 },
+      TOO_MANY_ATTEMPTS: tooManyAttempts,
+    }),
   changePassword: oc
     .route({ method: "POST", path: "/auth/password" })
     .input(changePasswordInput)
     .output(empty)
-    .errors({ WRONG_PASSWORD: { status: 400 } }),
+    .errors({ WRONG_PASSWORD: { status: 400 }, TOO_MANY_ATTEMPTS: tooManyAttempts }),
 };
 
 export const adminContract = {
