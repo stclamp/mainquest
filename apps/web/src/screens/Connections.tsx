@@ -176,7 +176,9 @@ function ConnectedSteam({ connection }: { connection: ConnectionItem }) {
     },
   });
   const importing = isImporting(connection);
-  const name = connection.displayName ?? connection.profile;
+  // Steam sends the name a few seconds after connecting; until then the raw
+  // link would show, with its "h" as the picture letter.
+  const name = connection.displayName ?? t("connections.unnamedProfile");
   const text = gamesText(t, connection);
   const updated = [
     connection.syncedAt === null
@@ -198,7 +200,12 @@ function ConnectedSteam({ connection }: { connection: ConnectionItem }) {
           label={t("connections.profile")}
           value={
             <ProfileLine
-              picture={<ProfilePicture src={connection.avatarUrl} name={name} />}
+              picture={
+                <ProfilePicture
+                  src={connection.avatarUrl}
+                  name={connection.displayName ?? t("connections.steam")}
+                />
+              }
               name={name}
             />
           }

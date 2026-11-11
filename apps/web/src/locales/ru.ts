@@ -36,6 +36,7 @@ const strings = {
     title: "Подключения",
     steam: "Steam",
     profile: "Профиль",
+    unnamedProfile: "Профиль Steam",
     games: "Игры",
     updated: "Обновлено",
     profileLabel: "Ссылка на профиль Steam",
