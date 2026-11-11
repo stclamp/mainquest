@@ -18,7 +18,7 @@ const DOWNLOAD_TIMEOUT_MS = 10_000;
 const MAX_BYTES = 5 * 1024 * 1024;
 export const MAX_DOWNLOADS = 4;
 
-function createSlots(size: number) {
+export function createSlots(size: number) {
   let free = size;
   const waiting: (() => void)[] = [];
 

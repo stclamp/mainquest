@@ -1,5 +1,10 @@
 import { durationMinutes } from "@mainquest/domain";
-import type { PsnPlayedTitle, PsnTrophySet, TrophyCounts } from "@mainquest/domain";
+import type {
+  AchievementLanguage,
+  PsnPlayedTitle,
+  PsnTrophySet,
+  TrophyCounts,
+} from "@mainquest/domain";
 import { KEY_CHECK_TIMEOUT_MS } from "./key-check.js";
 import type { Fetch, KeyCheck } from "./key-check.js";
 import { createPacer } from "./pacer.js";
@@ -20,6 +25,7 @@ const SCOPE = "psn:mobile.v2.core psn:clientapp";
 const PROFILE_URL = "https://us-prof.np.community.playstation.net/userProfile/v1/users";
 const GAMES_URL = "https://m.np.playstation.com/api/gamelist/v2/users";
 const TROPHIES_URL = "https://m.np.playstation.com/api/trophy/v1/users";
+const SETS_URL = "https://m.np.playstation.com/api/trophy/v1/npCommunicationIds";
 
 const REQUEST_TIMEOUT_MS = 10_000;
 // Sony publishes no limit and bans accounts that ask too much: one call every two seconds,
@@ -71,6 +77,10 @@ interface RawPlayedTitle {
 
 interface RawTrophyTitle {
   npCommunicationId?: string;
+  npServiceName?: string;
+  trophySetVersion?: string;
+  hasTrophyGroups?: boolean;
+  lastUpdatedDateTime?: string;
   trophyTitleName?: string;
   trophyTitlePlatform?: string;
   progress?: number;
@@ -91,6 +101,10 @@ function toTrophySet(raw: RawTrophyTitle): PsnTrophySet | undefined {
     setId: raw.npCommunicationId,
     name: (raw.trophyTitleName ?? raw.npCommunicationId).trim(),
     platform: raw.trophyTitlePlatform ?? "",
+    service: raw.npServiceName ?? "trophy",
+    version: raw.trophySetVersion ?? "",
+    hasGroups: raw.hasTrophyGroups ?? false,
+    updatedAt: raw.lastUpdatedDateTime ?? null,
     progress: raw.progress ?? 0,
     earned: counts(raw.earnedTrophies),
     defined: counts(raw.definedTrophies),
@@ -107,6 +121,83 @@ function toPlayedTitle(raw: RawPlayedTitle): PsnPlayedTitle | undefined {
     name: (raw.name ?? raw.titleId).trim(),
     minutes: raw.playDuration === undefined ? 0 : durationMinutes(raw.playDuration),
     lastPlayedAt: lastPlayed && !Number.isNaN(lastPlayed.getTime()) ? lastPlayed : null,
+  };
+}
+
+export interface PsnSetRef {
+  setId: string;
+  service: string;
+}
+
+export interface PsnTrophyDefinition {
+  trophyId: number;
+  groupId: string;
+  type: string;
+  hidden: boolean;
+  name: string;
+  detail: string;
+  iconUrl: string | null;
+}
+
+export interface PsnTrophyGroup {
+  groupId: string;
+  name: string;
+}
+
+export interface PsnEarnedTrophy {
+  trophyId: number;
+  earned: boolean;
+  /** Sony may leave the date out, as for some trophies synced long ago. */
+  earnedAt: Date | null;
+  /** The share of all players who have it, in percent; Sony leaves it out for some old sets. */
+  rate: number | null;
+}
+
+interface RawTrophy {
+  trophyId?: number;
+  trophyGroupId?: string;
+  trophyType?: string;
+  trophyHidden?: boolean;
+  trophyName?: string;
+  trophyDetail?: string;
+  trophyIconUrl?: string;
+}
+
+interface RawEarnedTrophy {
+  trophyId?: number;
+  earned?: boolean;
+  earnedDateTime?: string;
+  trophyEarnedRate?: string;
+}
+
+const LOCALES: Record<AchievementLanguage, string> = { en: "en-US", ru: "ru-RU" };
+
+// Sony keeps PS5 sets apart from older ones and wants to be told which kind is asked about.
+const service = ({ service: name }: PsnSetRef) =>
+  new URLSearchParams({ npServiceName: name }).toString();
+
+function toDefinition(raw: RawTrophy): PsnTrophyDefinition | undefined {
+  if (raw.trophyId === undefined) return undefined;
+  return {
+    trophyId: raw.trophyId,
+    groupId: raw.trophyGroupId ?? "default",
+    type: raw.trophyType ?? "bronze",
+    hidden: raw.trophyHidden ?? false,
+    name: (raw.trophyName ?? "").trim(),
+    detail: (raw.trophyDetail ?? "").trim(),
+    iconUrl: raw.trophyIconUrl ?? null,
+  };
+}
+
+function toEarned(raw: RawEarnedTrophy): PsnEarnedTrophy | undefined {
+  if (raw.trophyId === undefined) return undefined;
+  const at = raw.earned && raw.earnedDateTime ? new Date(raw.earnedDateTime) : null;
+  const rate = raw.trophyEarnedRate === undefined ? NaN : Number(raw.trophyEarnedRate);
+  return {
+    trophyId: raw.trophyId,
+    earned: raw.earned ?? false,
+    earnedAt: at && !Number.isNaN(at.getTime()) ? at : null,
+    rate: Number.isFinite(rate) ? rate : null,
   };
 }
 
@@ -130,12 +221,15 @@ export function createPsnClient(
   fetch: Fetch,
   wait: Pace = pace,
   now: () => number = () => Date.now(),
+  /** Told of every request about to go to Sony, sign-ins included, for the server's daily count. */
+  onRequest: () => void = () => undefined,
 ) {
   // Kept in memory only: after a restart the server signs in again with the NPSSO token.
   let tokens: (Tokens & { npsso: string }) | undefined;
 
   async function send(url: string | URL, init: RequestInit, signal?: AbortSignal) {
     await wait(signal);
+    onRequest();
     const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
     try {
       return await fetch(url, {
@@ -210,9 +304,11 @@ export function createPsnClient(
   }
 
   /** The answer's body, or the status Sony gave instead. */
-  async function get(npsso: string, url: string, signal?: AbortSignal) {
+  async function get(npsso: string, url: string, signal?: AbortSignal, language?: string) {
     const token = await accessToken(npsso, signal);
-    const response = await send(url, { headers: { Authorization: `Bearer ${token}` } }, signal);
+    const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+    if (language !== undefined) headers["Accept-Language"] = language;
+    const response = await send(url, { headers }, signal);
     // The hour can end early, when the account signs in elsewhere.
     if (response.status === 401) {
       tokens = undefined;
@@ -344,6 +440,64 @@ export function createPsnClient(
             : [[npTitleId, trophyTitles.flatMap(({ npCommunicationId: id }) => id ?? [])]],
         ),
       );
+    },
+
+    /** The trophies of a set as anyone sees them, in one language. The same for every player. */
+    async trophyDefinitions(
+      npsso: string,
+      set: PsnSetRef,
+      language: AchievementLanguage,
+      signal?: AbortSignal,
+    ): Promise<PsnTrophyDefinition[]> {
+      const { status, body } = await get(
+        npsso,
+        `${SETS_URL}/${encodeURIComponent(set.setId)}/trophyGroups/all/trophies?${service(set)}`,
+        signal,
+        LOCALES[language],
+      );
+      if (status !== 200) throw new PsnError(String(status));
+      const trophies = (body as { trophies?: RawTrophy[] }).trophies ?? [];
+      return trophies.flatMap((raw) => toDefinition(raw) ?? []);
+    },
+
+    /** The names of a set's groups — the game itself and each expansion — in one language. */
+    async trophyGroups(
+      npsso: string,
+      set: PsnSetRef,
+      language: AchievementLanguage,
+      signal?: AbortSignal,
+    ): Promise<PsnTrophyGroup[]> {
+      const { status, body } = await get(
+        npsso,
+        `${SETS_URL}/${encodeURIComponent(set.setId)}/trophyGroups?${service(set)}`,
+        signal,
+        LOCALES[language],
+      );
+      if (status !== 200) throw new PsnError(String(status));
+      const groups =
+        (body as { trophyGroups?: { trophyGroupId?: string; trophyGroupName?: string }[] })
+          .trophyGroups ?? [];
+      return groups.flatMap(({ trophyGroupId: groupId, trophyGroupName: name }) =>
+        groupId === undefined ? [] : [{ groupId, name: (name ?? groupId).trim() }],
+      );
+    },
+
+    /** Which trophies of a set the person has, with when, and how rare each one is. */
+    async earnedTrophies(
+      npsso: string,
+      accountId: string,
+      set: PsnSetRef,
+      signal?: AbortSignal,
+    ): Promise<PsnEarnedTrophy[]> {
+      const { status, body } = await get(
+        npsso,
+        `${TROPHIES_URL}/${accountId}/npCommunicationIds/${encodeURIComponent(set.setId)}/trophyGroups/all/trophies?${service(set)}`,
+        signal,
+      );
+      if (status === 403) throw new PsnPrivateError();
+      if (status !== 200) throw new PsnError(String(status));
+      const trophies = (body as { trophies?: RawEarnedTrophy[] }).trophies ?? [];
+      return trophies.flatMap((raw) => toEarned(raw) ?? []);
     },
   };
 }

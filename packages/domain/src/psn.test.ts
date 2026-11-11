@@ -60,6 +60,10 @@ const set = (overrides: Partial<PsnTrophySet>): PsnTrophySet => ({
   setId: "NPWR00001_00",
   name: "Game",
   platform: "PS5",
+  service: "trophy2",
+  version: "01.00",
+  hasGroups: false,
+  updatedAt: "2026-11-10T22:25:49Z",
   progress: 0,
   earned: counts(0, 0, 0, 0),
   defined: counts(10, 5, 2, 1),
@@ -112,6 +116,10 @@ describe("mergePsnLibrary", () => {
         total: 50,
         progress: 46,
         platinum: true,
+        service: "trophy2",
+        version: "01.00",
+        hasGroups: false,
+        sourceUpdatedAt: "2026-11-10T22:25:49Z",
       },
     ]);
   });

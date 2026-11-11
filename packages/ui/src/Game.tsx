@@ -286,6 +286,8 @@ export interface TrophyLine {
   text: string;
   /** What a screen reader says: "46 percent" rather than a sign it may skip. */
   label: string;
+  /** The full list further down the page. */
+  href?: string;
 }
 
 /**
@@ -307,9 +309,15 @@ export function GamePlaytime({
     <div className={styles.playtime}>
       {hours === null ? null : <p className={styles.playtimeHours}>{hours}</p>}
       {sources === null ? null : <p className={styles.playtimeHistory}>{sources}</p>}
-      {trophies.map(({ text, label }) => (
-        <p key={text} className={styles.playtimeTrophies} aria-label={label}>
-          {text}
+      {trophies.map(({ text, label, href }) => (
+        <p key={text} className={styles.playtimeTrophies}>
+          {href === undefined ? (
+            <span aria-label={label}>{text}</span>
+          ) : (
+            <a href={href} className={styles.playtimeLink} aria-label={label}>
+              {text}
+            </a>
+          )}
         </p>
       ))}
       {history === null ? null : <p className={styles.playtimeHistory}>{history}</p>}

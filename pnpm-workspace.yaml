@@ -13,6 +13,13 @@ catalog:
   # typescript-eslint does not support TypeScript 7 yet.
   typescript: ~6.0.0
 
+# The image is built on the build machine for every target, so the prebuilt binaries of sharp
+# for both Linux architectures must be in the lockfile, next to the build machine's own.
+supportedArchitectures:
+  os: [current, linux]
+  cpu: [current, x64, arm64]
+  libc: [current, glibc]
+
 allowBuilds:
   # Only speeds up its binary lookup; the binary itself comes from a package.
   esbuild: false

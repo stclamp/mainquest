@@ -31,6 +31,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Trophies, TROPHIES_ANCHOR } from "../achievements/Trophies.js";
 import { useApi } from "../auth/session.js";
 import { formatDay, formatPlaytime } from "../connections/format.js";
 import { useReportSaveFailed } from "../library/SaveNotice.js";
@@ -270,9 +271,10 @@ function Playtime({ playtime, trophies }: Pick<Entry, "playtime" | "trophies">) 
     const text = t(many ? "trophies.lineOf" : "trophies.line", values);
     const label = t(many ? "trophies.spokenOf" : "trophies.spoken", values);
     const platinum = t("trophies.platinum");
+    const href = `#${TROPHIES_ANCHOR}`;
     return set.platinum
-      ? { text: `${text} · ${platinum}`, label: `${label}, ${platinum}` }
-      : { text, label };
+      ? { text: `${text} · ${platinum}`, label: `${label}, ${platinum}`, href }
+      : { text, label, href };
   });
   return (
     <GamePlaytime
@@ -371,6 +373,15 @@ function GameView({ gameId }: { gameId: string }) {
           />
         </GameColumn>
       </GameBody>
+      {entry.data && entry.data.trophies.length > 0 ? (
+        // Below both columns: on a phone they stack, and a long list must not push the hours
+        // and the remove link down past hundreds of rows.
+        <GameBody>
+          <GameColumn>
+            <Trophies gameId={gameId} />
+          </GameColumn>
+        </GameBody>
+      ) : null}
     </>
   );
 }

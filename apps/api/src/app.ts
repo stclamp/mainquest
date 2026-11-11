@@ -17,6 +17,7 @@ import { createImageStore, saveAll } from "./modules/catalog/images.js";
 import { catalogRouter } from "./modules/catalog/router.js";
 import { createCatalog } from "./modules/catalog/service.js";
 import { createAvatarStore } from "./modules/connections/avatars.js";
+import { createTrophyIconStore } from "./modules/connections/trophy-icons.js";
 import { avatarType } from "./providers/avatars.js";
 import { createImportRecords } from "./modules/connections/imports.js";
 import { connectionsRouter } from "./modules/connections/router.js";
@@ -113,6 +114,7 @@ export function createServer({
   const catalog = createCatalog({ db, keys, fetch });
   const library = createLibrary(db, catalog, createImportRecords(db));
   const images = createImageStore({ dataDir, fetch });
+  const trophyIcons = createTrophyIconStore(db, dataDir, fetch);
   const jobs = createJobs({ db, secrets: () => keys.secrets(), ...(now ? { now } : {}) });
   const connections = createConnections({
     db,
@@ -129,6 +131,9 @@ export function createServer({
   });
   jobs.register("library.sync", (payload, job) => connections.sync(payload, job));
   jobs.register("library.match", (payload, job) => connections.match(payload, job));
+  jobs.register("library.achievements", (payload, job) =>
+    connections.loadAchievements(payload, job),
+  );
   jobs.register("library.covers", ({ userId }, job) =>
     saveAll(images, "covers", listCoverIds(db, userId), job.signal),
   );
@@ -192,6 +197,19 @@ export function createServer({
     if (bytes === undefined) return c.notFound();
     responseHeaders.set("content-type", avatarType(bytes));
     // The address carries the picture's version, so a new avatar gets a new address.
+    responseHeaders.set("cache-control", "private, max-age=31536000, immutable");
+    return new Response(new Uint8Array(bytes), { headers: responseHeaders });
+  });
+
+  // Shared like the covers: the icon of a known trophy, whoever asks.
+  app.get(`${API_PREFIX}/connections/trophy-icon/:key`, async (c) => {
+    const responseHeaders = new Headers();
+    const session = await auth.getSession(c.req.raw.headers, responseHeaders);
+    if (!session) return c.json({ code: "UNAUTHORIZED", status: 401 }, 401);
+    const bytes = await trophyIcons.read(c.req.param("key"));
+    if (bytes === undefined) return c.notFound();
+    responseHeaders.set("content-type", "image/webp");
+    // Named by the hash of Sony's address, and a changed icon gets a new address there.
     responseHeaders.set("cache-control", "private, max-age=31536000, immutable");
     return new Response(new Uint8Array(bytes), { headers: responseHeaders });
   });
