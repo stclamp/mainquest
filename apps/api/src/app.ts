@@ -209,7 +209,7 @@ export function createServer({
     const bytes = await trophyIcons.read(c.req.param("key"));
     if (bytes === undefined) return c.notFound();
     responseHeaders.set("content-type", "image/webp");
-    // Named by the hash of Sony's address, and a changed icon gets a new address there.
+    // Named by the hash of the service's address, and a changed icon gets a new address there.
     responseHeaders.set("cache-control", "private, max-age=31536000, immutable");
     return new Response(new Uint8Array(bytes), { headers: responseHeaders });
   });

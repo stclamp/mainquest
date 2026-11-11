@@ -617,6 +617,7 @@ describe("Steam achievements", () => {
     expect(await trophiesOf("Portal 2")).toEqual([
       {
         provider: "steam",
+        setId: "620",
         name: "Portal 2",
         platform: "",
         earned: 35,

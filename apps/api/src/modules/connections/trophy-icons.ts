@@ -11,7 +11,7 @@ const FAILURE_PAUSE_MS = 15 * 60 * 1000;
 
 /**
  * Icons are fetched the first time someone looks at them and kept beside the database: the
- * page's security policy lets no picture in from Sony's servers.
+ * page's security policy lets no picture in from Sony's or Steam's servers.
  */
 export function createTrophyIconStore(db: Db, dataDir: string, fetch: Fetch) {
   const folder = path.join(dataDir, "images", "trophies");
@@ -40,7 +40,7 @@ export function createTrophyIconStore(db: Db, dataDir: string, fetch: Fetch) {
   }
 
   return {
-    /** Only icons of known trophies are served, so this can't be used as a proxy to Sony. */
+    /** Only icons of known trophies are served, so this can't be used as a proxy to anyone. */
     async read(key: string): Promise<Buffer | undefined> {
       if (!KEY.test(key)) return undefined;
       const stored = await readFile(fileOf(key)).catch(() => undefined);

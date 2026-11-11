@@ -400,6 +400,7 @@ describe("connecting PlayStation", () => {
     expect(entry.trophies).toEqual([
       {
         provider: "psn",
+        setId: "NPWR21859_00",
         name: "DEATH STRANDING DIRECTOR'S CUT",
         platform: "PS5",
         earned: 23,

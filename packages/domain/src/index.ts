@@ -44,6 +44,7 @@ export {
   achievementListCost,
   isListStale,
   listsToLoad,
+  steamListsToLoad,
   PSN_DAILY_REQUESTS,
 } from "./achievements.js";
 export type { AchievementLanguage, ListCandidate } from "./achievements.js";

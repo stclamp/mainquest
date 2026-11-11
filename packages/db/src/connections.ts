@@ -651,6 +651,7 @@ export function findGameTrophies(db: Db, userId: string, gameId: string) {
   return db
     .select({
       provider: connection.provider,
+      setId: achievementSummary.setId,
       name: achievementSummary.name,
       platform: achievementSummary.platform,
       earned: achievementSummary.earned,

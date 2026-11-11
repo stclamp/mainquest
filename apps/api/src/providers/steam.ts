@@ -21,6 +21,11 @@ const RESOLVE_URL = "https://api.steampowered.com/ISteamUser/ResolveVanityURL/v1
 const OWNED_GAMES_URL = "https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/";
 const ACHIEVEMENTS_URL =
   "https://api.steampowered.com/IPlayerService/GetTopAchievementsForGames/v1/";
+const SCHEMA_URL = "https://api.steampowered.com/ISteamUserStats/GetSchemaForGame/v2/";
+const PLAYER_ACHIEVEMENTS_URL =
+  "https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v1/";
+const GLOBAL_PERCENTAGES_URL =
+  "https://api.steampowered.com/ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2/";
 // Steam turns away an address holding 500 games as too long; 200 go through in under a second.
 export const ACHIEVEMENT_PORTION = 200;
 // Above the most any game has, so the list of earned ones is never cut short.
@@ -67,6 +72,58 @@ interface RawAchievementGame {
   achievements?: unknown[];
 }
 
+/** Steam's names for the two interface languages. */
+export type SteamLanguage = "english" | "russian";
+
+export interface SteamAchievementDefinition {
+  id: string;
+  name: string;
+  /** Steam gives no text for a hidden achievement, to anyone. */
+  detail: string;
+  hidden: boolean;
+  iconUrl: string | null;
+}
+
+export interface SteamPlayerAchievement {
+  id: string;
+  earned: boolean;
+  earnedAt: Date | null;
+}
+
+/** An earned achievement as the summaries list it: with its text, but by name rather than ID. */
+export interface SteamEarnedText {
+  name: string;
+  detail: string;
+  /** The icon's file name, which tells apart two achievements of one name. */
+  iconFile: string;
+}
+
+interface RawSchemaAchievement {
+  name?: string;
+  displayName?: string;
+  description?: string;
+  hidden?: number;
+  icon?: string;
+}
+
+interface RawTopAchievement {
+  name?: string;
+  desc?: string;
+  icon?: string;
+}
+
+// The schema still names Steam's old file host, which lost some newer icons (18 of 76 for
+// "S.T.A.L.K.E.R. 2" on 2026-11-11). The host Steam's own pages use has every one of them.
+// Its other copies of that folder lack them too.
+const OLD_ICON_FOLDER =
+  /^https:\/\/(?:steamcdn-a\.akamaihd\.net|cdn\.(?:akamai|cloudflare|fastly)\.steamstatic\.com)\/steamcommunity\/public\/images\/apps\//u;
+const ICON_FOLDER = "https://shared.akamai.steamstatic.com/community_assets/images/apps/";
+
+const iconAddress = (address: string) => address.replace(OLD_ICON_FOLDER, ICON_FOLDER);
+
+/** The last part of an address, which is all Steam's summaries give of an icon. */
+export const fileName = (address: string) => address.slice(address.lastIndexOf("/") + 1);
+
 export type Pace = (signal?: AbortSignal) => Promise<void>;
 
 /** `wait` is shared by default, since Valve's limit counts every call this server makes. */
@@ -91,6 +148,32 @@ export function createSteamClient(fetch: Fetch, wait: Pace = pace) {
     } catch {
       throw new SteamError("invalid response");
     }
+  }
+
+  /** The earned achievements of each game, with their text in the given language. */
+  async function topAchievements(
+    apiKey: string,
+    steamId: string,
+    appIds: string[],
+    language: SteamLanguage,
+    signal?: AbortSignal,
+  ) {
+    const body = (await get(
+      ACHIEVEMENTS_URL,
+      {
+        key: apiKey,
+        steamid: steamId,
+        language,
+        max_achievements: MAX_ACHIEVEMENTS,
+        ...Object.fromEntries(appIds.map((appId, index) => [`appids[${String(index)}]`, appId])),
+      },
+      signal,
+    )) as { response?: { games?: unknown } };
+    // Steam answers a hidden profile with an empty response. Taken for "no achievements", it
+    // would wipe every summary the connection had.
+    const games = body.response?.games;
+    if (!Array.isArray(games)) throw new SteamError("no games in answer");
+    return games as RawAchievementGame[];
   }
 
   return {
@@ -157,24 +240,8 @@ export function createSteamClient(fetch: Fetch, wait: Pace = pace) {
       const summaries: SteamAchievementSummary[] = [];
       for (let start = 0; start < appIds.length; start += ACHIEVEMENT_PORTION) {
         const portion = appIds.slice(start, start + ACHIEVEMENT_PORTION);
-        const body = (await get(
-          ACHIEVEMENTS_URL,
-          {
-            key: apiKey,
-            steamid: steamId,
-            language: "english",
-            max_achievements: MAX_ACHIEVEMENTS,
-            ...Object.fromEntries(
-              portion.map((appId, index) => [`appids[${String(index)}]`, appId]),
-            ),
-          },
-          signal,
-        )) as { response?: { games?: RawAchievementGame[] } };
-        // Steam answers a hidden profile with an empty response. Taken for "no achievements", it
-        // would wipe every summary the connection had.
-        const games: unknown = body.response?.games;
-        if (!Array.isArray(games)) throw new SteamError("no games in answer");
-        for (const game of games as RawAchievementGame[]) {
+        const games = await topAchievements(apiKey, steamId, portion, "english", signal);
+        for (const game of games) {
           // A game without achievements comes back without a total, or with 0.
           const total = game.total_achievements ?? 0;
           if (total <= 0) continue;
@@ -186,6 +253,97 @@ export function createSteamClient(fetch: Fetch, wait: Pace = pace) {
         }
       }
       return summaries;
+    },
+
+    /** A game's achievements in Steam's order, the same for everyone. */
+    async achievementSchema(
+      apiKey: string,
+      appId: string,
+      language: SteamLanguage,
+      signal?: AbortSignal,
+    ) {
+      const body = (await get(SCHEMA_URL, { key: apiKey, appid: appId, l: language }, signal)) as {
+        game?: { availableGameStats?: { achievements?: RawSchemaAchievement[] } };
+      };
+      return (body.game?.availableGameStats?.achievements ?? []).flatMap(
+        (raw): SteamAchievementDefinition[] =>
+          raw.name === undefined
+            ? []
+            : [
+                {
+                  id: raw.name,
+                  name: raw.displayName ?? raw.name,
+                  detail: raw.description ?? "",
+                  hidden: raw.hidden === 1,
+                  iconUrl: raw.icon === undefined ? null : iconAddress(raw.icon),
+                },
+              ],
+      );
+    },
+
+    /** What the person has of a game, with the moment each was earned. */
+    async playerAchievements(apiKey: string, steamId: string, appId: string, signal?: AbortSignal) {
+      const body = (await get(
+        PLAYER_ACHIEVEMENTS_URL,
+        { key: apiKey, steamid: steamId, appid: appId },
+        signal,
+      )) as {
+        playerstats?: {
+          success?: boolean;
+          achievements?: { apiname?: string; achieved?: number; unlocktime?: number }[];
+        };
+      };
+      if (body.playerstats?.success !== true) throw new SteamError("unexpected answer");
+      return (body.playerstats.achievements ?? []).flatMap((raw): SteamPlayerAchievement[] =>
+        raw.apiname === undefined
+          ? []
+          : [
+              {
+                id: raw.apiname,
+                earned: raw.achieved === 1,
+                // Zero for some earned long ago: earned, with no date.
+                earnedAt:
+                  raw.unlocktime === undefined || raw.unlocktime === 0
+                    ? null
+                    : new Date(raw.unlocktime * 1000),
+              },
+            ],
+      );
+    },
+
+    /** The share of all players who earned each achievement, in percent. Needs no key. */
+    async achievementRates(appId: string, signal?: AbortSignal) {
+      const body = (await get(GLOBAL_PERCENTAGES_URL, { gameid: appId }, signal)) as {
+        achievementpercentages?: { achievements?: { name?: string; percent?: string | number }[] };
+      };
+      const rates = new Map<string, number>();
+      for (const { name, percent } of body.achievementpercentages?.achievements ?? []) {
+        const rate = Number(percent);
+        if (name !== undefined && percent !== undefined && Number.isFinite(rate)) {
+          rates.set(name, rate);
+        }
+      }
+      return rates;
+    },
+
+    /**
+     * The text of what the person earned in one game. The only answer that has it for hidden
+     * achievements, which the schema leaves without a description.
+     */
+    async earnedTexts(
+      apiKey: string,
+      steamId: string,
+      appId: string,
+      language: SteamLanguage,
+      signal?: AbortSignal,
+    ) {
+      const [game] = await topAchievements(apiKey, steamId, [appId], language, signal);
+      const list = (game?.achievements ?? []) as RawTopAchievement[];
+      return list.flatMap((raw): SteamEarnedText[] =>
+        raw.name === undefined || raw.icon === undefined
+          ? []
+          : [{ name: raw.name, detail: raw.desc ?? "", iconFile: fileName(raw.icon) }],
+      );
     },
   };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { achievementListCost, isListStale, listsToLoad } from "./achievements.js";
+import { achievementListCost, isListStale, listsToLoad, steamListsToLoad } from "./achievements.js";
 
 describe("achievementListCost", () => {
   it("asks only for what the person earned once the descriptions are known", () => {
@@ -70,5 +70,30 @@ describe("listsToLoad", () => {
       { setId: "unknown", sourceUpdatedAt: null, loaded: false, loadedUpdatedAt: null },
     ];
     expect(listsToLoad(lists).map(({ setId }) => setId)).toEqual(["new", "old", "unknown"]);
+  });
+});
+
+describe("steamListsToLoad", () => {
+  const list = (setId: string, counts: string, loadedCounts: string | null, playedAt?: string) => ({
+    setId,
+    sourceUpdatedAt: counts,
+    loaded: loadedCounts !== null,
+    loadedUpdatedAt: loadedCounts,
+    lastPlayedAt: playedAt === undefined ? null : new Date(playedAt),
+  });
+
+  it("loads lists whose counts changed, the most recently played first", () => {
+    const lists = [
+      list("never-played", "0/10", null),
+      list("same", "5/10", "5/10", "2026-11-10T00:00:00Z"),
+      list("old", "3/20", "2/20", "2025-01-01T00:00:00Z"),
+      list("recent", "1/76", null, "2026-11-09T00:00:00Z"),
+    ];
+
+    expect(steamListsToLoad(lists).map(({ setId }) => setId)).toEqual([
+      "recent",
+      "old",
+      "never-played",
+    ]);
   });
 });
