@@ -50,8 +50,27 @@ describe("normalizeTitle", () => {
     expect(normalizeTitle("ＤＯＯＭ")).toBe("doom");
   });
 
+  it.each([
+    ["Medal of Honor(TM) Multiplayer", "Medal of Honor Multiplayer"],
+    ["Far Cry(r) 3 (c)", "Far Cry 3"],
+    ["Medal of Honor(TM)Multiplayer", "Medal of Honor Multiplayer"],
+    ["Batman™: Arkham Knight", "Batman: Arkham Knight"],
+    ["Medal of Honor(TM): Airborne", "Medal of Honor: Airborne"],
+    ["Borderlands 2 RU", "Borderlands 2"],
+    ["Borderlands 2 (EU)", "Borderlands 2"],
+    ["Borderlands 2 [RoW]", "Borderlands 2"],
+  ])("drops the store's additions from %j", (store, catalog) => {
+    expect(normalizeTitle(store)).toBe(normalizeTitle(catalog));
+  });
+
   it("keeps real differences", () => {
     expect(normalizeTitle("Half-Life 2")).not.toBe(normalizeTitle("Half-Life 2: Episode One"));
+    expect(normalizeTitle("Superhot VR")).not.toBe(normalizeTitle("Superhot"));
+    expect(normalizeTitle("Ru")).toBe("ru");
+    expect(normalizeTitle("Among Us")).toBe("among us");
+    expect(normalizeTitle("The Last of Us")).toBe("the last of us");
+    expect(normalizeTitle("Saints Row")).toBe("saints row");
+    expect(normalizeTitle("Europa Universalis")).toBe("europa universalis");
   });
 });
 
