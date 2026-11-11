@@ -1,4 +1,6 @@
 import { randomUUIDv7 } from "node:crypto";
+import { existsSync } from "node:fs";
+import path from "node:path";
 import {
   connection,
   game,
@@ -30,6 +32,7 @@ interface IgdbRaw {
   name: string;
   url: string;
   version_parent?: number;
+  cover?: { image_id: string };
 }
 
 const igdbGame = (id: number, name: string, extra: Partial<IgdbRaw> = {}): IgdbRaw => ({
@@ -41,10 +44,10 @@ const igdbGame = (id: number, name: string, extra: Partial<IgdbRaw> = {}): IgdbR
 
 // Shaped like IGDB's real answers of 2026-11-10, cut down to the fields the server reads.
 const CATALOG: IgdbRaw[] = [
-  igdbGame(72, "Portal 2"),
+  igdbGame(72, "Portal 2", { cover: { image_id: "co72" } }),
   igdbGame(1942, "The Witcher 3: Wild Hunt"),
   igdbGame(22439, "The Witcher 3: Wild Hunt - Game of the Year Edition", { version_parent: 1942 }),
-  igdbGame(113112, "Hades"),
+  igdbGame(113112, "Hades", { cover: { image_id: "co113112" } }),
   igdbGame(17000, "Celeste"),
   igdbGame(7351, "Doom"),
   igdbGame(673, "Doom"),
@@ -60,6 +63,7 @@ const STEAM_LINKS: Record<string, number> = {
 const DAY = 24 * 60 * 60;
 const AVATAR = `https://avatars.steamstatic.com/${"ab12".repeat(10)}_full.jpg`;
 const AVATAR_BYTES = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+const COVER_BYTES = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 4, 5, 6]);
 let clock: Date;
 const seconds = (date: Date) => Math.floor(date.getTime() / 1000);
 
@@ -126,6 +130,11 @@ function answer(input: string | URL | Request, init: RequestInit | undefined): P
     return Promise.resolve(Response.json({ access_token: "token", expires_in: 5_000_000 }));
   }
   if (url.hostname === "api.igdb.com") return Promise.resolve(answerIgdb(url.href, bodyOf(init)));
+  if (url.hostname === "images.igdb.com") {
+    return Promise.resolve(
+      new Response(COVER_BYTES, { headers: { "content-type": "image/jpeg" } }),
+    );
+  }
   if (url.hostname.endsWith("steamstatic.com")) {
     return Promise.resolve(
       new Response(AVATAR_BYTES, { headers: { "content-type": "image/jpeg" } }),
@@ -570,6 +579,68 @@ describe("snapshots", () => {
     await runJobs();
 
     expect(snapshots()[0]?.date).toBe("2026-11-11");
+  });
+});
+
+describe("covers", () => {
+  const coverDownloads = () =>
+    fetch.mock.calls
+      .map(([input]) => String(input instanceof Request ? input.url : input))
+      .filter((url) => url.startsWith("https://images.igdb.com/"));
+  const isStored = (imageId: string) =>
+    existsSync(path.join(server.dir, "images", "covers", `${imageId}.jpg`));
+
+  it("are downloaded once the games are matched, before anyone opens the list", async () => {
+    steam.owned[STEAM_ID] = [owned(620, "Portal 2", 1860), owned(1145360, "Hades", 0)];
+    await connect(STEAM_ID);
+    await runJobs();
+
+    expect(isStored("co72")).toBe(true);
+    expect(isStored("co113112")).toBe(true);
+    expect(coverDownloads()).toHaveLength(2);
+  });
+
+  it("are not downloaded again by the next sync", async () => {
+    await connect(STEAM_ID);
+    await runJobs();
+    steam.owned[STEAM_ID] = [owned(620, "Portal 2", 1860), owned(1145360, "Hades", 0)];
+    await sync(await connectionId());
+    await runJobs();
+
+    expect(coverDownloads()).toEqual([
+      "https://images.igdb.com/igdb/image/upload/t_cover_big_2x/co72.jpg",
+      "https://images.igdb.com/igdb/image/upload/t_cover_big_2x/co113112.jpg",
+    ]);
+  });
+
+  it("are queued once per person, however many portions there are", async () => {
+    // Known from before, so that three portions cost no searches.
+    steam.owned[STEAM_ID] = [];
+    for (let index = 0; index < 250; index += 1) {
+      const id = randomUUIDv7();
+      const appId = 900_000 + index;
+      steam.owned[STEAM_ID].push(owned(appId, `Game ${String(index)}`, 0));
+      server.db
+        .insert(game)
+        .values({
+          id,
+          name: `Game ${String(index)}`,
+          genres: [],
+          platforms: [],
+          igdbUrl: "u",
+          fetchedAt: clock,
+        })
+        .run();
+      server.db
+        .insert(gameExternalId)
+        .values({ gameId: id, provider: "steam", externalId: String(appId) })
+        .run();
+    }
+    await connect(STEAM_ID);
+    await runJobs();
+
+    const queued = server.db.select().from(job).where(eq(job.type, "library.covers")).all();
+    expect(queued).toHaveLength(1);
   });
 });
 
@@ -1178,7 +1249,13 @@ describe("connecting again in the middle of matching", () => {
 
     // Not finished at any step until the queue is through: the old run's portions don't count.
     while (await server.jobs.runNext()) {
-      const queued = server.db.select().from(job).where(eq(job.status, "queued")).all();
+      // The covers come after the import and are not a part of it.
+      const queued = server.db
+        .select()
+        .from(job)
+        .where(eq(job.status, "queued"))
+        .all()
+        .filter(({ type }) => type !== "library.covers");
       if (queued.length > 0) expect((await card()).connection?.status).not.toBe("ok");
     }
     expect((await card()).connection).toMatchObject({ status: "ok", progress: null });

@@ -14,6 +14,7 @@ export const jobPayloads = {
     runId: z.string(),
     itemIds: z.array(z.string()).min(1),
   }),
+  "library.covers": z.object({ userId: z.string() }),
   "maintenance.cleanup": z.object({}),
 };
 

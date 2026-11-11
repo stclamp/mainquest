@@ -1,5 +1,5 @@
 import { contract, imageIdSchema, imageKindSchema } from "@mainquest/contracts";
-import { isBackgroundKnown, isCoverKnown, isLogoKnown } from "@mainquest/db";
+import { isBackgroundKnown, isCoverKnown, isLogoKnown, listCoverIds } from "@mainquest/db";
 import type { Db } from "@mainquest/db";
 import { OpenAPIGenerator } from "@orpc/openapi";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
@@ -13,7 +13,7 @@ import { adminRouter } from "./modules/admin/router.js";
 import { createLimits } from "./modules/auth/limiter.js";
 import { authRouter } from "./modules/auth/router.js";
 import { createAuthService } from "./modules/auth/service.js";
-import { createImageStore } from "./modules/catalog/images.js";
+import { createImageStore, saveAll } from "./modules/catalog/images.js";
 import { catalogRouter } from "./modules/catalog/router.js";
 import { createCatalog } from "./modules/catalog/service.js";
 import { createAvatarStore } from "./modules/connections/avatars.js";
@@ -125,6 +125,9 @@ export function createServer({
   });
   jobs.register("library.sync", (payload, job) => connections.sync(payload, job));
   jobs.register("library.match", (payload, job) => connections.match(payload, job));
+  jobs.register("library.covers", ({ userId }, job) =>
+    saveAll(images, "covers", listCoverIds(db, userId), job.signal),
+  );
   jobs.register("library.syncAll", () => {
     connections.syncAll();
     return Promise.resolve();

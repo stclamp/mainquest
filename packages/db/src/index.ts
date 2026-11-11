@@ -51,6 +51,7 @@ export {
   findSpotlight,
   insertEntry,
   insertEntryIfMissing,
+  listCoverIds,
   listEntries,
   updateEntry,
   updateEntryNote,

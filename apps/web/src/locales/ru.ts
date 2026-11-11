@@ -346,6 +346,7 @@ const strings = {
     sync: "Синхронизация Steam — {{name}}",
     syncAll: "Ночная синхронизация",
     match: "Сопоставление игр — {{name}}",
+    covers: "Загрузка обложек — {{name}}",
     cleanup: "Чистка старых записей",
   },
   settings: {

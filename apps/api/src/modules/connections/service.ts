@@ -326,6 +326,9 @@ export function createConnections({
       throw error;
     }
     finishPortion(userId, connectionId, runId);
+    // Otherwise each cover waits for its first showing, and a big import opens on a wall of
+    // placeholders. Folded into one job per person, which takes the covers in the list's order.
+    jobs.enqueue("library.covers", { userId }, { userId, dedupeKey: `covers:${userId}` });
   }
 
   async function matchPortion(

@@ -327,6 +327,7 @@ export const en = {
     sync: "Steam sync — {{name}}",
     syncAll: "Nightly sync",
     match: "Game matching — {{name}}",
+    covers: "Cover download — {{name}}",
     cleanup: "Cleanup",
   },
   settings: {
