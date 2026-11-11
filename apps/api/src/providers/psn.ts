@@ -5,9 +5,13 @@ import type { Fetch, KeyCheck } from "./key-check.js";
 import { createPacer } from "./pacer.js";
 import type { Pace } from "./steam.js";
 
-// The client the PlayStation app signs in as: Sony has no API for anyone else.
+// Sony has no API for anyone else, so the server signs in as the PlayStation mobile app. The
+// client ID and the Basic value below identify that app, not an account: they are the same for
+// everyone, ship inside the app, and every open-source PSN library carries them. They open
+// nothing on their own; access comes from the admin's sign-in token, which is never in the code.
 const AUTH_URL = "https://ca.account.sony.com/api/authz/v3/oauth";
 const CLIENT_ID = "09515159-7237-4370-9b40-3806e67c0891";
+// `CLIENT_ID:<the app's public client secret>`, base64-encoded.
 const CLIENT_AUTH =
   "Basic MDk1MTUxNTktNzIzNy00MzcwLTliNDAtMzgwNmU2N2MwODkxOnVjUGprYTV0bnRCMktxc1A=";
 const REDIRECT_URI = "com.scee.psxandroid.scecompcall://redirect";
