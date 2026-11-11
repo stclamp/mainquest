@@ -91,8 +91,11 @@ function AccountStep() {
   );
 }
 
+/** The PlayStation token is optional, so the first start doesn't ask for it. */
+type SetupProvider = Exclude<KeyProvider, "psn">;
+
 interface KeyStepProps {
-  provider: KeyProvider;
+  provider: SetupProvider;
   number: number;
   total: number;
   onNext: () => Promise<void>;
@@ -169,7 +172,7 @@ function KeySteps() {
   const state = useAuthState();
   const keys = useQuery(keysQuery(api));
   // Fixed on arrival, or saving a key would shift the steps under the person.
-  const [steps, setSteps] = useState<KeyProvider[]>();
+  const [steps, setSteps] = useState<SetupProvider[]>();
   const [index, setIndex] = useState(0);
 
   if (keys.isError && !steps) {

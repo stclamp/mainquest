@@ -101,7 +101,12 @@ describe("API keys", () => {
 
     const response = await mixed.request("/api/admin/keys", { cookie });
 
-    expect(await response.json()).toEqual({ igdb: "missing", steam: "environment" });
+    expect(await response.json()).toEqual({
+      igdb: "missing",
+      steam: "environment",
+      psn: "missing",
+      psnToken: null,
+    });
     mixed.close();
   });
 

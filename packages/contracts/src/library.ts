@@ -27,8 +27,29 @@ const entry = z.object({
   updatedAt: timestamp,
   /** Set for a game that came from an import, at 0 minutes too. */
   playtime: z
-    .object({ minutes: z.number().int().nonnegative(), since: z.iso.date().nullable() })
+    .object({
+      minutes: z.number().int().nonnegative(),
+      since: z.iso.date().nullable(),
+      /** Each service's share, for a game played on more than one. */
+      bySource: z.array(
+        z.object({
+          provider: z.enum(["steam", "psn"]),
+          minutes: z.number().int().nonnegative(),
+        }),
+      ),
+    })
     .nullable(),
+  /** One per set: a collection has a set for each game in it. Empty without trophies. */
+  trophies: z.array(
+    z.object({
+      name: z.string(),
+      platform: z.string(),
+      earned: z.number().int().nonnegative(),
+      total: z.number().int().nonnegative(),
+      progress: z.number().int().min(0).max(100),
+      platinum: z.boolean(),
+    }),
+  ),
 });
 export type LibraryEntry = z.infer<typeof entry>;
 

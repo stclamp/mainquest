@@ -2,6 +2,7 @@ import { RECENT_GAMES_LIMIT } from "@mainquest/contracts";
 import type {
   ConnectionCard,
   ConnectionItem,
+  ConnectionProvider,
   ImportItem,
   ImportItemState,
 } from "@mainquest/contracts";
@@ -19,12 +20,16 @@ import {
   getUserSetting,
   insertConnection,
   isItemUnmatched,
+  listAchievementsChecked,
   listConnectionsToSync,
   listItemsInState,
   listPendingItems,
   listRecentlyStarted,
+  listTrophySetOwners,
+  markAchievementsChecked,
   moveItem,
   saveOwnedGames,
+  saveTrophySummaries,
   setItemMatched,
   setItemsUnmatched,
   setUserSetting,
@@ -32,18 +37,36 @@ import {
   updateConnection,
   updateRun,
 } from "@mainquest/db";
-import type { ConnectionRow, ConnectionStatus, Db, ItemPosition } from "@mainquest/db";
+import type {
+  ConnectionRow,
+  ConnectionStatus,
+  Db,
+  ItemPosition,
+  MatchedBy,
+  OwnedGame,
+} from "@mainquest/db";
 import {
   chunk,
+  conceptItemId,
   isRecentlyPlayed,
   isTimeZone,
   localDate,
+  mergePsnLibrary,
+  nextPsnSyncAt,
+  parsePsnId,
   parseSteamProfile,
+  PSN_SYNC_SLACK_MS,
   RECENT_PLAY_DAYS,
 } from "@mainquest/domain";
+import {
+  createPsnClient,
+  PsnPrivateError,
+  PsnTokenError,
+  TITLES_PER_SET_QUERY,
+} from "../../providers/psn.js";
 import { createSteamClient } from "../../providers/steam.js";
 import type { Pace } from "../../providers/steam.js";
-import { avatarHash } from "../../providers/steam-avatars.js";
+import { avatarVersion } from "../../providers/avatars.js";
 import type { AvatarStore } from "./avatars.js";
 import type { Fetch } from "../../providers/key-check.js";
 import type { KeyStore } from "../admin/keys.js";
@@ -83,7 +106,7 @@ interface ConnectionsOptions {
   keys: KeyStore;
   catalog: Pick<
     Catalog,
-    "hasGame" | "isConfigured" | "knownSteamApps" | "matchSteamApps" | "matchTitle"
+    "hasGame" | "isConfigured" | "knownExternalIds" | "matchExternalIds" | "matchTitle"
   >;
   library: Pick<Library, "addImported">;
   jobs: Pick<Jobs, "enqueue">;
@@ -93,7 +116,25 @@ interface ConnectionsOptions {
   /** The zone of people who haven't told the server theirs yet. */
   serverTimeZone?: string;
   steamPace?: Pace | undefined;
+  psnPace?: Pace | undefined;
 }
+
+const PROVIDERS: ConnectionProvider[] = ["steam", "psn"];
+
+const CONCEPT_PREFIX = conceptItemId("");
+
+/** The store ID IGDB knows an item by, or undefined for one only the title can match. */
+function storeId(provider: ConnectionProvider, externalId: string): string | undefined {
+  if (provider === "steam") return externalId;
+  return externalId.startsWith(CONCEPT_PREFIX)
+    ? externalId.slice(CONCEPT_PREFIX.length)
+    : undefined;
+}
+
+const MATCHED_BY_STORE: Record<ConnectionProvider, MatchedBy> = {
+  steam: "steam_id",
+  psn: "psn_id",
+};
 
 export function createConnections({
   db,
@@ -106,15 +147,42 @@ export function createConnections({
   now = () => new Date(),
   serverTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone,
   steamPace,
+  psnPace,
 }: ConnectionsOptions) {
   const steam = createSteamClient(fetch, steamPace);
+  const psn = createPsnClient(fetch, psnPace, () => now().getTime());
+
+  const isAvailable = (provider: ConnectionProvider) =>
+    (provider === "steam" ? keys.steam() : keys.psn()) !== undefined;
+
+  /** Sony turned the admin's token down, which stops every PlayStation sync until a new one. */
+  const isPsnRefused = () => keys.psnToken(now())?.refused ?? false;
+
+  const parseProfile = (provider: ConnectionProvider, input: string) =>
+    provider === "steam" ? parseSteamProfile(input) : parsePsnId(input);
 
   const timeZoneOf = (userId: string) => getUserSetting(db, userId).timeZone ?? serverTimeZone;
 
-  /** The hash in Steam's address changes with the picture, so it makes a cache-safe version. */
+  /** A new picture has a new address, so its version makes a cache-safe link. */
   function avatarUrlOf(row: ConnectionRow): string | null {
-    const hash = row.avatarUrl === null ? undefined : avatarHash(row.avatarUrl);
+    const hash = row.avatarUrl === null ? undefined : avatarVersion(row.avatarUrl);
     return hash === undefined ? null : `/api/connections/avatar/${row.id}?v=${hash}`;
+  }
+
+  /**
+   * A refused token shows on every PlayStation connection at once, and a new token clears it
+   * from all of them, though only the sync that met the refusal recorded it.
+   */
+  function shownStatus(row: ConnectionRow): ConnectionStatus {
+    if (row.provider !== "psn" || row.status === "disconnected") return row.status;
+    if (isPsnRefused()) return "key_expired";
+    return row.status === "key_expired" ? "ok" : row.status;
+  }
+
+  /** When "sync now" opens again; only PlayStation has to wait. */
+  function nextSyncOf(row: ConnectionRow): Date | undefined {
+    if (row.provider !== "psn" || row.status !== "ok") return undefined;
+    return nextPsnSyncAt(row.syncedAt, now());
   }
 
   function toItem(userId: string, row: ConnectionRow): ConnectionItem {
@@ -123,7 +191,7 @@ export function createConnections({
     const running = row.status === "pending" || row.status === "syncing";
     return {
       id: row.id,
-      status: row.status,
+      status: shownStatus(row),
       profile: row.profileInput,
       displayName: row.displayName,
       avatarUrl: avatarUrlOf(row),
@@ -133,6 +201,7 @@ export function createConnections({
       gameCount: countMatchedGames(db, userId, row.id),
       unmatchedCount: counts.unmatched ?? 0,
       firstSnapshotDate: findFirstSnapshotDate(db, userId, row.id),
+      nextSyncAt: nextSyncOf(row)?.toISOString() ?? null,
     };
   }
 
@@ -165,9 +234,18 @@ export function createConnections({
       updateRun(db, userId, connectionId, runId, {
         status: "ok",
         statusDetail: null,
-        syncedAt: now(),
+        syncedAt: finishedAt(userId, connectionId),
       });
     }
+  }
+
+  /**
+   * PlayStation keeps the moment its lists came, which its daily limit counts from: counted from
+   * the end, a run that took minutes would push the next night's run past its turn.
+   */
+  function finishedAt(userId: string, connectionId: string): Date {
+    const row = findConnection(db, userId, connectionId);
+    return row?.provider === "psn" ? (row.runStartedAt ?? now()) : now();
   }
 
   /** Records why the sync can't go on without the person, and stops it without retries. */
@@ -181,12 +259,7 @@ export function createConnections({
     throw new PermanentJobError(message);
   }
 
-  /**
-   * The row that holds the account once its number is known. A custom name may lead to an
-   * account connected before: that row keeps the history, so the sync carries on there and
-   * the row made for the name goes.
-   */
-  async function resolveAccount(
+  async function resolveSteamAccount(
     row: ConnectionRow,
     apiKey: string,
     signal: AbortSignal,
@@ -203,11 +276,24 @@ export function createConnections({
     if (steamId === undefined) {
       return stop(row, runId, "not_found", "No Steam profile has this name");
     }
+    return settleAccount(row, steamId, runId);
+  }
 
-    const earlier = findConnectionByAccount(db, row.userId, "steam", steamId);
+  /**
+   * The row that holds the account once its number is known. A name may lead to an account
+   * connected before: that row keeps the history, so the sync carries on there and the row
+   * made for the name goes.
+   */
+  function settleAccount(
+    row: ConnectionRow,
+    accountId: string,
+    runId: string,
+  ): (ConnectionRow & { externalId: string }) | undefined {
+    if (row.externalId === accountId) return { ...row, externalId: accountId };
+    const earlier = findConnectionByAccount(db, row.userId, row.provider, accountId);
     if (!earlier || earlier.id === row.id) {
-      if (!updateRun(db, row.userId, row.id, runId, { externalId: steamId })) return undefined;
-      return { ...row, externalId: steamId };
+      if (!updateRun(db, row.userId, row.id, runId, { externalId: accountId })) return undefined;
+      return { ...row, externalId: accountId };
     }
     // Disconnected while Steam was asked: there is nothing left to carry on with.
     const current = findConnection(db, row.userId, row.id);
@@ -220,8 +306,9 @@ export function createConnections({
       runId,
       runTotal: 0,
       runDone: 0,
+      runStartedAt: row.runStartedAt,
     });
-    return { ...earlier, externalId: steamId };
+    return { ...earlier, externalId: accountId };
   }
 
   async function importGames(
@@ -234,17 +321,7 @@ export function createConnections({
 
     const player = await steam.player(apiKey, account.externalId, signal);
     if (!player) stop(account, runId, "not_found", "Steam has no such account");
-    updateRun(db, userId, id, runId, { displayName: player.name });
-    // Only recorded once the picture is here, so the card never points at a missing file.
-    if (
-      player.avatarUrl !== null &&
-      player.avatarUrl !== account.avatarUrl &&
-      isRunLive(db, userId, id, runId)
-    ) {
-      if (await avatars.save(id, player.avatarUrl)) {
-        updateRun(db, userId, id, runId, { avatarUrl: player.avatarUrl });
-      }
-    }
+    await savePlayer(account, runId, player.name, player.avatarUrl);
 
     const owned = await steam.ownedGames(apiKey, account.externalId, signal);
     if (owned === undefined) stop(account, runId, "private", "The profile hides its game details");
@@ -257,9 +334,34 @@ export function createConnections({
       owned.map(({ appId, ...game }) => ({ externalId: appId, ...game })),
       localDate(now(), timeZoneOf(userId)),
     );
+    queuePortions(account, runId, pending);
+  }
+
+  async function savePlayer(
+    account: ConnectionRow,
+    runId: string,
+    name: string | null,
+    avatarUrl: string | null,
+  ): Promise<void> {
+    const { userId, id } = account;
+    updateRun(db, userId, id, runId, { displayName: name });
+    // Only recorded once the picture is here, so the card never points at a missing file.
+    if (avatarUrl !== null && avatarUrl !== account.avatarUrl && isRunLive(db, userId, id, runId)) {
+      if (await avatars.save(id, avatarUrl)) {
+        updateRun(db, userId, id, runId, { avatarUrl });
+      }
+    }
+  }
+
+  function queuePortions(account: ConnectionRow, runId: string, pending: string[]): void {
+    const { userId, id } = account;
     const portions = chunk(pending, MATCH_PORTION);
     if (portions.length === 0) {
-      updateRun(db, userId, id, runId, { status: "ok", statusDetail: null, syncedAt: now() });
+      updateRun(db, userId, id, runId, {
+        status: "ok",
+        statusDetail: null,
+        syncedAt: finishedAt(userId, id),
+      });
       return;
     }
     if (!updateRun(db, userId, id, runId, { runTotal: portions.length, runDone: 0 })) return;
@@ -273,6 +375,147 @@ export function createConnections({
     });
   }
 
+  /**
+   * The sets of trophies Sony links to games not asked about before. Each question covers a few
+   * games and costs a request, so a game once asked about isn't asked about again.
+   */
+  async function linkTrophySets(
+    account: ConnectionRow & { externalId: string },
+    npsso: string,
+    titles: { titleId: string; conceptId: string }[],
+    signal: AbortSignal,
+  ): Promise<{ owners: Map<string, string>; checked: string[] }> {
+    const owners = listTrophySetOwners(db, account.userId, account.id);
+    const known = listAchievementsChecked(db, account.userId, account.id);
+    const fresh = titles.filter(({ conceptId }) => !known.has(conceptItemId(conceptId)));
+    for (const batch of chunk(fresh, TITLES_PER_SET_QUERY)) {
+      const sets = await psn.setsOfTitles(
+        npsso,
+        account.externalId,
+        batch.map(({ titleId }) => titleId),
+        signal,
+      );
+      for (const { titleId, conceptId } of batch) {
+        for (const setId of sets.get(titleId) ?? []) owners.set(setId, conceptItemId(conceptId));
+      }
+    }
+    return {
+      owners,
+      checked: [...new Set(fresh.map(({ conceptId }) => conceptItemId(conceptId)))],
+    };
+  }
+
+  /** The row of the account behind the Online ID, with the name and picture brought up to date. */
+  async function resolvePsnAccount(
+    row: ConnectionRow,
+    npsso: string,
+    signal: AbortSignal,
+    runId: string,
+  ): Promise<(ConnectionRow & { externalId: string }) | undefined> {
+    const profile = await psn.profile(npsso, row.profileInput, signal);
+    if (!profile) return stop(row, runId, "not_found", "No PSN account has this Online ID");
+    const account = settleAccount(row, profile.accountId, runId);
+    if (account) await savePlayer(account, runId, profile.onlineId, profile.avatarUrl);
+    return account;
+  }
+
+  async function importPsnGames(
+    account: ConnectionRow & { externalId: string },
+    npsso: string,
+    signal: AbortSignal,
+    runId: string,
+  ): Promise<void> {
+    const { userId, id } = account;
+    let played, sets;
+    try {
+      played = await psn.playedGames(npsso, account.externalId, signal);
+      sets = await psn.trophySets(npsso, account.externalId, signal);
+    } catch (error) {
+      if (error instanceof PsnPrivateError) {
+        stop(account, runId, "private", "The profile hides its games or trophies");
+      }
+      throw error;
+    }
+    const { owners, checked } = await linkTrophySets(account, npsso, played, signal);
+    const { games, trophies } = mergePsnLibrary(played, sets, owners);
+
+    const pending = saveOwnedGames(
+      db,
+      userId,
+      id,
+      runId,
+      games.map((game): OwnedGame => game),
+      localDate(now(), timeZoneOf(userId)),
+    );
+    saveTrophySummaries(db, userId, id, runId, trophies);
+    if (isRunLive(db, userId, id, runId)) markAchievementsChecked(db, userId, id, checked, now());
+    queuePortions(account, runId, pending);
+  }
+
+  /**
+   * A person can't get round the daily limit by connecting again: the account's earlier row,
+   * with its time of the last sync, only turns up once Sony has named the account.
+   */
+  function isTooSoon(row: ConnectionRow): boolean {
+    const waiting = row.status === "private" || row.status === "not_found";
+    const soon = new Date(now().getTime() + PSN_SYNC_SLACK_MS);
+    return !waiting && nextPsnSyncAt(row.syncedAt, soon) !== undefined;
+  }
+
+  async function syncPsn(found: ConnectionRow, job: JobContext): Promise<void> {
+    const { userId } = found;
+    const npsso = keys.psn();
+    if (npsso === undefined) {
+      updateConnection(db, userId, found.id, { status: "no_key", statusDetail: null });
+      throw new PermanentJobError("The PlayStation token is not set");
+    }
+    if (isPsnRefused()) {
+      updateConnection(db, userId, found.id, { status: "key_expired", statusDetail: null });
+      throw new PermanentJobError("PlayStation refused the sign-in token");
+    }
+    // Checked here and not only on the button: the nightly run and a queued job count too.
+    // A profile that was hidden or not found got nothing last time, so it may ask again.
+    if (isTooSoon(found)) {
+      if (found.status === "pending" || found.status === "key_expired") {
+        updateConnection(db, userId, found.id, { status: "ok", statusDetail: null });
+      }
+      return;
+    }
+
+    const runId = job.id;
+    const row = updateConnection(db, userId, found.id, {
+      status: "syncing",
+      runId,
+      runTotal: 0,
+      runDone: 0,
+      runStartedAt: now(),
+    });
+    if (!row) return;
+    // Moves to the account's earlier row as soon as that is known, so that a failure later on
+    // is written where the person looks, not on a row that is gone.
+    let account: ConnectionRow = row;
+    try {
+      const resolved = await resolvePsnAccount(row, npsso, job.signal, runId);
+      if (!resolved) return;
+      account = resolved;
+      if (resolved.id !== row.id && isTooSoon({ ...resolved, status: found.status })) {
+        updateRun(db, userId, resolved.id, runId, { status: "ok", statusDetail: null });
+        return;
+      }
+      await importPsnGames(resolved, npsso, job.signal, runId);
+    } catch (error) {
+      if (error instanceof PsnTokenError) {
+        keys.markPsnRefused(npsso, now());
+        updateRun(db, userId, account.id, runId, { status: "key_expired" });
+        throw new PermanentJobError(error.message);
+      }
+      if (!(error instanceof PermanentJobError) && !job.signal.aborted) {
+        updateRun(db, userId, account.id, runId, { status: "unavailable" });
+      }
+      throw error;
+    }
+  }
+
   async function sync(
     { userId, connectionId }: { userId: string; connectionId: string },
     job: JobContext,
@@ -280,6 +523,10 @@ export function createConnections({
     const found = findConnection(db, userId, connectionId);
     // Disconnected while the job waited, or folded into an earlier row of the same account.
     if (!found || found.status === "disconnected") return;
+    if (found.provider === "psn") {
+      await syncPsn(found, job);
+      return;
+    }
 
     const apiKey = keys.steam();
     if (apiKey === undefined) {
@@ -297,7 +544,7 @@ export function createConnections({
     if (!row) return;
     let account: ConnectionRow = row;
     try {
-      const resolved = await resolveAccount(row, apiKey, job.signal, runId);
+      const resolved = await resolveSteamAccount(row, apiKey, job.signal, runId);
       if (!resolved) return;
       account = resolved;
       await importGames(resolved, apiKey, job.signal, runId);
@@ -343,45 +590,62 @@ export function createConnections({
     // Checked again after every wait on IGDB: a disconnect meanwhile ends the run's writes.
     const live = () => isRunLive(db, userId, connectionId, runId);
     if (!live()) return;
-    const pending = listPendingItems(db, userId, connectionId, itemIds);
-    const bind = (itemId: string, gameId: string, by: "steam_id" | "title") => {
+    const provider = findConnection(db, userId, connectionId)?.provider;
+    if (provider === undefined) return;
+    const byStore = MATCHED_BY_STORE[provider];
+    const pending = listPendingItems(db, userId, connectionId, itemIds).map((item) => ({
+      ...item,
+      storeId: storeId(provider, item.externalId),
+    }));
+    const storeIds = pending.flatMap(({ storeId: id }) => id ?? []);
+    const bind = (itemId: string, gameId: string, by: MatchedBy) => {
       if (!live()) return;
       library.addImported(userId, gameId);
       setItemMatched(db, userId, itemId, gameId, by);
     };
 
     // What this server already knows needs no question to IGDB.
-    const known = catalog.knownSteamApps(pending.map(({ externalId }) => externalId));
+    const known = catalog.knownExternalIds(provider, storeIds);
     const rest = pending.filter((item) => {
-      const gameId = known.get(item.externalId);
-      if (gameId !== undefined) bind(item.id, gameId, "steam_id");
+      const gameId = item.storeId === undefined ? undefined : known.get(item.storeId);
+      if (gameId !== undefined) bind(item.id, gameId, byStore);
       return gameId === undefined;
     });
 
     // Without catalog keys the rest wait for the next sync rather than being given up on.
     if (rest.length > 0 && catalog.isConfigured()) {
-      const linked = await catalog.matchSteamApps(
-        rest.map(({ externalId }) => externalId),
+      const linked = await catalog.matchExternalIds(
+        provider,
+        rest.flatMap(({ storeId: id }) => id ?? []),
         job.signal,
       );
       const unmatched: string[] = [];
       for (const item of rest) {
         // Disconnected meanwhile: the rest would only cost IGDB requests for nothing.
         if (!live()) return;
-        const gameId =
-          linked.get(item.externalId) ?? (await catalog.matchTitle(item.name, job.signal));
+        const byId = item.storeId === undefined ? undefined : linked.get(item.storeId);
+        const gameId = byId ?? (await catalog.matchTitle(item.name, job.signal));
         if (gameId === undefined) unmatched.push(item.id);
-        else bind(item.id, gameId, linked.has(item.externalId) ? "steam_id" : "title");
+        else bind(item.id, gameId, byId === undefined ? "title" : byStore);
       }
       if (live()) setItemsUnmatched(db, userId, unmatched);
     }
   }
 
   function syncAll(): void {
-    // A missing key gets fixed by the admin, not the person, so those come back on their own.
-    const skip: ConnectionStatus[] =
-      keys.steam() === undefined ? [...WAITING_FOR_PERSON, "no_key"] : WAITING_FOR_PERSON;
-    for (const { id, userId } of listConnectionsToSync(db, skip)) queueSync(userId, id);
+    const time = new Date(now().getTime() + PSN_SYNC_SLACK_MS);
+    const psnBlocked = !isAvailable("psn") || isPsnRefused();
+    for (const row of listConnectionsToSync(db, WAITING_FOR_PERSON)) {
+      // A missing or refused key gets fixed by the admin, not the person, so those come back on
+      // their own once it is.
+      if (row.provider === "steam" && row.status === "no_key" && !isAvailable("steam")) continue;
+      if (row.provider === "psn") {
+        if (psnBlocked) continue;
+        // A sync by hand less than a day ago stands in for tonight's.
+        if (nextPsnSyncAt(row.syncedAt, time) !== undefined) continue;
+      }
+      queueSync(row.userId, row.id);
+    }
   }
 
   return {
@@ -392,24 +656,44 @@ export function createConnections({
     },
 
     list(userId: string): { cards: ConnectionCard[]; timeZone: string | null } {
-      const live = findLiveConnection(db, userId, "steam");
       return {
-        cards: [
-          {
-            provider: "steam",
-            available: keys.steam() !== undefined,
+        cards: PROVIDERS.map((provider): ConnectionCard => {
+          const live = findLiveConnection(db, userId, provider);
+          return {
+            provider,
+            available: isAvailable(provider),
             connection: live ? toItem(userId, live) : null,
-          },
-        ],
+          };
+        }),
         timeZone: getUserSetting(db, userId).timeZone,
       };
     },
 
-    connect(userId: string, input: string, timeZone: string | undefined) {
-      const profile = parseSteamProfile(input);
+    /**
+     * After a new token, the connections Sony's refusal stopped sync at once rather than at
+     * night: some of them never got a first import.
+     */
+    resumePsn(): void {
+      for (const row of listConnectionsToSync(db, WAITING_FOR_PERSON)) {
+        if (row.provider !== "psn" || row.status !== "key_expired") continue;
+        updateConnection(db, row.userId, row.id, { status: "pending", statusDetail: null });
+        queueSync(row.userId, row.id);
+      }
+    },
+
+    /** Whether Sony takes this NPSSO token, for the admin who just typed it. */
+    checkPsnToken: (npsso: string) => psn.checkToken(npsso),
+
+    connect(
+      userId: string,
+      provider: ConnectionProvider,
+      input: string,
+      timeZone: string | undefined,
+    ) {
+      const profile = parseProfile(provider, input);
       if (!profile) return "invalid-profile" as const;
-      if (keys.steam() === undefined) return "no-key" as const;
-      const live = findLiveConnection(db, userId, "steam");
+      if (!isAvailable(provider)) return "no-key" as const;
+      const live = findLiveConnection(db, userId, provider);
       // A profile that wasn't found is a typo to correct, not an account to keep.
       if (live?.status === "not_found") {
         updateConnection(db, userId, live.id, { status: "disconnected" });
@@ -419,10 +703,9 @@ export function createConnections({
       saveTimeZone(userId, timeZone);
 
       const profileInput = input.trim();
+      const steamId = typeof profile === "object" && profile.kind === "id" ? profile.steamId : null;
       const earlier =
-        profile.kind === "id"
-          ? findConnectionByAccount(db, userId, "steam", profile.steamId)
-          : undefined;
+        steamId === null ? undefined : findConnectionByAccount(db, userId, provider, steamId);
       const row = earlier
         ? updateConnection(db, userId, earlier.id, {
             status: "pending",
@@ -432,11 +715,8 @@ export function createConnections({
         : insertConnection(
             db,
             userId,
-            {
-              provider: "steam",
-              externalId: profile.kind === "id" ? profile.steamId : null,
-              profileInput,
-            },
+            // A PSN account's number is only known once Sony is asked about the name.
+            { provider, externalId: steamId, profileInput },
             now(),
           );
       if (!row) return "invalid-profile" as const;
@@ -448,7 +728,9 @@ export function createConnections({
     requestSync(userId: string, id: string) {
       const row = findConnection(db, userId, id);
       if (!row || row.status === "disconnected") return "not-found" as const;
-      if (keys.steam() === undefined) return "no-key" as const;
+      if (!isAvailable(row.provider)) return "no-key" as const;
+      if (row.provider === "psn" && isPsnRefused()) return "no-key" as const;
+      if (nextSyncOf(row) !== undefined) return "too-soon" as const;
       queueSync(userId, id);
       // Shown as starting at once, so the screen watches until the sync is through.
       const running = row.status === "pending" || row.status === "syncing";

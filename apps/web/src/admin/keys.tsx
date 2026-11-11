@@ -1,6 +1,6 @@
-import { igdbKeysInput, steamKeyInput } from "@mainquest/contracts";
+import { igdbKeysInput, psnTokenInput, steamKeyInput } from "@mainquest/contracts";
 import type { KeyProvider } from "@mainquest/contracts";
-import { Field, Form, FormMessage, PasswordField } from "@mainquest/ui";
+import { Field, Form, FormMessage, Hint, PasswordField } from "@mainquest/ui";
 import { ORPCError } from "@orpc/client";
 import { queryOptions } from "@tanstack/react-query";
 import type { ReactNode } from "react";
@@ -13,6 +13,14 @@ export function keysQuery(api: ApiClient) {
   return queryOptions({
     queryKey: ["admin", "keys"],
     queryFn: () => api.admin.listKeys(),
+    retry: false,
+  });
+}
+
+export function noticesQuery(api: ApiClient) {
+  return queryOptions({
+    queryKey: ["admin", "notices"],
+    queryFn: () => api.admin.notices(),
     retry: false,
   });
 }
@@ -114,6 +122,44 @@ export function SteamKeyForm({ onSaved, actions, autoFocus = false }: KeyFormPro
         maxLength={200}
         autoFocus={autoFocus}
       />
+      {actions(form.busy)}
+      <FormMessage>{form.message}</FormMessage>
+    </Form>
+  );
+}
+
+export function PsnTokenForm({ onSaved, actions, autoFocus = false }: KeyFormProps) {
+  const { t } = useTranslation();
+  const { api, queryClient } = useApi();
+  const save = useSaveKey<{ npsso: string }>("psn", "npsso", onSaved);
+  const form = useForm({
+    initial: { npsso: "" },
+    schema: psnTokenInput,
+    invalid: () => t("keys.required"),
+    failure: t("form.saveFailed"),
+    onSubmit: async (values) => {
+      const refusal = await save(() => api.admin.setPsnToken(values));
+      // A new token puts every PlayStation card back in order and ends the warning.
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: keysQuery(api).queryKey }),
+        queryClient.invalidateQueries({ queryKey: noticesQuery(api).queryKey }),
+        queryClient.invalidateQueries({ queryKey: ["connections"] }),
+      ]);
+      return refusal;
+    },
+  });
+
+  return (
+    <Form onSubmit={form.onSubmit}>
+      <PasswordField
+        {...form.field("npsso")}
+        label={t("keys.npsso")}
+        showLabel={t("keys.show")}
+        autoComplete="off"
+        maxLength={200}
+        autoFocus={autoFocus}
+      />
+      <Hint>{t("keys.npssoHint")}</Hint>
       {actions(form.busy)}
       <FormMessage>{form.message}</FormMessage>
     </Form>

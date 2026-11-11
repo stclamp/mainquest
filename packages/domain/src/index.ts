@@ -18,3 +18,24 @@ export {
   RECENT_PLAY_DAYS,
 } from "./connections.js";
 export type { RecentCandidate, SteamProfile } from "./connections.js";
+export {
+  conceptItemId,
+  durationMinutes,
+  isNpssoRunningOut,
+  mergePsnLibrary,
+  nextPsnSyncAt,
+  npssoExpiresAt,
+  NPSSO_LIFETIME_DAYS,
+  NPSSO_WARNING_DAYS,
+  parsePsnId,
+  PSN_SYNC_GAP_MS,
+  PSN_SYNC_SLACK_MS,
+  trophyItemId,
+} from "./psn.js";
+export type {
+  PsnGame,
+  PsnPlayedTitle,
+  PsnTrophySet,
+  PsnTrophySummary,
+  TrophyCounts,
+} from "./psn.js";

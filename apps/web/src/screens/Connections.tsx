@@ -1,6 +1,6 @@
-import type { ConnectionCard, ConnectionItem } from "@mainquest/contracts";
+import type { ConnectionCard, ConnectionItem, ConnectionProvider } from "@mainquest/contracts";
 import { PROFILE_INPUT_MAX_LENGTH } from "@mainquest/contracts";
-import { parseSteamProfile } from "@mainquest/domain";
+import { parsePsnId, parseSteamProfile } from "@mainquest/domain";
 import {
   Button,
   ConnectionsColumn,
@@ -24,13 +24,14 @@ import {
   Skeleton,
   TextButton,
 } from "@mainquest/ui";
+import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type SubmitEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi, useUser } from "../auth/session.js";
 import { SectionFailed } from "../admin/SectionFailed.js";
 import { connectionsOptions, isImporting, setConnection } from "../connections/queries.js";
-import { formatDay, formatSyncedAt } from "../connections/format.js";
+import { formatDay, formatNextSync, formatSyncedAt } from "../connections/format.js";
 import { reloadListsNextTime } from "../library/queries.js";
 import { TextRouterLink } from "../shell/links.js";
 import { useDelayed } from "../shell/useDelayed.js";
@@ -41,17 +42,26 @@ const SKELETON_DELAY_MS = 200;
 
 const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-function ConnectForm({ notFound }: { notFound: boolean }) {
+// PSN caps an Online ID at 16 characters, so a longer one is a mistake to show, not to send.
+const PSN_ID_MAX_LENGTH = 16;
+
+const isTooSoon = (error: unknown) => error instanceof ORPCError && error.code === "TOO_SOON";
+
+const isProfile = (provider: ConnectionProvider, text: string) =>
+  provider === "steam" ? parseSteamProfile(text) !== undefined : parsePsnId(text) !== undefined;
+
+function ConnectForm({ provider, notFound }: { provider: ConnectionProvider; notFound: boolean }) {
   const { t } = useTranslation();
   const { api, queryClient } = useApi();
   const [profile, setProfile] = useState("");
   const [error, setError] = useState<string>();
   const field = useRef<HTMLFormElement>(null);
+  const context = { context: provider };
   const connect = useMutation({
     mutationFn: (value: string) =>
-      api.connections.connect({ provider: "steam", profile: value, timeZone: browserTimeZone() }),
+      api.connections.connect({ provider, profile: value, timeZone: browserTimeZone() }),
     onSuccess: (connection) => {
-      setConnection(queryClient, connection);
+      setConnection(queryClient, provider, connection);
       reloadListsNextTime(queryClient);
       void queryClient.invalidateQueries({ queryKey: connectionsOptions(api).queryKey });
     },
@@ -59,9 +69,9 @@ function ConnectForm({ notFound }: { notFound: boolean }) {
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    // Checked here first, so that a typo costs no trip to Steam.
-    if (!parseSteamProfile(profile)) {
-      setError(t("connections.profileInvalid"));
+    // Checked here first, so that a typo costs no trip to the service.
+    if (!isProfile(provider, profile)) {
+      setError(t("connections.profileInvalid", context));
       field.current?.querySelector("input")?.focus();
       return;
     }
@@ -71,21 +81,23 @@ function ConnectForm({ notFound }: { notFound: boolean }) {
 
   return (
     <Form ref={field} onSubmit={submit}>
-      {notFound ? <p role="status">{t("connections.notFound")}</p> : null}
+      {notFound ? <p role="status">{t("connections.notFound", context)}</p> : null}
       <Field
-        label={t("connections.profileLabel")}
+        label={t("connections.profileLabel", context)}
         value={profile}
         error={error}
-        maxLength={PROFILE_INPUT_MAX_LENGTH}
+        // A few over the limit, so that the message says why rather than the field going quiet.
+        maxLength={provider === "steam" ? PROFILE_INPUT_MAX_LENGTH : PSN_ID_MAX_LENGTH + 8}
         autoComplete="off"
+        autoCapitalize="none"
         spellCheck={false}
-        inputMode="url"
-        placeholder="steamcommunity.com/id/…"
+        inputMode={provider === "steam" ? "url" : "text"}
+        placeholder={provider === "steam" ? "steamcommunity.com/id/…" : undefined}
         onChange={({ target }) => {
           setProfile(target.value);
         }}
       />
-      <Hint>{t("connections.profileHint")}</Hint>
+      <Hint>{t("connections.profileHint", context)}</Hint>
       <Button type="submit" variant="main" busy={connect.isPending}>
         {t("connections.connect")}
       </Button>
@@ -95,11 +107,13 @@ function ConnectForm({ notFound }: { notFound: boolean }) {
 }
 
 function DisconnectDialog({
+  provider,
   connectionId,
   open,
   onOpenChange,
   returnFocus,
 }: {
+  provider: ConnectionProvider;
   connectionId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -111,14 +125,14 @@ function DisconnectDialog({
     mutationFn: () => api.connections.disconnect({ id: connectionId }),
     onSuccess: () => {
       onOpenChange(false);
-      setConnection(queryClient, null);
+      setConnection(queryClient, provider, null);
       void queryClient.invalidateQueries({ queryKey: connectionsOptions(api).queryKey });
     },
   });
 
   return (
     <Dialog
-      title={t("connections.disconnectTitle")}
+      title={t("connections.disconnectTitle", { context: provider })}
       open={open}
       onOpenChange={(next) => {
         // The answer decides what the window shows next, so it stays open until then.
@@ -150,36 +164,65 @@ function DisconnectDialog({
   );
 }
 
-function gamesText(t: ReturnType<typeof useTranslation>["t"], connection: ConnectionItem) {
+function gamesText(
+  t: ReturnType<typeof useTranslation>["t"],
+  provider: ConnectionProvider,
+  connection: ConnectionItem,
+) {
   const { status, progress, gameCount, unmatchedCount } = connection;
-  if (status === "private") return t("connections.private");
-  if (status === "unavailable") return t("connections.unavailable");
+  const context = { context: provider };
+  if (status === "private") return t("connections.private", context);
+  if (status === "unavailable") return t("connections.unavailable", context);
+  if (status === "key_expired") return t("connections.keyExpired");
   if (progress) {
     return progress.total === 0
-      ? t("connections.starting")
+      ? t("connections.starting", context)
       : t("connections.importing", { done: progress.done, total: progress.total });
   }
   if (gameCount === 0 && unmatchedCount === 0) return t("connections.noGames");
   return t("connections.inCollection", { count: gameCount });
 }
 
-function ConnectedSteam({ connection }: { connection: ConnectionItem }) {
+function ConnectedAccount({
+  provider,
+  connection,
+}: {
+  provider: ConnectionProvider;
+  connection: ConnectionItem;
+}) {
   const { t, i18n } = useTranslation();
   const { api, queryClient } = useApi();
+  const user = useUser();
   const [isAsking, setIsAsking] = useState(false);
   const disconnectButton = useRef<HTMLButtonElement>(null);
+  const waitId = useId();
   const sync = useMutation({
     mutationFn: () => api.connections.sync({ id: connection.id }),
     onSuccess: (updated) => {
-      setConnection(queryClient, updated);
+      setConnection(queryClient, provider, updated);
       void queryClient.invalidateQueries({ queryKey: connectionsOptions(api).queryKey });
+    },
+    // The card was out of date: a sync ran meanwhile, and the fresh card says when the next opens.
+    onError: (error) => {
+      if (isTooSoon(error)) {
+        void queryClient.invalidateQueries({ queryKey: connectionsOptions(api).queryKey });
+      }
     },
   });
   const importing = isImporting(connection);
-  // Steam sends the name a few seconds after connecting; until then the raw
-  // link would show, with its "h" as the picture letter.
-  const name = connection.displayName ?? t("connections.unnamedProfile");
-  const text = gamesText(t, connection);
+  const expired = connection.status === "key_expired";
+  // PlayStation allows one sync a day; the button says when the next one opens.
+  const wait =
+    connection.nextSyncAt === null
+      ? undefined
+      : t("connections.nextSync", {
+          when: formatNextSync(t, i18n.language, connection.nextSyncAt),
+        });
+  const blocked = importing || sync.isPending || expired || wait !== undefined;
+  // The service sends the name a few seconds after connecting; until then the raw
+  // input would show, with its first letter as the picture.
+  const name = connection.displayName ?? t("connections.unnamedProfile", { context: provider });
+  const text = gamesText(t, provider, connection);
   const updated = [
     connection.syncedAt === null
       ? t("connections.neverSynced")
@@ -203,7 +246,7 @@ function ConnectedSteam({ connection }: { connection: ConnectionItem }) {
               picture={
                 <ProfilePicture
                   src={connection.avatarUrl}
-                  name={connection.displayName ?? t("connections.steam")}
+                  name={connection.displayName ?? t(`connections.${provider}`)}
                 />
               }
               name={name}
@@ -238,12 +281,28 @@ function ConnectedSteam({ connection }: { connection: ConnectionItem }) {
               >
                 {text}
               </ProgressText>
-            ) : connection.unmatchedCount > 0 ? (
+            ) : expired && user.role === "admin" ? (
               <RowLines>
                 <span>{text}</span>
-                <TextRouterLink to="/connections/unmatched">
-                  {t("connections.notInCatalog", { count: connection.unmatchedCount })}
-                </TextRouterLink>
+                <TextRouterLink to="/settings/keys">{t("connections.noKeyLink")}</TextRouterLink>
+              </RowLines>
+            ) : connection.unmatchedCount > 0 || wait !== undefined ? (
+              <RowLines>
+                <span>{text}</span>
+                {connection.unmatchedCount > 0 ? (
+                  <TextRouterLink
+                    to="/connections/unmatched"
+                    search={provider === "steam" ? {} : { source: provider }}
+                  >
+                    {t("connections.notInCatalog", { count: connection.unmatchedCount })}
+                  </TextRouterLink>
+                ) : null}
+                {/* Under the count, not beside the button: on a phone it would squeeze the count. */}
+                {wait === undefined ? null : (
+                  <MutedText>
+                    <span id={waitId}>{wait}</span>
+                  </MutedText>
+                )}
               </RowLines>
             ) : (
               <span>{text}</span>
@@ -251,9 +310,10 @@ function ConnectedSteam({ connection }: { connection: ConnectionItem }) {
           }
           actions={
             <TextButton
-              aria-disabled={importing || sync.isPending || undefined}
+              aria-disabled={blocked || undefined}
+              aria-describedby={wait === undefined ? undefined : waitId}
               onClick={() => {
-                if (!importing && !sync.isPending) sync.mutate();
+                if (!blocked) sync.mutate();
               }}
             >
               {connection.status === "private" || connection.status === "not_found"
@@ -265,8 +325,11 @@ function ConnectedSteam({ connection }: { connection: ConnectionItem }) {
         {/* Wraps rather than cuts: the date of the history is the part worth reading. */}
         <SettingRow label={t("connections.updated")} value={<span>{updated}</span>} />
       </SettingRows>
-      <FormMessage>{sync.isError ? t("connections.failed") : null}</FormMessage>
+      <FormMessage>
+        {sync.isError && !isTooSoon(sync.error) ? t("connections.failed") : null}
+      </FormMessage>
       <DisconnectDialog
+        provider={provider}
         connectionId={connection.id}
         open={isAsking}
         onOpenChange={setIsAsking}
@@ -277,7 +340,7 @@ function ConnectedSteam({ connection }: { connection: ConnectionItem }) {
 }
 
 /** Says out loud what changed, not every count on the way. */
-function useStatusAnnouncement(connection: ConnectionItem | null) {
+function useStatusAnnouncement(provider: ConnectionProvider, connection: ConnectionItem | null) {
   const { t } = useTranslation();
   const [message, setMessage] = useState<string>();
   const before = useRef(connection?.status);
@@ -287,38 +350,42 @@ function useStatusAnnouncement(connection: ConnectionItem | null) {
     const now = connection?.status;
     before.current = now;
     if (was === now) return;
-    if (now === "pending") setMessage(t("connections.connected"));
+    const context = { context: provider };
+    if (now === "pending") setMessage(t("connections.connected", context));
     else if (now === "ok" && (was === "syncing" || was === "pending")) {
-      setMessage(t("connections.importDone"));
-    } else if (now === "private") setMessage(t("connections.private"));
-    else if (now === "unavailable") setMessage(t("connections.unavailable"));
-    else if (now === undefined && was !== undefined) setMessage(t("connections.disconnected"));
-  }, [connection?.status, t]);
+      setMessage(t("connections.importDone", context));
+    } else if (now === "private") setMessage(t("connections.private", context));
+    else if (now === "unavailable") setMessage(t("connections.unavailable", context));
+    else if (now === "key_expired") setMessage(t("connections.keyExpired"));
+    else if (now === undefined && was !== undefined) {
+      setMessage(t("connections.disconnected", context));
+    }
+  }, [connection?.status, provider, t]);
 
   return message;
 }
 
-function SteamCard({ card }: { card: ConnectionCard }) {
+function ConnectionSection({ card }: { card: ConnectionCard }) {
   const { t } = useTranslation();
   const user = useUser();
   const titleId = useId();
-  const { connection } = card;
-  const announcement = useStatusAnnouncement(connection);
+  const { provider, connection } = card;
+  const announcement = useStatusAnnouncement(provider, connection);
 
   return (
     <section aria-labelledby={titleId}>
-      <SectionTitle id={titleId}>{t("connections.steam")}</SectionTitle>
+      <SectionTitle id={titleId}>{t(`connections.${provider}`)}</SectionTitle>
       {!card.available ? (
         <>
-          <p>{t("connections.noKey")}</p>
+          <p>{t("connections.noKey", { context: provider })}</p>
           {user.role === "admin" ? (
             <TextRouterLink to="/settings/keys">{t("connections.noKeyLink")}</TextRouterLink>
           ) : null}
         </>
       ) : connection === null || connection.status === "not_found" ? (
-        <ConnectForm notFound={connection?.status === "not_found"} />
+        <ConnectForm provider={provider} notFound={connection?.status === "not_found"} />
       ) : (
-        <ConnectedSteam connection={connection} />
+        <ConnectedAccount provider={provider} connection={connection} />
       )}
       <HiddenStatus>{announcement}</HiddenStatus>
     </section>
@@ -345,7 +412,7 @@ export function Connections() {
         {list.isPending && showSkeleton ? <Skeleton rows={3} /> : null}
         {list.isError && !list.data ? <SectionFailed onRetry={() => void list.refetch()} /> : null}
         {list.data?.cards.map((card) => (
-          <SteamCard key={card.provider} card={card} />
+          <ConnectionSection key={card.provider} card={card} />
         ))}
       </ConnectionsColumn>
     </Page>

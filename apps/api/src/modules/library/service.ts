@@ -44,8 +44,9 @@ function decodeCursor(cursor: string): EntryPosition | undefined {
 
 type EntryRow = NonNullable<ReturnType<typeof findEntry>>;
 type Playtime = LibraryEntry["playtime"];
+type Trophies = LibraryEntry["trophies"];
 
-function toEntry(row: EntryRow, playtime: Playtime): LibraryEntry {
+function toEntry(row: EntryRow, playtime: Playtime, trophies: Trophies): LibraryEntry {
   return {
     gameId: row.gameId,
     status: row.status,
@@ -54,6 +55,7 @@ function toEntry(row: EntryRow, playtime: Playtime): LibraryEntry {
     addedAt: row.addedAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     playtime,
+    trophies,
   };
 }
 
@@ -67,7 +69,8 @@ type ListOptions = Omit<EntryListOptions, "after"> & { cursor?: string | undefin
 export function createLibrary(db: Db, catalog: Pick<Catalog, "hasGame">, imports: ImportRecords) {
   const playtimeOf = (userId: string, gameId: string): Playtime =>
     imports.gamePlaytime(userId, gameId) ?? null;
-  const entryOf = (userId: string, row: EntryRow) => toEntry(row, playtimeOf(userId, row.gameId));
+  const entryOf = (userId: string, row: EntryRow) =>
+    toEntry(row, playtimeOf(userId, row.gameId), imports.gameTrophies(userId, row.gameId));
 
   return {
     /** Answers `undefined` for a cursor this server could not have issued. */

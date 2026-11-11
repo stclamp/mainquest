@@ -5,8 +5,10 @@ import { createPacer } from "./pacer.js";
 const TOKEN_URL = "https://id.twitch.tv/oauth2/token";
 const GAMES_URL = "https://api.igdb.com/v4/games";
 const EXTERNAL_GAMES_URL = "https://api.igdb.com/v4/external_games";
-// IGDB's number for Steam among the stores it links games to.
-const STEAM_SOURCE = 1;
+// IGDB's numbers for the stores it links games to. For the PlayStation Store the link is
+// Sony's concept ID, the same one PSN's list of played games gives.
+export const EXTERNAL_SOURCES = { steam: 1, psn: 36 } as const;
+export type ExternalSource = keyof typeof EXTERNAL_SOURCES;
 // The most IGDB answers with at once.
 const MAX_LIMIT = 500;
 // Background work has no one waiting on a screen, so it can wait out a slow answer.
@@ -257,20 +259,21 @@ export function createIgdbClient(fetch: Fetch, timeoutMs = SEARCH_TIMEOUT_MS) {
 
   return {
     /**
-     * The games IGDB links to these Steam apps, by app. An edition that IGDB files under
+     * The games IGDB links to these store IDs, by ID. An edition that IGDB files under
      * another game counts as that game, the way the search shows it.
      */
-    async findBySteamApps(
+    async findByExternalIds(
       keys: IgdbKeys,
-      appIds: string[],
+      source: ExternalSource,
+      uids: string[],
       outer?: AbortSignal,
     ): Promise<Map<string, IgdbGame>> {
-      if (appIds.length === 0) return new Map<string, IgdbGame>();
+      if (uids.length === 0) return new Map<string, IgdbGame>();
       return guarded(JOB_TIMEOUT_MS, outer, async (signal) => {
         const links = await request<{ game?: number; uid?: string }>(
           keys,
-          `fields game,uid; where external_game_source = ${String(STEAM_SOURCE)} & ` +
-            `uid = (${appIds.map(quoted).join(",")}); limit ${String(MAX_LIMIT)};`,
+          `fields game,uid; where external_game_source = ${String(EXTERNAL_SOURCES[source])} & ` +
+            `uid = (${uids.map(quoted).join(",")}); limit ${String(MAX_LIMIT)};`,
           signal,
           EXTERNAL_GAMES_URL,
         );

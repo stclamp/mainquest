@@ -29,6 +29,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { List, ViewColumns3, ViewGrid } from "iconoir-react";
 import { useApi } from "../auth/session.js";
+import { TokenNotice } from "../admin/TokenNotice.js";
 import { ImportProgress, RecentlyPlayed } from "../connections/HomeImport.js";
 import { ChoosingBar, useChoosing } from "../library/Choosing.js";
 import { isChosen } from "../library/useBulk.js";
@@ -268,6 +269,7 @@ export function MyGames() {
   if (hasNoGames) {
     return (
       <Page title={t("nav.myGames")} isHome>
+        <TokenNotice />
         <ImportProgress />
         <ActionRow>
           <TextRouterLink to="/connections">{t("home.connectLibrary")}</TextRouterLink>
@@ -282,6 +284,7 @@ export function MyGames() {
   return (
     <Page title={t("nav.myGames")} isHome hideTitle={Boolean(spotlight.data)}>
       <Spotlight />
+      <TokenNotice />
       <ImportProgress />
       <RecentlyPlayed />
       {/* Stays through a change of view: replacing it would drop the focus on the chosen tab. */}

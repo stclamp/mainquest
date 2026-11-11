@@ -17,6 +17,7 @@ import { createImageStore, saveAll } from "./modules/catalog/images.js";
 import { catalogRouter } from "./modules/catalog/router.js";
 import { createCatalog } from "./modules/catalog/service.js";
 import { createAvatarStore } from "./modules/connections/avatars.js";
+import { avatarType } from "./providers/avatars.js";
 import { createImportRecords } from "./modules/connections/imports.js";
 import { connectionsRouter } from "./modules/connections/router.js";
 import { createConnections, NIGHTLY_SYNC_TIME } from "./modules/connections/service.js";
@@ -74,8 +75,9 @@ export interface AppOptions {
   environmentKeys?: EnvironmentKeys;
   /** How the server reaches outside services. */
   fetch?: Fetch;
-  /** Replaced in tests, which shouldn't sit out Valve's rate limit. */
+  /** Replaced in tests, which shouldn't sit out Valve's or Sony's rate limits. */
   steamPace?: Pace;
+  psnPace?: Pace;
   now?: () => Date;
   /** The zone of people whose browser hasn't reported one yet. */
   serverTimeZone?: string;
@@ -100,6 +102,7 @@ export function createServer({
   environmentKeys = {},
   fetch = globalThis.fetch.bind(globalThis),
   steamPace,
+  psnPace,
   now,
   serverTimeZone,
 }: AppOptions): Server {
@@ -120,6 +123,7 @@ export function createServer({
     avatars: createAvatarStore(dataDir, fetch),
     fetch,
     steamPace,
+    psnPace,
     ...(now ? { now } : {}),
     ...(serverTimeZone === undefined ? {} : { serverTimeZone }),
   });
@@ -186,8 +190,8 @@ export function createServer({
     if (!session) return c.json({ code: "UNAUTHORIZED", status: 401 }, 401);
     const bytes = await connections.avatar(session.user.id, c.req.param("id"));
     if (bytes === undefined) return c.notFound();
-    responseHeaders.set("content-type", "image/jpeg");
-    // The address carries the picture's hash, so a new avatar gets a new address.
+    responseHeaders.set("content-type", avatarType(bytes));
+    // The address carries the picture's version, so a new avatar gets a new address.
     responseHeaders.set("cache-control", "private, max-age=31536000, immutable");
     return new Response(new Uint8Array(bytes), { headers: responseHeaders });
   });
@@ -207,6 +211,7 @@ export function createServer({
         jobs,
         appUrl,
         fetch,
+        now: now ?? (() => new Date()),
         requestHeaders: c.req.raw.headers,
         responseHeaders,
       },

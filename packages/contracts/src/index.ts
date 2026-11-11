@@ -10,13 +10,14 @@ export {
   changePasswordInput,
   createFirstAdminInput,
   igdbKeysInput,
+  psnTokenInput,
   resetPasswordInput,
   signInInput,
   steamKeyInput,
   updateProfileInput,
 } from "./auth.js";
 
-export type { KeyProvider, KeyStatus } from "./auth.js";
+export type { KeyProvider, KeyStatus, PsnTokenState } from "./auth.js";
 
 export { catalogSearchInput, imageIdSchema, imageKindSchema, SEARCH_LIMIT_MAX } from "./catalog.js";
 export type { GameSummary, ImageKind, SearchGame } from "./catalog.js";

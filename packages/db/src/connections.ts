@@ -2,7 +2,14 @@ import { randomUUIDv7 } from "node:crypto";
 import { and, eq, gte, inArray, isNotNull, min, ne, notInArray, or, sql, sum } from "drizzle-orm";
 import type { AnyColumn } from "drizzle-orm";
 import type { Db } from "./client.js";
-import { connection, game, importItem, libraryEntry, playtimeSnapshot } from "./schema.js";
+import {
+  achievementSummary,
+  connection,
+  game,
+  importItem,
+  libraryEntry,
+  playtimeSnapshot,
+} from "./schema.js";
 
 export type ConnectionRow = typeof connection.$inferSelect;
 export type ConnectionStatus = ConnectionRow["status"];
@@ -24,6 +31,7 @@ type ConnectionChange = Partial<
     | "runId"
     | "runTotal"
     | "runDone"
+    | "runStartedAt"
   >
 >;
 
@@ -147,7 +155,13 @@ export function countMatchedPortion(
 /** Every connection the nightly sync visits, across all people: it is the server's own work. */
 export function listConnectionsToSync(db: Db, skip: ConnectionStatus[]) {
   return db
-    .select({ id: connection.id, userId: connection.userId, status: connection.status })
+    .select({
+      id: connection.id,
+      userId: connection.userId,
+      provider: connection.provider,
+      status: connection.status,
+      syncedAt: connection.syncedAt,
+    })
     .from(connection)
     .where(notInArray(connection.status, skip))
     .all();
@@ -158,6 +172,8 @@ export interface OwnedGame {
   name: string;
   minutes: number;
   lastPlayedAt: Date | null;
+  /** False for a game the service keeps no hours for: there is no history of it to write. */
+  hasPlaytime?: boolean;
 }
 
 /**
@@ -187,7 +203,7 @@ export function saveOwnedGames(
       .get();
     if (!live) return [];
 
-    for (const owned of games) {
+    for (const { hasPlaytime = true, ...owned } of games) {
       tx.insert(importItem)
         .values({ ...owned, id: randomUUIDv7(), connectionId, state: "pending" })
         .onConflictDoUpdate({
@@ -195,6 +211,7 @@ export function saveOwnedGames(
           set: { name: owned.name, minutes: owned.minutes, lastPlayedAt: owned.lastPlayedAt },
         })
         .run();
+      if (!hasPlaytime) continue;
       tx.insert(playtimeSnapshot)
         .values({ connectionId, externalId: owned.externalId, date, minutes: owned.minutes })
         .onConflictDoUpdate({
@@ -321,6 +338,26 @@ export function findGamePlaytime(db: Db, userId: string, gameId: string) {
     .all();
   if (items.length === 0) return undefined;
 
+  const providers = new Map(
+    db
+      .select({ id: connection.id, provider: connection.provider })
+      .from(connection)
+      .where(
+        and(
+          eq(connection.userId, userId),
+          inArray(connection.id, [...new Set(items.map((item) => item.connectionId))]),
+        ),
+      )
+      .all()
+      .map(({ id, provider }) => [id, provider]),
+  );
+  const bySource = new Map<ConnectionProvider, number>();
+  for (const item of items) {
+    const provider = providers.get(item.connectionId);
+    if (provider !== undefined)
+      bySource.set(provider, (bySource.get(provider) ?? 0) + item.minutes);
+  }
+
   let since: string | null = null;
   for (const item of items) {
     const first = db
@@ -335,7 +372,11 @@ export function findGamePlaytime(db: Db, userId: string, gameId: string) {
       .get()?.date;
     if (first != null && (since === null || first < since)) since = first;
   }
-  return { minutes: items.reduce((total, item) => total + item.minutes, 0), since };
+  return {
+    minutes: items.reduce((total, item) => total + item.minutes, 0),
+    since,
+    bySource: [...bySource].map(([provider, minutes]) => ({ provider, minutes })),
+  };
 }
 
 export function countItemsByState(db: Db, userId: string, connectionId: string) {
@@ -516,4 +557,112 @@ export function markManyImportsRemoved(db: Db, userId: string, gameIds: string[]
       and(ownItems(userId), inArray(importItem.gameId, gameIds), eq(importItem.state, "matched")),
     )
     .run();
+}
+
+export type TrophySummary = Omit<typeof achievementSummary.$inferInsert, "connectionId">;
+
+/**
+ * Replaces what the connection knows about its trophies with what the service said just now,
+ * and only while the run is still the connection's own.
+ */
+export function saveTrophySummaries(
+  db: Db,
+  userId: string,
+  connectionId: string,
+  runId: string,
+  summaries: TrophySummary[],
+): void {
+  db.transaction((tx) => {
+    const live = tx
+      .select({ id: connection.id })
+      .from(connection)
+      .where(
+        and(
+          own(userId, connectionId),
+          eq(connection.runId, runId),
+          ne(connection.status, "disconnected"),
+        ),
+      )
+      .get();
+    if (!live) return;
+    tx.delete(achievementSummary).where(eq(achievementSummary.connectionId, connectionId)).run();
+    for (const summary of summaries) {
+      tx.insert(achievementSummary)
+        .values({ ...summary, connectionId })
+        .onConflictDoNothing()
+        .run();
+    }
+  });
+}
+
+/** Which import item each known set of trophies belongs to, by set. */
+export function listTrophySetOwners(db: Db, userId: string, connectionId: string) {
+  const rows = db
+    .select({ setId: achievementSummary.setId, externalId: achievementSummary.externalId })
+    .from(achievementSummary)
+    .innerJoin(connection, eq(connection.id, achievementSummary.connectionId))
+    .where(and(eq(connection.userId, userId), eq(achievementSummary.connectionId, connectionId)))
+    .all();
+  return new Map(rows.map(({ setId, externalId }) => [setId, externalId]));
+}
+
+/** Items whose trophy sets were already asked about, so that they aren't asked about again. */
+export function listAchievementsChecked(db: Db, userId: string, connectionId: string) {
+  const rows = db
+    .select({ externalId: importItem.externalId })
+    .from(importItem)
+    .innerJoin(connection, eq(connection.id, importItem.connectionId))
+    .where(
+      and(
+        eq(connection.userId, userId),
+        eq(importItem.connectionId, connectionId),
+        isNotNull(importItem.achievementsCheckedAt),
+      ),
+    )
+    .all();
+  return new Set(rows.map(({ externalId }) => externalId));
+}
+
+export function markAchievementsChecked(
+  db: Db,
+  userId: string,
+  connectionId: string,
+  externalIds: string[],
+  now: Date,
+): void {
+  if (externalIds.length === 0) return;
+  db.update(importItem)
+    .set({ achievementsCheckedAt: now })
+    .where(
+      and(
+        ownItems(userId),
+        eq(importItem.connectionId, connectionId),
+        inArray(importItem.externalId, externalIds),
+      ),
+    )
+    .run();
+}
+
+/** The trophy sets of one game in the person's collection, from every connection it came from. */
+export function findGameTrophies(db: Db, userId: string, gameId: string) {
+  return db
+    .select({
+      name: achievementSummary.name,
+      platform: achievementSummary.platform,
+      earned: achievementSummary.earned,
+      total: achievementSummary.total,
+      progress: achievementSummary.progress,
+      platinum: achievementSummary.platinum,
+    })
+    .from(achievementSummary)
+    .innerJoin(
+      importItem,
+      and(
+        eq(importItem.connectionId, achievementSummary.connectionId),
+        eq(importItem.externalId, achievementSummary.externalId),
+      ),
+    )
+    .where(and(ownItems(userId), eq(importItem.gameId, gameId), eq(importItem.state, "matched")))
+    .orderBy(achievementSummary.name, achievementSummary.platform)
+    .all();
 }

@@ -102,7 +102,16 @@ function show(queryClient: QueryClient, gameId: string, from: State, to: State) 
     if (entry === undefined) return undefined;
     if (!to) return null;
     const now = new Date().toISOString();
-    return { gameId, note: "", addedAt: now, updatedAt: now, playtime: null, ...entry, ...to };
+    return {
+      gameId,
+      note: "",
+      addedAt: now,
+      updatedAt: now,
+      playtime: null,
+      trophies: [],
+      ...entry,
+      ...to,
+    };
   });
 }
 

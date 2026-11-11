@@ -44,17 +44,22 @@ export const resetPasswordInput = linkInput.extend({ password: passwordSchema })
 const keyPartSchema = z.string().trim().min(1).max(200);
 export const igdbKeysInput = z.object({ clientId: keyPartSchema, clientSecret: keyPartSchema });
 export const steamKeyInput = z.object({ apiKey: keyPartSchema });
+export const psnTokenInput = z.object({ npsso: keyPartSchema });
 
 const role = z.enum(["admin", "member"]);
 const userTarget = z.object({ userId: z.string() });
 const timestamp = z.iso.datetime();
 const createdLink = z.object({ url: z.string(), expiresAt: timestamp });
-const keyProvider = z.enum(["igdb", "steam"]);
+const keyProvider = z.enum(["igdb", "steam", "psn"]);
 const keyStatus = z.enum(["missing", "stored", "environment", "undecryptable"]);
 export type KeyProvider = z.infer<typeof keyProvider>;
 export type KeyStatus = z.infer<typeof keyStatus>;
 const keySaved = z.object({ verified: z.boolean() });
 const keyErrors = { INVALID_KEY: { status: 400 }, KEY_IN_ENVIRONMENT: { status: 409 } };
+
+/** The PlayStation token's lifetime is Sony's estimate, counted from when the server first saw it. */
+const psnToken = z.object({ expiresAt: timestamp, refused: z.boolean() });
+export type PsnTokenState = z.infer<typeof psnToken>;
 
 const empty = z.object({});
 
@@ -156,9 +161,14 @@ export const adminContract = {
     .route({ method: "POST", path: "/admin/invites/revoke" })
     .input(z.object({ id: z.string() }))
     .output(empty),
-  listKeys: oc
-    .route({ method: "GET", path: "/admin/keys" })
-    .output(z.object({ igdb: keyStatus, steam: keyStatus })),
+  listKeys: oc.route({ method: "GET", path: "/admin/keys" }).output(
+    z.object({
+      igdb: keyStatus,
+      steam: keyStatus,
+      psn: keyStatus,
+      psnToken: psnToken.nullable(),
+    }),
+  ),
   setIgdbKeys: oc
     .route({ method: "POST", path: "/admin/keys/igdb" })
     .input(igdbKeysInput)
@@ -169,6 +179,15 @@ export const adminContract = {
     .input(steamKeyInput)
     .output(keySaved)
     .errors(keyErrors),
+  setPsnToken: oc
+    .route({ method: "POST", path: "/admin/keys/psn" })
+    .input(psnTokenInput)
+    .output(keySaved)
+    .errors(keyErrors),
+  /** What the admin should hear about on the home screen; null when there is nothing. */
+  notices: oc
+    .route({ method: "GET", path: "/admin/notices" })
+    .output(z.object({ psnToken: psnToken.nullable() })),
   deleteKey: oc
     .route({ method: "POST", path: "/admin/keys/delete" })
     .input(z.object({ provider: keyProvider }))

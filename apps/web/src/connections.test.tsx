@@ -21,6 +21,7 @@ const CONNECTION = {
   gameCount: 789,
   unmatchedCount: 23,
   firstSnapshotDate: "2026-11-10",
+  nextSyncAt: null,
 };
 
 const withConnection = (fields: object, card: object = {}) => ({
@@ -439,7 +440,12 @@ describe("the game page", () => {
         note: "",
         addedAt: "2026-11-10T10:00:00.000Z",
         updatedAt: "2026-11-10T10:00:00.000Z",
-        playtime: { minutes: 1860, since: "2026-11-10" },
+        playtime: {
+          minutes: 1860,
+          since: "2026-11-10",
+          bySource: [{ provider: "steam", minutes: 1860 }],
+        },
+        trophies: [],
       });
     });
 
@@ -457,6 +463,7 @@ describe("the game page", () => {
         addedAt: "2026-11-10T10:00:00.000Z",
         updatedAt: "2026-11-10T10:00:00.000Z",
         playtime: null,
+        trophies: [],
       });
     });
 

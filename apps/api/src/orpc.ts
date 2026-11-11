@@ -22,6 +22,8 @@ export interface RequestContext {
   appUrl: string;
   /** Replaced in tests, so that they never reach the real services. */
   fetch: Fetch;
+  /** The server's clock, which tests set. */
+  now: () => Date;
   requestHeaders: Headers;
   responseHeaders: Headers;
 }

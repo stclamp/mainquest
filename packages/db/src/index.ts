@@ -16,6 +16,7 @@ export {
 } from "./auth-links.js";
 export {
   account,
+  achievementSummary,
   authLink,
   connection,
   CONNECTION_STATUSES,
@@ -91,19 +92,24 @@ export {
   findConnectionByAccount,
   findFirstSnapshotDate,
   findGamePlaytime,
+  findGameTrophies,
   findLiveConnection,
   insertConnection,
   isItemUnmatched,
   isRunLive,
+  listAchievementsChecked,
   listConnectionsToSync,
   listItemsInState,
   listPendingItems,
   listRecentlyStarted,
+  listTrophySetOwners,
+  markAchievementsChecked,
   markImportsRemoved,
   markImportsRestored,
   markManyImportsRemoved,
   moveItem,
   saveOwnedGames,
+  saveTrophySummaries,
   setItemMatched,
   setItemsUnmatched,
   sumMinutes,
@@ -120,6 +126,7 @@ export type {
   MatchedBy,
   NewConnection,
   OwnedGame,
+  TrophySummary,
 } from "./connections.js";
 export { findUserIdByEmail, hasUsers, listUsers } from "./users.js";
 export type { MigrateOptions } from "./migrate.js";

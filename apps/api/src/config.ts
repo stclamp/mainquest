@@ -7,6 +7,7 @@ export interface EnvironmentKeys {
   igdbClientId?: string;
   igdbClientSecret?: string;
   steamApiKey?: string;
+  psnNpsso?: string;
 }
 
 export function parseEnvironmentKeys(env: Record<string, string | undefined>): EnvironmentKeys {
@@ -16,6 +17,7 @@ export function parseEnvironmentKeys(env: Record<string, string | undefined>): E
     igdbClientId: value("IGDB_CLIENT_ID"),
     igdbClientSecret: value("IGDB_CLIENT_SECRET"),
     steamApiKey: value("STEAM_API_KEY"),
+    psnNpsso: value("PSN_NPSSO"),
   };
   return Object.fromEntries(Object.entries(entries).filter(([, set]) => set !== undefined));
 }

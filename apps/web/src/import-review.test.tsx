@@ -21,6 +21,7 @@ const CONNECTION = {
   gameCount: 789,
   unmatchedCount: 2,
   firstSnapshotDate: "2026-11-10",
+  nextSyncAt: null,
 };
 
 const CONNECTED = { cards: [{ ...STEAM_CARD, connection: CONNECTION }], timeZone: "UTC" };

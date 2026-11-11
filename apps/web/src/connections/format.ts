@@ -51,3 +51,16 @@ export function formatPlayedAt(language: string, iso: string, now = new Date()):
   }
   return new Intl.DateTimeFormat(language, { day: "numeric", month: "long" }).format(moment);
 }
+
+/** When a sync opens again: "today at 18:00", "tomorrow at 14:20", or a date further out. */
+export function formatNextSync(t: TFunction, language: string, iso: string, now = new Date()) {
+  const moment = new Date(iso);
+  const time = new Intl.DateTimeFormat(language, { hour: "2-digit", minute: "2-digit" }).format(
+    moment,
+  );
+  if (sameDay(moment, now)) return t("connections.laterToday", { time });
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  if (sameDay(moment, tomorrow)) return t("connections.tomorrowAt", { time });
+  const date = new Intl.DateTimeFormat(language, { day: "numeric", month: "long" }).format(moment);
+  return t("connections.dateAt", { date, time });
+}

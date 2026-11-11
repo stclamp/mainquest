@@ -524,3 +524,10 @@
   color: var(--text-3);
   font-size: var(--font-13);
 }
+
+.playtimeTrophies {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--font-14);
+  font-variant-numeric: tabular-nums;
+}

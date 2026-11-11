@@ -32,6 +32,8 @@ const ENTRY = {
   note: "Stuck on the third boss",
   addedAt: "2026-11-06T10:00:00.000Z",
   updatedAt: "2026-11-06T10:00:00.000Z",
+  playtime: null,
+  trophies: [],
 };
 
 type Api = ReturnType<typeof createFakeApi>;
