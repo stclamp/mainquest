@@ -16,6 +16,11 @@ export {
 } from "./auth-links.js";
 export {
   account,
+  achievement,
+  achievementEarned,
+  achievementGroup,
+  achievementList,
+  achievementSet,
   achievementSummary,
   authLink,
   connection,
@@ -27,6 +32,7 @@ export {
   job,
   libraryEntry,
   playtimeSnapshot,
+  providerUsage,
   session,
   user,
   verification,
@@ -158,3 +164,25 @@ export function initDatabase(dataDir: string): Db {
   }
   return createDb(sqlite);
 }
+export {
+  addUsage,
+  countUsage,
+  findIconUrl,
+  findSetToLoad,
+  findSetVersion,
+  listGameSets,
+  listSetAchievements,
+  listSetsToLoad,
+  saveDefinitions,
+  saveEarned,
+  setListState,
+} from "./achievements.js";
+export type {
+  AchievementListState,
+  AchievementProvider,
+  EarnedAchievement,
+  GameAchievementSet,
+  NewAchievement,
+  NewAchievementGroup,
+  SetToLoad,
+} from "./achievements.js";

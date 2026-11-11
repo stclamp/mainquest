@@ -46,6 +46,8 @@ export type {
 } from "./library.js";
 
 export {
+  achievementLanguageSchema,
+  achievementListStateSchema,
   connectInput,
   connectionProviderSchema,
   connectionStatusSchema,
@@ -56,6 +58,10 @@ export {
   RECENT_GAMES_LIMIT,
 } from "./connections.js";
 export type {
+  AchievementGroup,
+  AchievementItem,
+  AchievementListState,
+  AchievementSet,
   ConnectionCard,
   ConnectionItem,
   ConnectionProvider,

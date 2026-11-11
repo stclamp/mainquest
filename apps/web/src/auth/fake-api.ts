@@ -113,6 +113,7 @@ export function createFakeApi(state: Partial<AuthState> = {}) {
       bind: vi.fn(() => Promise.resolve({})),
       hide: vi.fn(() => Promise.resolve({})),
       unhide: vi.fn(() => Promise.resolve({})),
+      achievements: vi.fn(() => Promise.resolve({ sets: [] as unknown[] })),
     },
     library: {
       list: vi.fn(() => Promise.resolve({ items: [] as unknown[], nextCursor: null })),

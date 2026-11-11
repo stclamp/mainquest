@@ -41,6 +41,8 @@ export interface EnqueueOptions {
   maxAttempts?: number;
   /** Whose work this is; the job goes when the person is deleted. */
   userId?: string;
+  /** A sooner `runAt` moves a waiting job forward, but not one pausing after a failure. */
+  keepRetryPause?: boolean;
 }
 
 export interface JobQueue {
@@ -139,6 +141,7 @@ export function createJobQueue({
         dedupeKey: options.dedupeKey ?? null,
       },
       now(),
+      options.keepRetryPause ?? false,
     );
     wake.abort();
     return id;

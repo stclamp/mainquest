@@ -76,4 +76,8 @@ export const connectionsRouter = {
     }
     return {};
   }),
+
+  achievements: signedIn.connections.achievements.handler(({ context, input }) =>
+    context.connections.achievements(context.session.user.id, input.gameId, input.language),
+  ),
 };

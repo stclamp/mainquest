@@ -39,3 +39,11 @@ export type {
   PsnTrophySummary,
   TrophyCounts,
 } from "./psn.js";
+export {
+  ACHIEVEMENT_LANGUAGES,
+  achievementListCost,
+  isListStale,
+  listsToLoad,
+  PSN_DAILY_REQUESTS,
+} from "./achievements.js";
+export type { AchievementLanguage, ListCandidate } from "./achievements.js";

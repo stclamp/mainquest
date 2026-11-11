@@ -1,0 +1,251 @@
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  width: 100%;
+  margin-top: var(--space-24);
+  /* The summary under the hours links here, and the page's top bar must not cover the title. */
+  scroll-margin-top: calc(var(--top-bar-height) + var(--space-16));
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-4) var(--space-12);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-22);
+  font-weight: var(--weight-semibold);
+}
+
+.summary,
+.headingCount {
+  color: var(--text-3);
+  font-size: var(--font-13);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.filters {
+  display: flex;
+  gap: var(--space-20);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.filters::-webkit-scrollbar {
+  display: none;
+}
+
+.filter {
+  flex: none;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font-size: var(--font-14);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: color var(--transition);
+}
+
+.filter:hover {
+  color: var(--text-strong);
+}
+
+.filter[aria-pressed="true"] {
+  color: var(--text);
+  font-weight: var(--weight-semibold);
+}
+
+.setHeading,
+.groupHeading {
+  margin: var(--space-8) 0 0;
+  font-size: var(--font-15);
+  font-weight: var(--weight-semibold);
+}
+
+.groupHeading {
+  font-weight: var(--weight-medium);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  gap: var(--space-16);
+  align-items: center;
+  padding: var(--space-8) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.row:focus {
+  outline: none;
+}
+
+.row:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.icon,
+.iconEmpty {
+  display: block;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-4);
+}
+
+.iconEmpty {
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  color: var(--text-3);
+}
+
+/* Not earned yet: grey and faint, while the words stay as readable as the rest. */
+.row[data-earned="false"] .icon {
+  opacity: 0.4;
+  filter: grayscale(1);
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.name {
+  font-size: var(--font-14);
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.detail {
+  color: var(--text-2);
+  font-size: var(--font-13);
+  overflow-wrap: anywhere;
+}
+
+.reveal {
+  align-self: flex-start;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font-size: var(--font-13);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.reveal:hover {
+  color: var(--text-strong);
+}
+
+.facts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  color: var(--text-3);
+  font-size: var(--font-13);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Held back, so that a fast answer replaces it before anything flashes. */
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  animation: appear 1ms 200ms forwards;
+}
+
+@keyframes appear {
+  to {
+    opacity: 1;
+  }
+}
+
+.skeletonRow {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: var(--space-16);
+  align-items: center;
+  padding: var(--space-8) 0;
+}
+
+.skeletonText {
+  height: 32px;
+  border-radius: var(--radius-4);
+  background: var(--surface);
+}
+
+@media (max-width: 767px) {
+  .row {
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: var(--space-12);
+    align-items: start;
+  }
+
+  .icon,
+  .iconEmpty {
+    width: 40px;
+    height: 40px;
+  }
+
+  /* No room for a column: kind, rarity and date go in one line under the text. */
+  .facts {
+    grid-column: 2;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0 var(--space-4);
+    margin-top: -6px;
+    white-space: normal;
+  }
+
+  .facts > span + span::before {
+    content: "· ";
+  }
+
+  .reveal {
+    min-height: 44px;
+  }
+
+  .skeletonRow {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .filter {
+    transition: none;
+  }
+}

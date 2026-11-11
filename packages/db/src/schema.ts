@@ -3,6 +3,7 @@ import {
   index,
   integer,
   primaryKey,
+  real,
   sqliteTable,
   text,
   uniqueIndex,
@@ -322,9 +323,113 @@ export const achievementSummary = sqliteTable(
     total: integer().notNull(),
     progress: integer().notNull(),
     platinum: integer({ mode: "boolean" }).notNull(),
+    // What later questions about the set need to name it, and what tells when it changed.
+    service: text().notNull().default("trophy"),
+    version: text().notNull().default(""),
+    hasGroups: integer("has_groups", { mode: "boolean" }).notNull().default(false),
+    sourceUpdatedAt: text("source_updated_at"),
   },
   (table) => [
     primaryKey({ columns: [table.connectionId, table.setId] }),
     index("achievement_summary_item_idx").on(table.connectionId, table.externalId),
   ],
+);
+
+// The trophies of one set as everyone sees them: shared by the server, like `game`, so a second
+// person with the same game costs no requests for them. Steam achievements will share these too.
+export const achievementSet = sqliteTable(
+  "achievement_set",
+  {
+    provider: text({ enum: ["steam", "psn"] }).notNull(),
+    setId: text("set_id").notNull(),
+    service: text().notNull(),
+    version: text().notNull(),
+    hasGroups: integer("has_groups", { mode: "boolean" }).notNull(),
+    fetchedAt: integer("fetched_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.provider, table.setId] })],
+);
+
+// The game itself and each expansion that adds trophies to the set.
+export const achievementGroup = sqliteTable(
+  "achievement_group",
+  {
+    provider: text({ enum: ["steam", "psn"] }).notNull(),
+    setId: text("set_id").notNull(),
+    groupId: text("group_id").notNull(),
+    position: integer().notNull(),
+    nameEn: text("name_en").notNull(),
+    nameRu: text("name_ru").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.provider, table.setId, table.groupId] })],
+);
+
+export const achievement = sqliteTable(
+  "achievement",
+  {
+    provider: text({ enum: ["steam", "psn"] }).notNull(),
+    setId: text("set_id").notNull(),
+    achievementId: text("achievement_id").notNull(),
+    // The service's own order, which follows the game.
+    position: integer().notNull(),
+    groupId: text("group_id"),
+    // Platinum, gold, silver or bronze on PlayStation; Steam has no kinds.
+    type: text(),
+    hidden: integer({ mode: "boolean" }).notNull(),
+    nameEn: text("name_en").notNull(),
+    nameRu: text("name_ru").notNull(),
+    detailEn: text("detail_en").notNull(),
+    detailRu: text("detail_ru").notNull(),
+    iconUrl: text("icon_url"),
+    // A short hash of the icon's address, which the server serves the icon by.
+    iconKey: text("icon_key"),
+    // The share of all players who have it, the same for everyone.
+    earnedRate: real("earned_rate"),
+  },
+  (table) => [
+    primaryKey({ columns: [table.provider, table.setId, table.achievementId] }),
+    index("achievement_icon_key_idx").on(table.iconKey),
+  ],
+);
+
+export const achievementEarned = sqliteTable(
+  "achievement_earned",
+  {
+    connectionId: text("connection_id")
+      .notNull()
+      .references(() => connection.id, { onDelete: "cascade" }),
+    setId: text("set_id").notNull(),
+    achievementId: text("achievement_id").notNull(),
+    earnedAt: integer("earned_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [primaryKey({ columns: [table.connectionId, table.setId, table.achievementId] })],
+);
+
+// Where loading one person's list of a set stands. Apart from `achievement_summary`, which every
+// sync rewrites, so that what was loaded is remembered between syncs.
+export const achievementList = sqliteTable(
+  "achievement_list",
+  {
+    connectionId: text("connection_id")
+      .notNull()
+      .references(() => connection.id, { onDelete: "cascade" }),
+    setId: text("set_id").notNull(),
+    // `waiting`: the day's requests ran out, and the next night's sync queues it again.
+    state: text({ enum: ["queued", "waiting", "ready", "failed"] }).notNull(),
+    loadedAt: integer("loaded_at", { mode: "timestamp_ms" }),
+    // The service's mark of change at the time of loading, compared with the latest one.
+    loadedUpdatedAt: text("loaded_updated_at"),
+  },
+  (table) => [primaryKey({ columns: [table.connectionId, table.setId] })],
+);
+
+// Requests a provider made on one day of the server's calendar, for its daily ceiling.
+export const providerUsage = sqliteTable(
+  "provider_usage",
+  {
+    provider: text({ enum: ["steam", "psn"] }).notNull(),
+    date: text().notNull(),
+    requests: integer().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.provider, table.date] })],
 );

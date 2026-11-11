@@ -22,7 +22,13 @@ const PENDING: JobStatus[] = ["queued", "running"];
  * pressing a button twice or restarting the server never queues the same work twice. Asking
  * for it sooner brings the waiting one forward: a retry pausing after a failure then runs now.
  */
-export function insertJob(db: Db, values: NewJob, now: Date): string {
+export function insertJob(
+  db: Db,
+  values: NewJob,
+  now: Date,
+  /** Leaves a retry pausing after a failure where it is: only untried work moves forward. */
+  keepRetryPause = false,
+): string {
   return db.transaction((tx) => {
     if (values.dedupeKey !== null) {
       const existing = tx
@@ -34,7 +40,12 @@ export function insertJob(db: Db, values: NewJob, now: Date): string {
         tx.update(job)
           .set({ runAt: values.runAt })
           .where(
-            and(eq(job.id, existing.id), eq(job.status, "queued"), gt(job.runAt, values.runAt)),
+            and(
+              eq(job.id, existing.id),
+              eq(job.status, "queued"),
+              gt(job.runAt, values.runAt),
+              keepRetryPause ? eq(job.attempts, 0) : undefined,
+            ),
           )
           .run();
         return existing.id;

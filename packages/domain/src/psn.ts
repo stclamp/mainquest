@@ -39,6 +39,13 @@ export interface PsnTrophySet {
   setId: string;
   name: string;
   platform: string;
+  /** `trophy` for PS3, PS4 and Vita sets, `trophy2` for PS5 ones; every later question needs it. */
+  service: string;
+  /** Changes when the set itself does, as when an expansion adds trophies. */
+  version: string;
+  hasGroups: boolean;
+  /** Changes whenever the person earns a trophy of the set. */
+  updatedAt: string | null;
   progress: number;
   earned: TrophyCounts;
   defined: TrophyCounts;
@@ -62,6 +69,10 @@ export interface PsnTrophySummary {
   total: number;
   progress: number;
   platinum: boolean;
+  service: string;
+  version: string;
+  hasGroups: boolean;
+  sourceUpdatedAt: string | null;
 }
 
 export const conceptItemId = (conceptId: string) => `concept:${conceptId}`;
@@ -124,6 +135,10 @@ export function mergePsnLibrary(
       total: countAll(set.defined),
       progress: set.progress,
       platinum: set.earned.platinum > 0,
+      service: set.service,
+      version: set.version,
+      hasGroups: set.hasGroups,
+      sourceUpdatedAt: set.updatedAt,
     });
   }
   return { games: [...games.values()], trophies };

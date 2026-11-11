@@ -50,6 +50,13 @@
       "when": 1794392139201,
       "tag": "0006_rainy_killer_shrike",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1794397980528,
+      "tag": "0007_careful_senator_kelly",
+      "breakpoints": true
     }
   ]
 }

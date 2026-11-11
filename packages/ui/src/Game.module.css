@@ -531,3 +531,17 @@
   font-size: var(--font-14);
   font-variant-numeric: tabular-nums;
 }
+
+.playtimeLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  color: inherit;
+  text-decoration: none;
+  text-underline-offset: 3px;
+}
+
+.playtimeLink:hover {
+  color: var(--text-strong);
+  text-decoration: underline;
+}

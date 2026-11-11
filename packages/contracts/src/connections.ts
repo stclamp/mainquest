@@ -92,6 +92,60 @@ export const importItemsInput = z.object({
 
 const itemTarget = z.object({ itemId: z.string() });
 
+export const achievementLanguageSchema = z.enum(["en", "ru"]);
+
+/**
+ * Where one set's list stands for the person. `loading`: asked for, nothing to show yet.
+ * `waiting`: the server's requests for the day ran out. `unavailable`: the connection can't
+ * load anything now and nothing was loaded before.
+ */
+export const achievementListStateSchema = z.enum([
+  "ready",
+  "loading",
+  "waiting",
+  "failed",
+  "unavailable",
+]);
+export type AchievementListState = z.infer<typeof achievementListStateSchema>;
+
+const achievementItem = z.object({
+  id: z.string(),
+  // Platinum, gold, silver or bronze on PlayStation.
+  type: z.enum(["platinum", "gold", "silver", "bronze"]).nullable(),
+  hidden: z.boolean(),
+  name: z.string(),
+  detail: z.string(),
+  iconUrl: z.string().nullable(),
+  earned: z.boolean(),
+  // Unknown for some trophies Sony synced long ago.
+  earnedAt: timestamp.nullable(),
+  // The share of all players who have it, in percent.
+  rate: z.number().nullable(),
+});
+export type AchievementItem = z.infer<typeof achievementItem>;
+
+const achievementGroup = z.object({
+  id: z.string(),
+  // Null for the game itself, which needs no heading.
+  name: z.string().nullable(),
+  achievements: z.array(achievementItem),
+});
+export type AchievementGroup = z.infer<typeof achievementGroup>;
+
+const achievementSet = z.object({
+  id: z.string(),
+  provider: connectionProviderSchema,
+  name: z.string(),
+  platform: z.string(),
+  earned: z.number().int().nonnegative(),
+  total: z.number().int().nonnegative(),
+  state: achievementListStateSchema,
+  // A newer list is on its way while the loaded one is shown.
+  refreshing: z.boolean(),
+  groups: z.array(achievementGroup),
+});
+export type AchievementSet = z.infer<typeof achievementSet>;
+
 export const connectionsContract = {
   list: oc
     .route({ method: "GET", path: "/connections" })
@@ -160,4 +214,8 @@ export const connectionsContract = {
     .input(itemTarget)
     .output(empty)
     .errors({ ITEM_NOT_FOUND: { status: 404 } }),
+  achievements: oc
+    .route({ method: "GET", path: "/connections/achievements" })
+    .input(z.object({ gameId: z.string(), language: achievementLanguageSchema }))
+    .output(z.object({ sets: z.array(achievementSet) })),
 };

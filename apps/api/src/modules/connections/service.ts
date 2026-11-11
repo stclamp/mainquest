@@ -7,6 +7,7 @@ import type {
   ImportItemState,
 } from "@mainquest/contracts";
 import {
+  addUsage,
   bindItem,
   countItemsByState,
   countMatchedGames,
@@ -68,6 +69,7 @@ import { createSteamClient } from "../../providers/steam.js";
 import type { Pace } from "../../providers/steam.js";
 import { avatarVersion } from "../../providers/avatars.js";
 import type { AvatarStore } from "./avatars.js";
+import { createAchievements } from "./achievements.js";
 import type { Fetch } from "../../providers/key-check.js";
 import type { KeyStore } from "../admin/keys.js";
 import { imageUrl } from "../catalog/service.js";
@@ -150,7 +152,16 @@ export function createConnections({
   psnPace,
 }: ConnectionsOptions) {
   const steam = createSteamClient(fetch, steamPace);
-  const psn = createPsnClient(fetch, psnPace, () => now().getTime());
+  // Every request to Sony counts towards the server's daily ceiling, whichever job makes it.
+  const psn = createPsnClient(
+    fetch,
+    psnPace,
+    () => now().getTime(),
+    () => {
+      addUsage(db, "psn", localDate(now(), serverTimeZone));
+    },
+  );
+  const achievements = createAchievements({ db, psn, keys, jobs, now, serverTimeZone });
 
   const isAvailable = (provider: ConnectionProvider) =>
     (provider === "steam" ? keys.steam() : keys.psn()) !== undefined;
@@ -230,13 +241,17 @@ export function createConnections({
   /** Marks the run finished once its last portion of matching is done. */
   function finishPortion(userId: string, connectionId: string, runId: string): void {
     const run = countMatchedPortion(db, userId, connectionId, runId);
-    if (run && run.runDone >= run.runTotal) {
-      updateRun(db, userId, connectionId, runId, {
-        status: "ok",
-        statusDetail: null,
-        syncedAt: finishedAt(userId, connectionId),
-      });
-    }
+    if (run && run.runDone >= run.runTotal) finishRun(userId, connectionId, runId);
+  }
+
+  /** Ends a run that went well; PlayStation then loads the trophy lists that changed. */
+  function finishRun(userId: string, connectionId: string, runId: string): void {
+    const done = updateRun(db, userId, connectionId, runId, {
+      status: "ok",
+      statusDetail: null,
+      syncedAt: finishedAt(userId, connectionId),
+    });
+    if (done?.provider === "psn") achievements.queueChanged(userId, connectionId);
   }
 
   /**
@@ -357,11 +372,7 @@ export function createConnections({
     const { userId, id } = account;
     const portions = chunk(pending, MATCH_PORTION);
     if (portions.length === 0) {
-      updateRun(db, userId, id, runId, {
-        status: "ok",
-        statusDetail: null,
-        syncedAt: finishedAt(userId, id),
-      });
+      finishRun(userId, id, runId);
       return;
     }
     if (!updateRun(db, userId, id, runId, { runTotal: portions.length, runDone: 0 })) return;
@@ -649,6 +660,9 @@ export function createConnections({
   }
 
   return {
+    loadAchievements: achievements.load,
+    achievements: achievements.forGame,
+
     /** The picture of the person's own connection only. */
     async avatar(userId: string, id: string): Promise<Buffer | undefined> {
       const row = findConnection(db, userId, id);
