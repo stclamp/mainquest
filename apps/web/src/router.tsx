@@ -193,8 +193,13 @@ const connectionsRoute = createRoute({
 const unmatchedRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/connections/unmatched",
-  validateSearch: ({ tab }: Record<string, unknown>): { tab?: "hidden" | undefined } => ({
+  validateSearch: ({
+    tab,
+    source,
+  }: Record<string, unknown>): { tab?: "hidden" | undefined; source?: "psn" | undefined } => ({
     tab: tab === "hidden" ? "hidden" : undefined,
+    // Steam is the default, so its links stay as they were.
+    source: source === "psn" ? "psn" : undefined,
   }),
   component: Unmatched,
 });

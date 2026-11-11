@@ -1,4 +1,9 @@
-import type { ImportItem, ImportItemState, SearchGame } from "@mainquest/contracts";
+import type {
+  ConnectionProvider,
+  ImportItem,
+  ImportItemState,
+  SearchGame,
+} from "@mainquest/contracts";
 import {
   ConnectionsColumn,
   CoverImage,
@@ -203,7 +208,15 @@ function Row({ item, state, isOpen, onOpenChange, onAction }: RowProps) {
   );
 }
 
-function Items({ connectionId, state }: { connectionId: string; state: ImportItemState }) {
+function Items({
+  provider,
+  connectionId,
+  state,
+}: {
+  provider: ConnectionProvider;
+  connectionId: string;
+  state: ImportItemState;
+}) {
   const { t } = useTranslation();
   const { api } = useApi();
   const list = useInfiniteQuery(itemsOptions(api, connectionId, state));
@@ -264,7 +277,9 @@ function Items({ connectionId, state }: { connectionId: string; state: ImportIte
     <>
       {items.length === 0 && !list.isFetching ? (
         <MutedText>
-          {state === "hidden" ? t("unmatched.noHidden") : t("unmatched.allFound")}
+          {state === "hidden"
+            ? t("unmatched.noHidden")
+            : t("unmatched.allFound", { context: provider })}
         </MutedText>
       ) : null}
       {items.length > 0 ? (
@@ -299,11 +314,11 @@ function Items({ connectionId, state }: { connectionId: string; state: ImportIte
 export function Unmatched() {
   const { t } = useTranslation();
   const { api } = useApi();
-  const { tab } = useSearch({ from: "/connections/unmatched" });
+  const { tab, source } = useSearch({ from: "/connections/unmatched" });
+  const provider = source ?? "steam";
   const state: ImportItemState = tab === "hidden" ? "hidden" : "unmatched";
   const connections = useQuery(connectionsOptions(api));
-  // Steam is the only service so far; a second one will need its own list here.
-  const connection = connections.data?.cards[0]?.connection;
+  const connection = connections.data?.cards.find((card) => card.provider === provider)?.connection;
   const counts = useInfiniteQuery({
     ...itemsOptions(api, connection?.id ?? "", state),
     enabled: connection !== undefined && connection !== null,
@@ -323,17 +338,22 @@ export function Unmatched() {
         {connections.isError && !connections.data ? (
           <SectionFailed onRetry={() => void connections.refetch()} />
         ) : null}
-        {connections.data && !connection ? <MutedText>{t("unmatched.allFound")}</MutedText> : null}
+        {connections.data && !connection ? (
+          <MutedText>{t("unmatched.allFound", { context: provider })}</MutedText>
+        ) : null}
         {connection ? (
           <>
-            <TabList aria-label={t("unmatched.tabs")}>
+            <TabList aria-label={t("unmatched.tabs", { context: provider })}>
               {tabs.map(({ value, label, count }) => (
                 <TabRouterLink
                   key={value}
                   role="tab"
                   aria-controls={panelId}
                   to="/connections/unmatched"
-                  search={value === "hidden" ? { tab: "hidden" } : {}}
+                  search={{
+                    ...(value === "hidden" ? { tab: "hidden" as const } : {}),
+                    ...(source ? { source } : {}),
+                  }}
                   current={value === state}
                   count={count === undefined ? undefined : `(${String(count)})`}
                 >
@@ -342,7 +362,7 @@ export function Unmatched() {
               ))}
             </TabList>
             <div id={panelId} role="tabpanel">
-              <Items key={state} connectionId={connection.id} state={state} />
+              <Items key={state} provider={provider} connectionId={connection.id} state={state} />
             </div>
           </>
         ) : null}

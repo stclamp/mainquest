@@ -1,8 +1,10 @@
 import { deleteInvite, listActiveInvites, listUsers } from "@mainquest/db";
+import { isNpssoRunningOut, npssoExpiresAt } from "@mainquest/domain";
 import { ORPCError } from "@orpc/server";
 import { adminOnly } from "../../orpc.js";
 import { checkIgdbKeys } from "../../providers/igdb.js";
 import type { KeyCheck } from "../../providers/key-check.js";
+import type { KeyStore } from "./keys.js";
 import { checkSteamKey } from "../../providers/steam.js";
 import { issueInvite, issueReset } from "../auth/links.js";
 import { adminJobsRouter } from "../jobs/router.js";
@@ -12,6 +14,12 @@ function saveAfterCheck(check: KeyCheck, save: () => void): { verified: boolean 
   if (check === "invalid") return undefined;
   save();
   return { verified: check === "valid" };
+}
+
+function psnTokenState(keys: KeyStore, now: Date) {
+  const token = keys.psnToken(now);
+  if (!token) return null;
+  return { expiresAt: npssoExpiresAt(token.savedAt).toISOString(), refused: token.refused };
 }
 
 export const adminRouter = {
@@ -64,6 +72,8 @@ export const adminRouter = {
   listKeys: adminOnly.admin.listKeys.handler(({ context }) => ({
     igdb: context.keys.status("igdb"),
     steam: context.keys.status("steam"),
+    psn: context.keys.status("psn"),
+    psnToken: psnTokenState(context.keys, context.now()),
   })),
 
   setIgdbKeys: adminOnly.admin.setIgdbKeys.handler(async ({ context, input, errors }) => {
@@ -84,6 +94,25 @@ export const adminRouter = {
     });
     if (!saved) throw errors.INVALID_KEY();
     return saved;
+  }),
+
+  setPsnToken: adminOnly.admin.setPsnToken.handler(async ({ context, input, errors }) => {
+    if (context.keys.isInEnvironment("psn")) throw errors.KEY_IN_ENVIRONMENT();
+    const check = await context.connections.checkPsnToken(input.npsso);
+    const saved = saveAfterCheck(check, () => {
+      context.keys.savePsn(input.npsso);
+      context.connections.resumePsn();
+    });
+    if (!saved) throw errors.INVALID_KEY();
+    return saved;
+  }),
+
+  /** Only once the token is close to its end: until then there is nothing to say. */
+  notices: adminOnly.admin.notices.handler(({ context }) => {
+    const now = context.now();
+    const token = context.keys.psnToken(now);
+    const due = token !== undefined && (token.refused || isNpssoRunningOut(token.savedAt, now));
+    return { psnToken: due ? psnTokenState(context.keys, now) : null };
   }),
 
   deleteKey: adminOnly.admin.deleteKey.handler(({ context, input, errors }) => {

@@ -1,4 +1,4 @@
-import type { ConnectionItem } from "@mainquest/contracts";
+import type { ConnectionItem, ConnectionProvider } from "@mainquest/contracts";
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import type { ApiClient } from "../api.js";
 
@@ -15,8 +15,8 @@ export const isImporting = (connection: ConnectionItem | null | undefined) =>
   connection?.status === "pending" || connection?.status === "syncing";
 
 export const importingConnections = (data: ConnectionsList | undefined) =>
-  (data?.cards ?? []).flatMap(({ connection }) =>
-    connection && isImporting(connection) ? [connection] : [],
+  (data?.cards ?? []).flatMap(({ provider, connection }) =>
+    connection && isImporting(connection) ? [{ ...connection, provider }] : [],
   );
 
 export function connectionsOptions(api: ApiClient) {
@@ -38,13 +38,18 @@ export function recentOptions(api: ApiClient) {
   });
 }
 
-export function setConnection(queryClient: QueryClient, connection: ConnectionItem | null): void {
+export function setConnection(
+  queryClient: QueryClient,
+  provider: ConnectionProvider,
+  connection: ConnectionItem | null,
+): void {
   queryClient.setQueryData<ConnectionsList>(CONNECTIONS_KEY, (data) =>
     data
       ? {
           ...data,
-          // Steam is the only service so far; a second one will need its own key here.
-          cards: data.cards.map((card) => ({ ...card, connection })),
+          cards: data.cards.map((card) =>
+            card.provider === provider ? { ...card, connection } : card,
+          ),
         }
       : data,
   );

@@ -2,6 +2,7 @@ import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query"
 import { useRouter } from "@tanstack/react-router";
 import { createContext, useContext } from "react";
 import type { ApiClient } from "../api.js";
+import { forgetHiddenNotice } from "../admin/hidden-notice.js";
 
 export type AuthState = Awaited<ReturnType<ApiClient["auth"]["state"]>>;
 export type SessionUser = NonNullable<AuthState["user"]>;
@@ -29,6 +30,8 @@ export function setAuthState(queryClient: QueryClient, state: AuthState): void {
 
 /** Leaves the setup stage alone: signing in halfway through setup doesn't finish it. */
 export function setSignedIn(queryClient: QueryClient, user: SessionUser): void {
+  // Every way in counts as a new sign-in, so a warning hidden last time comes back.
+  forgetHiddenNotice();
   setAuthState(queryClient, { setup: currentSetup(queryClient), user });
 }
 

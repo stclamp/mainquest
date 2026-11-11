@@ -221,6 +221,8 @@ export const CONNECTION_STATUSES = [
   "not_found",
   "unavailable",
   "no_key",
+  // The admin's PlayStation token stopped working: theirs to renew, not the person's.
+  "key_expired",
   "disconnected",
 ] as const;
 
@@ -232,7 +234,7 @@ export const connection = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    provider: text({ enum: ["steam"] }).notNull(),
+    provider: text({ enum: ["steam", "psn"] }).notNull(),
     // Unknown until a custom profile name is looked up.
     externalId: text("external_id"),
     profileInput: text("profile_input").notNull(),
@@ -246,6 +248,9 @@ export const connection = sqliteTable(
     runId: text("run_id"),
     runTotal: integer("run_total").notNull().default(0),
     runDone: integer("run_done").notNull().default(0),
+    // When the current run started: a PlayStation sync counts its daily limit from the start of
+    // the last one that succeeded, and that is only known once it has.
+    runStartedAt: integer("run_started_at", { mode: "timestamp_ms" }),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },
   (table) => [
@@ -273,8 +278,11 @@ export const importItem = sqliteTable(
     // `removed`: taken out of the collection by the person, so a sync must not bring it back.
     state: text({ enum: ["pending", "matched", "unmatched", "hidden", "removed"] }).notNull(),
     gameId: text("game_id").references(() => game.id),
-    matchedBy: text("matched_by", { enum: ["steam_id", "title", "user"] }),
+    matchedBy: text("matched_by", { enum: ["steam_id", "psn_id", "title", "user"] }),
     hintDismissedAt: integer("hint_dismissed_at", { mode: "timestamp_ms" }),
+    // When the service was asked which trophy sets belong to this game. Asked once, because
+    // every question costs a request against a limit that can get the account banned.
+    achievementsCheckedAt: integer("achievements_checked_at", { mode: "timestamp_ms" }),
   },
   (table) => [
     uniqueIndex("import_item_connection_external_idx").on(table.connectionId, table.externalId),
@@ -295,4 +303,28 @@ export const playtimeSnapshot = sqliteTable(
     minutes: integer().notNull(),
   },
   (table) => [primaryKey({ columns: [table.connectionId, table.externalId, table.date] })],
+);
+
+// What the service says about one set of trophies, rewritten on every sync. Keyed by the set,
+// since one game can hold several (a collection) and the set comes before any match.
+export const achievementSummary = sqliteTable(
+  "achievement_summary",
+  {
+    connectionId: text("connection_id")
+      .notNull()
+      .references(() => connection.id, { onDelete: "cascade" }),
+    setId: text("set_id").notNull(),
+    // The import item the set belongs to.
+    externalId: text("external_id").notNull(),
+    name: text().notNull(),
+    platform: text().notNull(),
+    earned: integer().notNull(),
+    total: integer().notNull(),
+    progress: integer().notNull(),
+    platinum: integer({ mode: "boolean" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.connectionId, table.setId] }),
+    index("achievement_summary_item_idx").on(table.connectionId, table.externalId),
+  ],
 );

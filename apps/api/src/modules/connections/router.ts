@@ -8,6 +8,7 @@ export const connectionsRouter = {
   connect: signedIn.connections.connect.handler(({ context, input, errors }) => {
     const result = context.connections.connect(
       context.session.user.id,
+      input.provider,
       input.profile,
       input.timeZone,
     );
@@ -21,6 +22,7 @@ export const connectionsRouter = {
     const result = context.connections.requestSync(context.session.user.id, input.id);
     if (result === "not-found") throw errors.CONNECTION_NOT_FOUND();
     if (result === "no-key") throw errors.NO_KEY();
+    if (result === "too-soon") throw errors.TOO_SOON();
     return result;
   }),
 

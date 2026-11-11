@@ -74,6 +74,24 @@ export function ImportLine({ children }: { children: ReactNode }) {
   return <div className={styles.importLine}>{children}</div>;
 }
 
+/** A line for the admin about the server itself, above everything else on the home screen. */
+export function ServerNotice({
+  label,
+  children,
+  hide,
+}: {
+  label: string;
+  children: ReactNode;
+  hide: ReactNode;
+}) {
+  return (
+    <section aria-label={label} className={styles.notice}>
+      <p className={styles.noticeText}>{children}</p>
+      {hide}
+    </section>
+  );
+}
+
 interface RecentGamesProps {
   title: string;
   hide: ReactNode;

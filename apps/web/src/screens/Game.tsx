@@ -1,4 +1,5 @@
 import { NOTE_MAX_LENGTH } from "@mainquest/contracts";
+import type { LibraryEntry } from "@mainquest/contracts";
 import type { EntryState } from "@mainquest/domain";
 import { groupPlatforms } from "@mainquest/domain";
 import type { PlatformSource } from "@mainquest/domain";
@@ -230,13 +231,56 @@ function Rating({ gameId, entry }: { gameId: string; entry: EntryState | null })
   );
 }
 
-function Playtime({ playtime }: { playtime: { minutes: number; since: string | null } }) {
+type Entry = NonNullable<LibraryEntry>;
+
+const ON_SOURCE = { steam: "hours.onSteam", psn: "hours.onPsn" } as const;
+
+function Playtime({ playtime, trophies }: Pick<Entry, "playtime" | "trophies">) {
   const { t, i18n } = useTranslation();
+  const minutes = playtime?.minutes ?? 0;
+  const played = (playtime?.bySource ?? []).filter((source) => source.minutes > 0);
+  const [only] = played;
+  const total = formatPlaytime(t, minutes);
+  // One service names itself in the line; with two the total comes first and the shares below.
+  const hours =
+    minutes === 0
+      ? null
+      : played.length === 1 && only
+        ? t(ON_SOURCE[only.provider], { hours: total })
+        : total;
+  const sources =
+    played.length > 1
+      ? played
+          .map(({ provider, minutes: share }) =>
+            t("hours.source", { context: provider, hours: formatPlaytime(t, share) }),
+          )
+          .join(" · ")
+      : null;
+  const number = new Intl.NumberFormat(i18n.language);
+  // Sets of one name differ by platform (PS4 and PS5); a collection's sets by their names.
+  const sameName = new Set(trophies.map(({ name }) => name)).size === 1;
+  const lines = trophies.map((set) => {
+    const values = {
+      earned: number.format(set.earned),
+      total: number.format(set.total),
+      progress: set.progress,
+      set: sameName ? set.platform.replaceAll(",", ", ") : set.name,
+    };
+    const many = trophies.length > 1;
+    const text = t(many ? "trophies.lineOf" : "trophies.line", values);
+    const label = t(many ? "trophies.spokenOf" : "trophies.spoken", values);
+    const platinum = t("trophies.platinum");
+    return set.platinum
+      ? { text: `${text} · ${platinum}`, label: `${label}, ${platinum}` }
+      : { text, label };
+  });
   return (
     <GamePlaytime
-      hours={t("hours.onSteam", { hours: formatPlaytime(t, playtime.minutes) })}
+      hours={hours}
+      sources={sources}
+      trophies={lines}
       history={
-        playtime.since === null
+        minutes === 0 || !playtime?.since
           ? null
           : t("hours.history", { date: formatDay(i18n.language, playtime.since) })
       }
@@ -314,8 +358,9 @@ function GameView({ gameId }: { gameId: string }) {
           {entry.data ? <Note gameId={gameId} stored={entry.data.note} /> : null}
         </GameColumn>
         <GameColumn>
-          {entry.data?.playtime && entry.data.playtime.minutes > 0 ? (
-            <Playtime playtime={entry.data.playtime} />
+          {entry.data &&
+          ((entry.data.playtime?.minutes ?? 0) > 0 || entry.data.trophies.length > 0) ? (
+            <Playtime playtime={entry.data.playtime} trophies={entry.data.trophies} />
           ) : null}
           <Remove
             gameId={gameId}

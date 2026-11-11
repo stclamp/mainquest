@@ -33,6 +33,7 @@ const ENTRY = {
   addedAt: "2026-11-06T10:00:00.000Z",
   updatedAt: "2026-11-06T10:00:00.000Z",
   playtime: null,
+  trophies: [] as unknown[],
 };
 
 const GAME = {
@@ -76,9 +77,13 @@ export function createFakeApi(state: Partial<AuthState> = {}) {
       listInvites: vi.fn(() => Promise.resolve({ invites: [] as unknown[] })),
       createInvite: vi.fn(() => Promise.resolve(LINK)),
       revokeInvite: vi.fn(() => Promise.resolve({})),
-      listKeys: vi.fn(() => Promise.resolve({ igdb: "missing", steam: "missing" })),
+      listKeys: vi.fn(() =>
+        Promise.resolve({ igdb: "missing", steam: "missing", psn: "missing", psnToken: null }),
+      ),
       setIgdbKeys: vi.fn(() => Promise.resolve({ verified: true })),
       setSteamKey: vi.fn(() => Promise.resolve({ verified: true })),
+      setPsnToken: vi.fn(() => Promise.resolve({ verified: true })),
+      notices: vi.fn(() => Promise.resolve<{ psnToken: unknown }>({ psnToken: null })),
       deleteKey: vi.fn(() => Promise.resolve({})),
       finishSetup: vi.fn(() => Promise.resolve({})),
       jobs: {

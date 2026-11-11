@@ -1,5 +1,6 @@
 import {
   findGamePlaytime,
+  findGameTrophies,
   markImportsRemoved,
   markImportsRestored,
   markManyImportsRemoved,
@@ -12,6 +13,7 @@ export function createImportRecords(db: Db) {
   return {
     minutesByGame: (userId: string, gameIds: string[]) => sumMinutes(db, userId, gameIds),
     gamePlaytime: (userId: string, gameId: string) => findGamePlaytime(db, userId, gameId),
+    gameTrophies: (userId: string, gameId: string) => findGameTrophies(db, userId, gameId),
     /** The game left the collection by hand, so a sync must not put it back. */
     onRemoved: (userId: string, gameId: string) => {
       markImportsRemoved(db, userId, gameId);

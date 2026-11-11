@@ -17,7 +17,7 @@ import {
   rankSearchResults,
 } from "@mainquest/domain";
 import { createIgdbClient, IgdbError } from "../../providers/igdb.js";
-import type { IgdbGame } from "../../providers/igdb.js";
+import type { ExternalSource, IgdbGame } from "../../providers/igdb.js";
 import type { Fetch } from "../../providers/key-check.js";
 import type { KeyStore } from "../admin/keys.js";
 import { createSearchCache } from "./search-cache.js";
@@ -76,18 +76,23 @@ export function createCatalog({ db, keys, fetch }: CatalogOptions) {
     /** Whether the catalog can be asked at all: without keys only known games are found. */
     isConfigured: () => keys.igdb() !== undefined,
 
-    /** Games already on this server under these Steam app IDs, by app ID. */
-    knownSteamApps: (appIds: string[]) => findGamesByExternalIds(db, "steam", appIds),
+    /** Games already on this server under these store IDs, by ID. */
+    knownExternalIds: (source: ExternalSource, ids: string[]) =>
+      findGamesByExternalIds(db, source, ids),
 
     /**
-     * Asks IGDB which games these Steam apps are, keeps them, and remembers each app's game:
+     * Asks IGDB which games these store IDs are, keeps them, and remembers each ID's game:
      * that is IGDB's data, so it serves everyone on the server. Throws `IgdbError` when IGDB
      * can't be reached, for the caller to try again later.
      */
-    async matchSteamApps(appIds: string[], signal?: AbortSignal): Promise<Map<string, string>> {
+    async matchExternalIds(
+      source: ExternalSource,
+      ids: string[],
+      signal?: AbortSignal,
+    ): Promise<Map<string, string>> {
       const igdbKeys = keys.igdb();
-      if (igdbKeys === undefined || appIds.length === 0) return new Map();
-      const found = await igdb.findBySteamApps(igdbKeys, appIds, signal);
+      if (igdbKeys === undefined || ids.length === 0) return new Map();
+      const found = await igdb.findByExternalIds(igdbKeys, source, ids, signal);
       const entries = [...found];
       const gameIds = saveIgdbGames(
         db,
@@ -95,11 +100,11 @@ export function createCatalog({ db, keys, fetch }: CatalogOptions) {
         new Date(),
       );
       const matched = new Map<string, string>();
-      entries.forEach(([appId], index) => {
+      entries.forEach(([id], index) => {
         const gameId = gameIds[index];
         if (gameId === undefined) return;
-        linkExternalId(db, gameId, "steam", appId);
-        matched.set(appId, gameId);
+        linkExternalId(db, gameId, source, id);
+        matched.set(id, gameId);
       });
       return matched;
     },

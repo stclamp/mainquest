@@ -54,13 +54,13 @@ export function ImportProgress() {
 
   return (
     <>
-      {importing.map(({ id, progress }) => {
+      {importing.map(({ id, provider, progress }) => {
         const done = progress?.done ?? 0;
         const total = progress?.total ?? 0;
         const text =
           total === 0
-            ? t("connections.starting")
-            : t("connections.importingLabel", { done, total });
+            ? t("connections.starting", { context: provider })
+            : t("connections.importingLabel", { done, total, context: provider });
         return (
           <ImportLine key={id}>
             <span>{text}</span>

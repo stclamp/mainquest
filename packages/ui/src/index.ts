@@ -17,6 +17,7 @@ export {
   ProgressText,
   RecentGame,
   RecentGames,
+  ServerNotice,
   SmallButton,
 } from "./Connections.js";
 export { Dialog, DialogActions, DialogList, DialogListButton } from "./Dialog.js";
@@ -94,6 +95,7 @@ export {
 } from "./Game.js";
 export { PlatformIcon } from "./PlatformIcon.js";
 export type { PlatformMark } from "./PlatformIcon.js";
+export type { TrophyLine } from "./Game.js";
 export {
   ActionRow,
   MutedText,

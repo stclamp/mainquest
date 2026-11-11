@@ -15,11 +15,12 @@ export const connectionStatusSchema = z.enum([
   "not_found",
   "unavailable",
   "no_key",
+  "key_expired",
   "disconnected",
 ]);
 export type ConnectionStatus = z.infer<typeof connectionStatusSchema>;
 
-export const connectionProviderSchema = z.enum(["steam"]);
+export const connectionProviderSchema = z.enum(["steam", "psn"]);
 export type ConnectionProvider = z.infer<typeof connectionProviderSchema>;
 
 /** Longer than any address a profile can have, short enough to keep junk out. */
@@ -37,6 +38,8 @@ const connection = z.object({
   gameCount: z.number().int().nonnegative(),
   unmatchedCount: z.number().int().nonnegative(),
   firstSnapshotDate: day.nullable(),
+  /** Set while a sync would come too soon after the last one: Sony bans accounts that ask often. */
+  nextSyncAt: timestamp.nullable(),
 });
 export type ConnectionItem = z.infer<typeof connection>;
 
@@ -106,7 +109,11 @@ export const connectionsContract = {
     .route({ method: "POST", path: "/connections/sync" })
     .input(connectionTarget)
     .output(connection)
-    .errors({ CONNECTION_NOT_FOUND: { status: 404 }, NO_KEY: { status: 409 } }),
+    .errors({
+      CONNECTION_NOT_FOUND: { status: 404 },
+      NO_KEY: { status: 409 },
+      TOO_SOON: { status: 429 },
+    }),
   disconnect: oc
     .route({ method: "POST", path: "/connections/disconnect" })
     .input(connectionTarget)

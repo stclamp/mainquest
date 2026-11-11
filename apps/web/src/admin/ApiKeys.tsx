@@ -1,4 +1,4 @@
-import type { KeyProvider, KeyStatus } from "@mainquest/contracts";
+import type { KeyProvider, KeyStatus, PsnTokenState } from "@mainquest/contracts";
 import {
   Button,
   Dialog,
@@ -15,7 +15,7 @@ import { useTranslation } from "react-i18next";
 import { useApi, useUser } from "../auth/session.js";
 import { NotFound } from "../screens/NotFound.js";
 import { SettingsPage } from "../settings/SettingsPage.js";
-import { IgdbKeyForm, keysQuery, SteamKeyForm } from "./keys.js";
+import { IgdbKeyForm, keysQuery, PsnTokenForm, SteamKeyForm } from "./keys.js";
 import { SectionFailed } from "./SectionFailed.js";
 
 const STATUS_TEXT = {
@@ -25,7 +25,29 @@ const STATUS_TEXT = {
   undecryptable: "admin.statusUndecryptable",
 } as const;
 
-function KeyEntry({ provider, status }: { provider: KeyProvider; status: KeyStatus }) {
+const FORMS = { igdb: IgdbKeyForm, steam: SteamKeyForm, psn: PsnTokenForm } as const;
+
+/** The PlayStation token's estimated end, and Sony's refusal once it came. */
+function TokenNote({ token }: { token: PsnTokenState }) {
+  const { t, i18n } = useTranslation();
+  const end = new Date(token.expiresAt);
+  const date = new Intl.DateTimeFormat(i18n.language, { day: "numeric", month: "long" }).format(
+    end,
+  );
+  if (token.refused) return <FormMessage>{t("keys.refused")}</FormMessage>;
+  if (end.getTime() <= Date.now()) return <FormMessage>{t("keys.expired", { date })}</FormMessage>;
+  return <span>{t("keys.expiresAround", { date })}</span>;
+}
+
+function KeyEntry({
+  provider,
+  status,
+  token = null,
+}: {
+  provider: KeyProvider;
+  status: KeyStatus;
+  token?: PsnTokenState | null;
+}) {
   const { t } = useTranslation();
   const { api, queryClient } = useApi();
   const [isEditing, setIsEditing] = useState(false);
@@ -33,7 +55,7 @@ function KeyEntry({ provider, status }: { provider: KeyProvider; status: KeyStat
   const [isRemoving, setIsRemoving] = useState(false);
   // One button throughout: setting a key turns it from "Set" into "Replace" while it holds focus.
   const editButton = useRef<HTMLButtonElement>(null);
-  const KeyForm = provider === "igdb" ? IgdbKeyForm : SteamKeyForm;
+  const KeyForm = FORMS[provider];
   const title = t(`keys.${provider}.title`);
 
   async function remove() {
@@ -87,6 +109,11 @@ function KeyEntry({ provider, status }: { provider: KeyProvider; status: KeyStat
           )
         }
       />
+      {token ? (
+        <SettingRowNote>
+          <TokenNote token={token} />
+        </SettingRowNote>
+      ) : null}
       {notice ? (
         <SettingRowNote>
           <FormMessage>{notice}</FormMessage>
@@ -144,6 +171,7 @@ export function ApiKeys() {
           <>
             <KeyEntry provider="igdb" status={keys.data.igdb} />
             <KeyEntry provider="steam" status={keys.data.steam} />
+            <KeyEntry provider="psn" status={keys.data.psn} token={keys.data.psnToken} />
           </>
         ) : null}
       </SettingRows>

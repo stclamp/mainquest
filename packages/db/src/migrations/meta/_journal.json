@@ -43,6 +43,13 @@
       "when": 1794314608422,
       "tag": "0005_bitter_wendell_rand",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1794392139201,
+      "tag": "0006_rainy_killer_shrike",
+      "breakpoints": true
     }
   ]
 }

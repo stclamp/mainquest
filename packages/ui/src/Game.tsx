@@ -282,11 +282,36 @@ export function GameSkeleton() {
   );
 }
 
-/** Imported hours, and the day their history starts: the past before it can't be known. */
-export function GamePlaytime({ hours, history }: { hours: string; history: string | null }) {
+export interface TrophyLine {
+  text: string;
+  /** What a screen reader says: "46 percent" rather than a sign it may skip. */
+  label: string;
+}
+
+/**
+ * Imported hours, each service's share of them, the day their history starts — the past
+ * before it can't be known — and the trophies. A PS3 game has trophies and no hours.
+ */
+export function GamePlaytime({
+  hours,
+  sources = null,
+  history,
+  trophies = [],
+}: {
+  hours: string | null;
+  sources?: string | null;
+  history: string | null;
+  trophies?: TrophyLine[];
+}) {
   return (
     <div className={styles.playtime}>
-      <p className={styles.playtimeHours}>{hours}</p>
+      {hours === null ? null : <p className={styles.playtimeHours}>{hours}</p>}
+      {sources === null ? null : <p className={styles.playtimeHistory}>{sources}</p>}
+      {trophies.map(({ text, label }) => (
+        <p key={text} className={styles.playtimeTrophies} aria-label={label}>
+          {text}
+        </p>
+      ))}
       {history === null ? null : <p className={styles.playtimeHistory}>{history}</p>}
     </div>
   );
