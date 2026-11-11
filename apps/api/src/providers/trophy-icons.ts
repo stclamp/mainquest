@@ -6,14 +6,18 @@ import type { Fetch } from "./key-check.js";
 const DOWNLOAD_TIMEOUT_MS = 10_000;
 // Sony's icons are 512 px and about 290 KB each; a list of fifty would weigh 14 MB on a phone.
 export const ICON_SIZE = 96;
-// Sony serves trophy icons from its file host, with no token; only that host is ever fetched.
+// Sony serves trophy icons from its file host, with no token; only that host and Steam's are
+// ever fetched.
 // Some icons named `.png` come as JPEG (seen 2026-11-11 on "Vampire Survivors").
 const TYPES = ["image/png", "image/jpeg"];
 const TROPHY_ICON = /^https:\/\/psnobj\.prod\.dl\.playstation\.net\/psnobj\/[\w/.-]+\.png$/u;
+// Steam's achievement icons are JPEGs of 64 or 256 px on its community file host, also without a key.
+const STEAM_ICON =
+  /^https:\/\/shared\.akamai\.steamstatic\.com\/community_assets\/images\/apps\/\d+\/\w+\.(?:jpg|png)$/u;
 
 /** The name an icon is stored and served by, or undefined for an address of anywhere else. */
 export function trophyIconKey(url: string): string | undefined {
-  if (!TROPHY_ICON.test(url)) return undefined;
+  if (!TROPHY_ICON.test(url) && !STEAM_ICON.test(url)) return undefined;
   return createHash("sha256").update(url).digest("hex").slice(0, 32);
 }
 
@@ -35,7 +39,8 @@ export function createTrophyIconFetcher(fetch: Fetch) {
         const bytes = await readLimited(response);
         if (bytes === undefined) return undefined;
         return await sharp(bytes)
-          .resize(ICON_SIZE, ICON_SIZE, { fit: "cover" })
+          // Some of Steam's are smaller than that, and blowing them up would only add bytes.
+          .resize(ICON_SIZE, ICON_SIZE, { fit: "cover", withoutEnlargement: true })
           .webp({ quality: 80 })
           .toBuffer();
       } catch {

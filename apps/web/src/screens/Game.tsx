@@ -31,7 +31,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Trophies, TROPHIES_ANCHOR } from "../achievements/Trophies.js";
+import { achievementsAnchor, setAnchor, Trophies } from "../achievements/Trophies.js";
 import { useApi } from "../auth/session.js";
 import { formatDay, formatPlaytime } from "../connections/format.js";
 import { useReportSaveFailed } from "../library/SaveNotice.js";
@@ -273,13 +273,13 @@ function Playtime({ playtime, trophies }: Pick<Entry, "playtime" | "trophies">) 
     const text = t(many ? "trophies.lineOf" : "trophies.line", values);
     const label = t(many ? "trophies.spokenOf" : "trophies.spoken", values);
     const platinum = t("trophies.platinum");
-    const href = `#${TROPHIES_ANCHOR}`;
+    const href = `#${achievementsAnchor("psn")}`;
     return set.platinum
       ? { text: `${text} · ${platinum}`, label: `${label}, ${platinum}`, href }
       : { text, label, href };
   });
-  // Steam has no list on the page yet, so its lines lead nowhere. Two Steam apps bound to one
-  // game tell themselves apart by their Steam names.
+  // Two Steam apps bound to one game tell themselves apart by their Steam names, and each line
+  // leads to its own part of the list.
   const achievementLines = steam.map((set) => {
     const values = {
       earned: number.format(set.earned),
@@ -291,6 +291,7 @@ function Playtime({ playtime, trophies }: Pick<Entry, "playtime" | "trophies">) 
     return {
       text: t(many ? "achievements.summaryOf" : "achievements.summary", values),
       label: t(many ? "achievements.summarySpokenOf" : "achievements.summarySpoken", values),
+      href: `#${many ? setAnchor("steam", set.setId) : achievementsAnchor("steam")}`,
     };
   });
   return (
@@ -390,15 +391,17 @@ function GameView({ gameId }: { gameId: string }) {
           />
         </GameColumn>
       </GameBody>
-      {entry.data?.trophies.some(({ provider }) => provider === "psn") ? (
-        // Below both columns: on a phone they stack, and a long list must not push the hours
-        // and the remove link down past hundreds of rows.
-        <GameBody>
-          <GameColumn>
-            <Trophies gameId={gameId} />
-          </GameColumn>
-        </GameBody>
-      ) : null}
+      {(["psn", "steam"] as const)
+        .filter((provider) => entry.data?.trophies.some((set) => set.provider === provider))
+        .map((provider) => (
+          // Below both columns: on a phone they stack, and a long list must not push the hours
+          // and the remove link down past hundreds of rows.
+          <GameBody key={provider}>
+            <GameColumn>
+              <Trophies gameId={gameId} provider={provider} />
+            </GameColumn>
+          </GameBody>
+        ))}
     </>
   );
 }

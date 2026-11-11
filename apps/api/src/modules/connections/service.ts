@@ -161,7 +161,7 @@ export function createConnections({
       addUsage(db, "psn", localDate(now(), serverTimeZone));
     },
   );
-  const achievements = createAchievements({ db, psn, keys, jobs, now, serverTimeZone });
+  const achievements = createAchievements({ db, psn, steam, keys, jobs, now, serverTimeZone });
 
   const isAvailable = (provider: ConnectionProvider) =>
     (provider === "steam" ? keys.steam() : keys.psn()) !== undefined;
@@ -244,14 +244,14 @@ export function createConnections({
     if (run && run.runDone >= run.runTotal) finishRun(userId, connectionId, runId);
   }
 
-  /** Ends a run that went well; PlayStation then loads the trophy lists that changed. */
+  /** Ends a run that went well, and then loads the achievement lists that changed. */
   function finishRun(userId: string, connectionId: string, runId: string): void {
     const done = updateRun(db, userId, connectionId, runId, {
       status: "ok",
       statusDetail: null,
       syncedAt: finishedAt(userId, connectionId),
     });
-    if (done?.provider === "psn") achievements.queueChanged(userId, connectionId);
+    if (done) achievements.queueChanged(userId, connectionId);
   }
 
   /**
@@ -393,6 +393,9 @@ export function createConnections({
         total,
         progress: Math.floor((earned * 100) / total),
         platinum: false,
+        // Steam tells no moment a game's achievements changed, but the counts change with them.
+        version: String(total),
+        sourceUpdatedAt: `${String(earned)}/${String(total)}`,
       })),
     );
   }

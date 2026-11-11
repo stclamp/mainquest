@@ -317,6 +317,7 @@ describe("hours and trophies on the game page", () => {
 describe("Steam achievements on the game page", () => {
   const steamSet = (fields: object) => ({
     provider: "steam",
+    setId: "620",
     name: "Portal 2",
     platform: "",
     earned: 35,
@@ -326,17 +327,17 @@ describe("Steam achievements on the game page", () => {
     ...fields,
   });
 
-  it("shows the achievements as text, read out in words", async () => {
+  it("links the achievements to their list, read out in words", async () => {
     await open("/games/1", (api) => {
       api.library.entry.mockResolvedValue(entry({ trophies: [steamSet({})] }));
     });
 
-    const line = await screen.findByText("Achievements: 35 of 51 · 68%");
-    expect(line.closest("a")).toBeNull();
-    expect(line.getAttribute("aria-label")).toBe("Achievements: 35 of 51, 68 percent");
+    const link = await screen.findByRole("link", { name: "Achievements: 35 of 51, 68 percent" });
+    expect(link.textContent).toBe("Achievements: 35 of 51 · 68%");
+    expect(link.getAttribute("href")).toBe("#achievements");
   });
 
-  it("gives a game only from Steam no trophy section", async () => {
+  it("gives a game only from Steam an achievement section and no trophy one", async () => {
     let api!: Api;
     await open("/games/1", (fake) => {
       api = fake;
@@ -344,8 +345,8 @@ describe("Steam achievements on the game page", () => {
     });
 
     await screen.findByText("Achievements: 35 of 51 · 68%");
-    expect(screen.queryByRole("heading", { name: /Trophies|Achievements/u })).toBeNull();
-    expect(api.connections.achievements).not.toHaveBeenCalled();
+    expect(screen.queryByRole("heading", { name: "Trophies" })).toBeNull();
+    expect(api.connections.achievements).toHaveBeenCalled();
   });
 
   it("puts the trophies first for a game from both services", async () => {
@@ -381,15 +382,27 @@ describe("Steam achievements on the game page", () => {
       api.library.entry.mockResolvedValue(
         entry({
           trophies: [
-            steamSet({ name: "Half-Life 2" }),
-            steamSet({ name: "Half-Life 2: Episode One", earned: 0, total: 13, progress: 0 }),
+            steamSet({ setId: "220", name: "Half-Life 2" }),
+            steamSet({
+              setId: "380",
+              name: "Half-Life 2: Episode One",
+              earned: 0,
+              total: 13,
+              progress: 0,
+            }),
           ],
         }),
       );
     });
 
-    expect(await screen.findByText("Achievements in Half-Life 2: 35 of 51 · 68%")).toBeTruthy();
-    expect(screen.getByText("Achievements in Half-Life 2: Episode One: 0 of 13 · 0%")).toBeTruthy();
+    const first = await screen.findByText("Achievements in Half-Life 2: 35 of 51 · 68%");
+    expect(first.closest("a")?.getAttribute("href")).toBe("#achievements-220");
+    expect(
+      screen
+        .getByText("Achievements in Half-Life 2: Episode One: 0 of 13 · 0%")
+        .closest("a")
+        ?.getAttribute("href"),
+    ).toBe("#achievements-380");
   });
 });
 

@@ -334,3 +334,154 @@ describe("the trophy list on the game page", () => {
     expect(link.getAttribute("href")).toBe("#trophies");
   });
 });
+
+describe("the Steam achievement list on the game page", () => {
+  const STEAM_ENTRY = {
+    ...ENTRY,
+    trophies: [
+      {
+        provider: "steam",
+        setId: "1643320",
+        name: "S.T.A.L.K.E.R. 2",
+        platform: "",
+        earned: 2,
+        total: 3,
+        progress: 66,
+        platinum: false,
+      },
+    ],
+  };
+  const achievement = (fields: object) => trophy({ type: null, ...fields });
+  const STEAM_SET = {
+    id: "1643320",
+    provider: "steam",
+    name: "S.T.A.L.K.E.R. 2",
+    platform: "",
+    earned: 2,
+    total: 3,
+    state: "ready",
+    refreshing: false,
+    groups: [
+      {
+        id: "default",
+        name: null,
+        achievements: [
+          achievement({
+            id: "Progressive_DoHeadshots",
+            name: "Clincher",
+            detail: "100 enemies shot in the head",
+            earned: true,
+            earnedAt: "2026-10-18T13:19:28.000Z",
+            rate: 58,
+          }),
+          achievement({
+            id: "GoodbyeLesserZone",
+            hidden: true,
+            name: "Good hunting, stalker",
+            detail: "Leave the Lesser Zone",
+            earned: true,
+            earnedAt: "2026-10-19T13:19:28.000Z",
+            rate: 63.6,
+          }),
+          // Steam tells the text of a hidden achievement to no one who hasn't earned it.
+          achievement({ id: "EndingKorshunov", hidden: true, name: "Brave new world", detail: "" }),
+        ],
+      },
+    ],
+  };
+
+  it("lists every achievement with its rarity and date, and no kind", async () => {
+    await open((api) => {
+      api.library.entry.mockResolvedValue(STEAM_ENTRY);
+      api.connections.achievements.mockResolvedValue({ sets: [STEAM_SET] });
+    });
+    const region = await section("Achievements");
+
+    expect(within(region).getByText("2 of 3")).toBeTruthy();
+    const rows = within(region).getAllByRole("listitem");
+    expect(rows[0]?.textContent).toContain("Clincher, 58.0% of players, earned October 18");
+    expect(screen.queryByRole("region", { name: "Trophies" })).toBeNull();
+    const link = screen.getByRole("link", { name: "Achievements: 2 of 3, 66 percent" });
+    expect(link.getAttribute("href")).toBe("#achievements");
+    expect(region.id).toBe("achievements");
+  });
+
+  it("reveals a hidden achievement's name, with no text Steam doesn't give", async () => {
+    const { user } = await open((api) => {
+      api.library.entry.mockResolvedValue(STEAM_ENTRY);
+      api.connections.achievements.mockResolvedValue({ sets: [STEAM_SET] });
+    });
+    const region = await section("Achievements");
+
+    expect(within(region).getByText("Leave the Lesser Zone")).toBeTruthy();
+    expect(within(region).queryByText("Brave new world")).toBeNull();
+    expect(within(region).getByText("Hidden achievement")).toBeTruthy();
+
+    await user.click(within(region).getByRole("button", { name: "Reveal hidden achievement" }));
+    const row = within(region).getByText("Brave new world").closest("li");
+    expect(row?.textContent).toContain("Brave new world, 49.3% of players, not earned");
+  });
+
+  it("speaks of achievements in Russian, in their own gender", async () => {
+    await setLanguage("ru");
+    await open((api) => {
+      api.library.entry.mockResolvedValue(STEAM_ENTRY);
+      api.connections.achievements.mockResolvedValue({ sets: [STEAM_SET] });
+    });
+    const region = await section(ru.achievements.title_steam);
+
+    const rows = within(region).getAllByRole("listitem");
+    expect(rows[0]?.textContent).toContain(ru.achievements.earnedOn_steam.replace(" {{date}}", ""));
+    expect(rows[2]?.textContent).toContain(ru.achievements.notEarned_steam);
+    expect(within(region).getByText(ru.achievements.hidden_steam)).toBeTruthy();
+  });
+
+  it("says Steam failed, in its own words", async () => {
+    await open((api) => {
+      api.library.entry.mockResolvedValue(STEAM_ENTRY);
+      api.connections.achievements.mockResolvedValue({
+        sets: [{ ...STEAM_SET, state: "failed", groups: [] }],
+      });
+    });
+    const region = await section("Achievements");
+
+    expect(within(region).getByText("Steam didn't answer. We'll try again tonight")).toBeTruthy();
+  });
+
+  it("shows trophies first and achievements below for a game from both services", async () => {
+    await open((api) => {
+      api.library.entry.mockResolvedValue({
+        ...ENTRY,
+        trophies: [...ENTRY.trophies, ...STEAM_ENTRY.trophies],
+      });
+      api.connections.achievements.mockResolvedValue({ sets: [READY_SET, STEAM_SET] });
+    });
+    const trophies = await section("Trophies");
+    const achievements = await section("Achievements");
+
+    expect(within(trophies).getAllByRole("listitem")).toHaveLength(4);
+    expect(within(achievements).getAllByRole("listitem")).toHaveLength(3);
+    expect(
+      trophies.compareDocumentPosition(achievements) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("names each Steam app bound to one game, for its summary line to lead to", async () => {
+    await open((api) => {
+      api.library.entry.mockResolvedValue(STEAM_ENTRY);
+      api.connections.achievements.mockResolvedValue({
+        sets: [
+          { ...STEAM_SET, id: "220", name: "Half-Life 2" },
+          { ...STEAM_SET, id: "380", name: "Half-Life 2: Episode One" },
+        ],
+      });
+    });
+    const region = await section("Achievements");
+
+    const heading = within(region).getByRole("heading", { level: 3, name: /^Half-Life 2 ·/ });
+    expect(heading.id).toBe("achievements-220");
+    expect(
+      within(region).getByRole("heading", { level: 3, name: /^Half-Life 2: Episode One/ }).id,
+    ).toBe("achievements-380");
+  });
+});

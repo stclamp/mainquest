@@ -6,22 +6,41 @@ import {
   findSetVersion,
   listGameSets,
   listSetAchievements,
+  listSetDefinitions,
   listSetsToLoad,
   saveDefinitions,
+  saveDetails,
   saveEarned,
   setListState,
 } from "@mainquest/db";
-import type { ConnectionStatus, Db, GameAchievementSet, NewAchievement } from "@mainquest/db";
+import type {
+  AchievementDetail,
+  AchievementProvider,
+  ConnectionRow,
+  ConnectionStatus,
+  Db,
+  GameAchievementSet,
+  NewAchievement,
+  SetToLoad,
+} from "@mainquest/db";
 import {
   achievementListCost,
   isListStale,
   listsToLoad,
   localDate,
   PSN_DAILY_REQUESTS,
+  steamListsToLoad,
 } from "@mainquest/domain";
 import type { AchievementLanguage } from "@mainquest/domain";
 import { PsnPrivateError, PsnTokenError } from "../../providers/psn.js";
 import type { PsnClient, PsnSetRef, PsnTrophyDefinition } from "../../providers/psn.js";
+import { fileName, SteamError } from "../../providers/steam.js";
+import type {
+  SteamAchievementDefinition,
+  SteamClient,
+  SteamLanguage,
+  SteamPlayerAchievement,
+} from "../../providers/steam.js";
 import { trophyIconKey } from "../../providers/trophy-icons.js";
 import type { KeyStore } from "../admin/keys.js";
 import { PermanentJobError } from "../jobs/index.js";
@@ -51,20 +70,31 @@ const trophyType = (type: string | null): TrophyType | null =>
 interface AchievementsOptions {
   db: Db;
   psn: PsnClient;
-  keys: Pick<KeyStore, "psn" | "psnToken" | "markPsnRefused">;
+  steam: Pick<
+    SteamClient,
+    "achievementSchema" | "playerAchievements" | "achievementRates" | "earnedTexts"
+  >;
+  keys: Pick<KeyStore, "psn" | "psnToken" | "markPsnRefused" | "steam">;
   jobs: Pick<Jobs, "enqueue">;
   now: () => Date;
   serverTimeZone: string;
 }
 
+// Steam refusing the key or the profile: asking again won't change the answer.
+const STEAM_REFUSALS = ["401", "403"];
+
+/** Text that tells one earned achievement from another in Steam's summaries. */
+const textKey = (name: string, iconFile: string) => `${name}\n${iconFile}`;
+
 /**
- * Trophy lists, one set at a time. Sony counts every request the server makes, so the shared
- * descriptions are asked for once per version of a set, the person's own part only when the set
- * changed, and the whole server stops for the day at a fixed number of requests.
+ * Trophy and achievement lists, one set at a time. The shared descriptions are asked for once per
+ * version of a set and the person's own part only when the set changed. Sony counts every
+ * request the server makes, so for it the whole server also stops for the day at a fixed number.
  */
 export function createAchievements({
   db,
   psn,
+  steam,
   keys,
   jobs,
   now,
@@ -73,6 +103,9 @@ export function createAchievements({
   const today = () => localDate(now(), serverTimeZone);
   const requestsLeft = () => PSN_DAILY_REQUESTS - countUsage(db, "psn", today());
   const isRefused = () => keys.psnToken(now())?.refused ?? false;
+  /** The admin's side is missing, so no list of the provider can load. */
+  const isUnavailable = (provider: AchievementProvider) =>
+    provider === "steam" ? keys.steam() === undefined : isRefused() || keys.psn() === undefined;
 
   const costOf = (set: { setId: string; version: string; hasGroups: boolean }) =>
     achievementListCost(findSetVersion(db, "psn", set.setId) !== set.version, set.hasGroups) +
@@ -103,10 +136,11 @@ export function createAchievements({
 
   /** After a sync: every list of the collection that changed, the most recently played first. */
   function queueChanged(userId: string, connectionId: string): void {
+    const provider = findConnection(db, userId, connectionId)?.provider;
+    if (provider === undefined) return;
     // A set known only from before the server kept versions waits for its next sync.
-    const sets = listsToLoad(
-      listSetsToLoad(db, userId, connectionId).filter(({ version }) => version !== ""),
-    );
+    const known = listSetsToLoad(db, userId, connectionId).filter(({ version }) => version !== "");
+    const sets = provider === "steam" ? steamListsToLoad(known) : listsToLoad(known);
     enqueue(
       userId,
       connectionId,
@@ -121,7 +155,11 @@ export function createAchievements({
     job: JobContext,
   ): Promise<void> {
     const row = findConnection(db, userId, connectionId);
-    if (row?.provider !== "psn" || row.externalId === null) return;
+    if (row?.externalId === undefined || row.externalId === null) return;
+    if (row.provider === "steam") {
+      await loadSteam({ ...row, externalId: row.externalId }, setId, job);
+      return;
+    }
     const npsso = keys.psn();
     if (BLOCKED.includes(row.status) || npsso === undefined || isRefused()) {
       setListState(db, userId, connectionId, [setId], "failed");
@@ -173,6 +211,134 @@ export function createAchievements({
       }
       throw error;
     }
+  }
+
+  /** Steam has no daily limit to keep to: its provider only spaces the requests out. */
+  async function loadSteam(
+    row: ConnectionRow & { externalId: string },
+    setId: string,
+    job: JobContext,
+  ): Promise<void> {
+    const { userId, id: connectionId } = row;
+    const apiKey = keys.steam();
+    if (BLOCKED.includes(row.status) || apiKey === undefined) {
+      setListState(db, userId, connectionId, [setId], "failed");
+      return;
+    }
+    const set = findSetToLoad(db, userId, connectionId, setId);
+    if (!set || set.version === "") return;
+    if (!isListStale(set)) {
+      setListState(db, userId, connectionId, [setId], "ready");
+      return;
+    }
+    try {
+      if (findSetVersion(db, "steam", setId) !== set.version) {
+        await saveSteamDefinitions(apiKey, set, job.signal);
+      }
+      const earned = await steam.playerAchievements(apiKey, row.externalId, setId, job.signal);
+      const rates = await steam.achievementRates(setId, job.signal);
+      await saveHiddenDetails(apiKey, row.externalId, setId, earned, job.signal);
+      saveEarned(
+        db,
+        userId,
+        connectionId,
+        { provider: "steam", setId, loadedUpdatedAt: set.sourceUpdatedAt },
+        earned.map(({ id, earned: has, earnedAt }) => ({
+          achievementId: id,
+          earned: has,
+          earnedAt,
+          rate: rates.get(id) ?? null,
+        })),
+        now(),
+      );
+    } catch (error) {
+      if (error instanceof SteamError && STEAM_REFUSALS.includes(error.reason)) {
+        setListState(db, userId, connectionId, [setId], "failed");
+        throw new PermanentJobError(error.message);
+      }
+      if (job.attempt >= job.maxAttempts && !job.signal.aborted) {
+        setListState(db, userId, connectionId, [setId], "failed");
+      }
+      throw error;
+    }
+  }
+
+  async function saveSteamDefinitions(
+    apiKey: string,
+    set: SetToLoad,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const english = await steam.achievementSchema(apiKey, set.setId, "english", signal);
+    // Kept as this version's list, an empty answer would leave the game without one until
+    // the developer changes it. A retry asks again.
+    if (english.length === 0) throw new SteamError("empty schema");
+    const russian = await steam.achievementSchema(apiKey, set.setId, "russian", signal);
+    const ruById = new Map(russian.map((item) => [item.id, item]));
+    const toRow = (item: SteamAchievementDefinition, position: number): NewAchievement => {
+      const ru = ruById.get(item.id);
+      const iconKey = item.iconUrl === null ? undefined : trophyIconKey(item.iconUrl);
+      return {
+        achievementId: item.id,
+        position,
+        groupId: null,
+        type: null,
+        hidden: item.hidden,
+        nameEn: item.name,
+        nameRu: textOr(ru?.name, item.name),
+        detailEn: item.detail,
+        detailRu: textOr(ru?.detail, item.detail),
+        iconUrl: iconKey === undefined ? null : item.iconUrl,
+        iconKey: iconKey ?? null,
+      };
+    };
+    saveDefinitions(
+      db,
+      "steam",
+      { setId: set.setId, service: "", version: set.version, hasGroups: false },
+      [],
+      english.map(toRow),
+      now(),
+    );
+  }
+
+  /**
+   * The text of hidden achievements the person earned and the server doesn't know yet. Steam
+   * gives it only in its summaries, which name an achievement but don't give its ID.
+   */
+  async function saveHiddenDetails(
+    apiKey: string,
+    steamId: string,
+    setId: string,
+    earned: SteamPlayerAchievement[],
+    signal: AbortSignal,
+  ): Promise<void> {
+    const has = new Set(earned.filter((item) => item.earned).map(({ id }) => id));
+    const missing = listSetDefinitions(db, "steam", setId).filter(
+      (item) =>
+        item.hidden &&
+        has.has(item.achievementId) &&
+        item.iconUrl !== null &&
+        (item.detailEn === "" || item.detailRu === ""),
+    );
+    if (missing.length === 0) return;
+    const textsIn = async (language: SteamLanguage) =>
+      new Map(
+        (await steam.earnedTexts(apiKey, steamId, setId, language, signal)).map((text) => [
+          textKey(text.name, text.iconFile),
+          text.detail,
+        ]),
+      );
+    const english = await textsIn("english");
+    const russian = await textsIn("russian");
+    const details = missing.flatMap((item): AchievementDetail[] => {
+      const icon = fileName(item.iconUrl ?? "");
+      const detailEn = english.get(textKey(item.nameEn, icon)) ?? "";
+      const detailRu = russian.get(textKey(item.nameRu, icon)) ?? detailEn;
+      return detailEn === "" && detailRu === ""
+        ? []
+        : [{ achievementId: item.achievementId, detailEn, detailRu }];
+    });
+    saveDetails(db, "steam", setId, details);
   }
 
   async function saveSetDefinitions(
@@ -235,19 +401,21 @@ export function createAchievements({
    * front of the queue, within the day's limit.
    */
   function forGame(userId: string, gameId: string, language: AchievementLanguage) {
-    const refused = isRefused() || keys.psn() === undefined;
-    const sets = listGameSets(db, userId, gameId).filter(({ provider }) => provider === "psn");
+    const sets = listGameSets(db, userId, gameId);
 
     const blockedSet = (set: GameAchievementSet) =>
-      refused || BLOCKED.includes(set.connectionStatus);
+      isUnavailable(set.provider) || BLOCKED.includes(set.connectionStatus);
+    // Only Sony's requests are counted against a daily limit.
+    const affordable = (set: GameAchievementSet) =>
+      set.provider !== "psn" || set.state === "queued" || requestsLeft() >= costOf(set);
     const due: GameAchievementSet[] = [];
     const outOfRequests = new Set<string>();
     for (const set of sets) {
       if (blockedSet(set) || set.version === "" || !isListStale(set)) continue;
       if (set.state === "failed") continue;
       // Already queued: moved to the front, unless it is pausing after a failure.
-      if (set.state === "queued" || requestsLeft() >= costOf(set)) due.push(set);
-      else outOfRequests.add(set.setId);
+      if (affordable(set)) due.push(set);
+      else outOfRequests.add(`${set.connectionId}:${set.setId}`);
     }
     for (const set of due) enqueue(userId, set.connectionId, [set.setId], true);
     const queued = new Set(due.map(({ connectionId, setId }) => `${connectionId}:${setId}`));
@@ -255,7 +423,7 @@ export function createAchievements({
     return {
       sets: sets.map((set): AchievementSet => {
         const isQueued = queued.has(`${set.connectionId}:${set.setId}`) || set.state === "queued";
-        const known = outOfRequests.has(set.setId) ? "waiting" : set.state;
+        const known = outOfRequests.has(`${set.connectionId}:${set.setId}`) ? "waiting" : set.state;
         const state = shownState({ ...set, state: isQueued ? "queued" : known }, blockedSet(set));
         return {
           id: set.setId,
@@ -288,7 +456,14 @@ export function createAchievements({
         type: trophyType(row.type),
         hidden: row.hidden,
         name: ru ? row.nameRu : row.nameEn,
-        detail: ru ? row.detailRu : row.detailEn,
+        // Steam tells a hidden achievement's text only to those who earned it. Someone else on the
+        // server may have, but the text stays theirs to read.
+        detail:
+          set.provider === "steam" && row.hidden && !row.earned
+            ? ""
+            : ru
+              ? row.detailRu
+              : row.detailEn,
         iconUrl: row.iconKey === null ? null : `/api/connections/trophy-icon/${row.iconKey}`,
         earned: row.earned,
         earnedAt: row.earnedAt?.toISOString() ?? null,

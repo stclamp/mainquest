@@ -45,6 +45,8 @@ export interface SetToLoad {
   state: AchievementListState | null;
   loaded: boolean;
   loadedUpdatedAt: string | null;
+  /** When the person last played the game, as the service said. */
+  lastPlayedAt: Date | null;
 }
 
 /** Sets of games in the person's collection, with where loading their list stands. */
@@ -59,6 +61,7 @@ function setsOfConnection(db: Db, userId: string, connectionId: string, setIds?:
       state: achievementList.state,
       loadedAt: achievementList.loadedAt,
       loadedUpdatedAt: achievementList.loadedUpdatedAt,
+      lastPlayedAt: importItem.lastPlayedAt,
     })
     .from(achievementSummary)
     .innerJoin(connection, eq(connection.id, achievementSummary.connectionId))
@@ -159,7 +162,10 @@ export interface NewAchievementGroup {
   nameRu: string;
 }
 
-/** Replaces a set's shared descriptions. Rarity is kept: it comes with what people earned. */
+/**
+ * Replaces a set's shared descriptions. Rarity is kept: it comes with what people earned. So is
+ * a description the service left empty but someone's earned achievement brought before.
+ */
 export function saveDefinitions(
   db: Db,
   provider: AchievementProvider,
@@ -170,13 +176,18 @@ export function saveDefinitions(
 ): void {
   const { setId } = set;
   db.transaction((tx) => {
-    const rates = new Map(
+    const before = new Map(
       tx
-        .select({ id: achievement.achievementId, rate: achievement.earnedRate })
+        .select({
+          id: achievement.achievementId,
+          rate: achievement.earnedRate,
+          detailEn: achievement.detailEn,
+          detailRu: achievement.detailRu,
+        })
         .from(achievement)
         .where(and(eq(achievement.provider, provider), eq(achievement.setId, setId)))
         .all()
-        .map(({ id, rate }) => [id, rate]),
+        .map((row) => [row.id, row]),
     );
     tx.delete(achievement)
       .where(and(eq(achievement.provider, provider), eq(achievement.setId, setId)))
@@ -185,12 +196,15 @@ export function saveDefinitions(
       .where(and(eq(achievementGroup.provider, provider), eq(achievementGroup.setId, setId)))
       .run();
     for (const row of achievements) {
+      const known = before.get(row.achievementId);
       tx.insert(achievement)
         .values({
           ...row,
+          detailEn: row.detailEn === "" ? (known?.detailEn ?? "") : row.detailEn,
+          detailRu: row.detailRu === "" ? (known?.detailRu ?? "") : row.detailRu,
           provider,
           setId,
-          earnedRate: rates.get(row.achievementId) ?? null,
+          earnedRate: known?.rate ?? null,
         })
         .run();
     }
@@ -212,6 +226,56 @@ export function saveDefinitions(
       })
       .run();
   });
+}
+
+export interface AchievementDetail {
+  achievementId: string;
+  detailEn: string;
+  detailRu: string;
+}
+
+/**
+ * Fills in descriptions the shared list lacks. Steam tells the text of a hidden achievement
+ * only to those who earned it, and it is the same for everyone after.
+ */
+export function saveDetails(
+  db: Db,
+  provider: AchievementProvider,
+  setId: string,
+  details: AchievementDetail[],
+): void {
+  db.transaction((tx) => {
+    for (const { achievementId, detailEn, detailRu } of details) {
+      tx.update(achievement)
+        .set({ detailEn, detailRu })
+        .where(
+          and(
+            eq(achievement.provider, provider),
+            eq(achievement.setId, setId),
+            eq(achievement.achievementId, achievementId),
+          ),
+        )
+        .run();
+    }
+  });
+}
+
+/** A set's shared descriptions as stored, in the service's order. */
+export function listSetDefinitions(db: Db, provider: AchievementProvider, setId: string) {
+  return db
+    .select({
+      achievementId: achievement.achievementId,
+      hidden: achievement.hidden,
+      nameEn: achievement.nameEn,
+      nameRu: achievement.nameRu,
+      detailEn: achievement.detailEn,
+      detailRu: achievement.detailRu,
+      iconUrl: achievement.iconUrl,
+    })
+    .from(achievement)
+    .where(and(eq(achievement.provider, provider), eq(achievement.setId, setId)))
+    .orderBy(asc(achievement.position))
+    .all();
 }
 
 export interface EarnedAchievement {

@@ -172,12 +172,15 @@ export {
   findSetVersion,
   listGameSets,
   listSetAchievements,
+  listSetDefinitions,
   listSetsToLoad,
   saveDefinitions,
+  saveDetails,
   saveEarned,
   setListState,
 } from "./achievements.js";
 export type {
+  AchievementDetail,
   AchievementListState,
   AchievementProvider,
   EarnedAchievement,

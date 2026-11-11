@@ -46,6 +46,7 @@ const entry = z.object({
   trophies: z.array(
     z.object({
       provider: z.enum(["steam", "psn"]),
+      setId: z.string(),
       name: z.string(),
       platform: z.string(),
       earned: z.number().int().nonnegative(),

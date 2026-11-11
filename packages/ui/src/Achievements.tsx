@@ -57,14 +57,17 @@ export function AchievementHeading({
   level,
   name,
   count,
+  id,
 }: {
   level: 3 | 4;
   name: string;
   count: string;
+  /** For a link to lead straight to this part of the list. */
+  id?: string | undefined;
 }) {
   const Tag = level === 3 ? "h3" : "h4";
   return (
-    <Tag className={level === 3 ? styles.setHeading : styles.groupHeading}>
+    <Tag id={id} className={level === 3 ? styles.setHeading : styles.groupHeading}>
       {name} <span className={styles.headingCount}>· {count}</span>
     </Tag>
   );

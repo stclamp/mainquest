@@ -44,3 +44,15 @@ export function listsToLoad<T extends ListCandidate>(candidates: T[]): T[] {
     .filter(isListStale)
     .sort((a, b) => (b.sourceUpdatedAt ?? "").localeCompare(a.sourceUpdatedAt ?? ""));
 }
+
+/**
+ * Steam's lists to load, the most recently played first. Steam tells no moment a game's
+ * achievements changed, so the last time the game was played stands in for it.
+ */
+export function steamListsToLoad<T extends ListCandidate & { lastPlayedAt: Date | null }>(
+  candidates: T[],
+): T[] {
+  return candidates
+    .filter(isListStale)
+    .sort((a, b) => (b.lastPlayedAt?.getTime() ?? 0) - (a.lastPlayedAt?.getTime() ?? 0));
+}
