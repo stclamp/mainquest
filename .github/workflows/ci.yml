@@ -52,7 +52,16 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @mainquest/e2e exec playwright install --with-deps chromium
+      # The runner already has Chrome and the system libraries it needs, so no packages come
+      # from Ubuntu's mirrors, and the browser itself is downloaded again only for a new version.
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(pnpm --filter @mainquest/e2e exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - run: pnpm --filter @mainquest/e2e exec playwright install chromium
       - run: >-
           docker run -d -p 127.0.0.1:3000:3000
           -e APP_SECRET=e2e-test-secret-e2e-test-secret-e2e
