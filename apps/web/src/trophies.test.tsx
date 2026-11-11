@@ -33,6 +33,7 @@ const ENTRY = {
   playtime: null,
   trophies: [
     {
+      provider: "psn",
       name: "God of War Ragnarök",
       platform: "PS5",
       earned: 2,

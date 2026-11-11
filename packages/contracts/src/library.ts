@@ -39,9 +39,13 @@ const entry = z.object({
       ),
     })
     .nullable(),
-  /** One per set: a collection has a set for each game in it. Empty without trophies. */
+  /**
+   * One per set: a collection has a set for each game in it. PlayStation calls them trophies,
+   * Steam achievements. Empty without either.
+   */
   trophies: z.array(
     z.object({
+      provider: z.enum(["steam", "psn"]),
       name: z.string(),
       platform: z.string(),
       earned: z.number().int().nonnegative(),

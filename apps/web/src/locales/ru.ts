@@ -160,6 +160,10 @@ const strings = {
     history: "История по дням — с {{date}}",
   },
   achievements: {
+    summary: "Достижения: {{earned}} из {{total}} · {{progress}}%",
+    summaryOf: "Достижения {{set}}: {{earned}} из {{total}} · {{progress}}%",
+    summarySpoken: "Достижения: {{earned}} из {{total}}, {{progress}} процентов",
+    summarySpokenOf: "Достижения {{set}}: {{earned}} из {{total}}, {{progress}} процентов",
     title: "Трофеи",
     title_psn: "Трофеи",
     title_steam: "Достижения",

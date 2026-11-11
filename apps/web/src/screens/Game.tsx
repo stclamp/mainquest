@@ -258,16 +258,18 @@ function Playtime({ playtime, trophies }: Pick<Entry, "playtime" | "trophies">) 
           .join(" · ")
       : null;
   const number = new Intl.NumberFormat(i18n.language);
+  const psn = trophies.filter(({ provider }) => provider === "psn");
+  const steam = trophies.filter(({ provider }) => provider === "steam");
   // Sets of one name differ by platform (PS4 and PS5); a collection's sets by their names.
-  const sameName = new Set(trophies.map(({ name }) => name)).size === 1;
-  const lines = trophies.map((set) => {
+  const sameName = new Set(psn.map(({ name }) => name)).size === 1;
+  const trophyLines = psn.map((set) => {
     const values = {
       earned: number.format(set.earned),
       total: number.format(set.total),
       progress: set.progress,
       set: sameName ? set.platform.replaceAll(",", ", ") : set.name,
     };
-    const many = trophies.length > 1;
+    const many = psn.length > 1;
     const text = t(many ? "trophies.lineOf" : "trophies.line", values);
     const label = t(many ? "trophies.spokenOf" : "trophies.spoken", values);
     const platinum = t("trophies.platinum");
@@ -276,11 +278,26 @@ function Playtime({ playtime, trophies }: Pick<Entry, "playtime" | "trophies">) 
       ? { text: `${text} · ${platinum}`, label: `${label}, ${platinum}`, href }
       : { text, label, href };
   });
+  // Steam has no list on the page yet, so its lines lead nowhere. Two Steam apps bound to one
+  // game tell themselves apart by their Steam names.
+  const achievementLines = steam.map((set) => {
+    const values = {
+      earned: number.format(set.earned),
+      total: number.format(set.total),
+      progress: set.progress,
+      set: set.name,
+    };
+    const many = steam.length > 1;
+    return {
+      text: t(many ? "achievements.summaryOf" : "achievements.summary", values),
+      label: t(many ? "achievements.summarySpokenOf" : "achievements.summarySpoken", values),
+    };
+  });
   return (
     <GamePlaytime
       hours={hours}
       sources={sources}
-      trophies={lines}
+      trophies={[...trophyLines, ...achievementLines]}
       history={
         minutes === 0 || !playtime?.since
           ? null
@@ -373,7 +390,7 @@ function GameView({ gameId }: { gameId: string }) {
           />
         </GameColumn>
       </GameBody>
-      {entry.data && entry.data.trophies.length > 0 ? (
+      {entry.data?.trophies.some(({ provider }) => provider === "psn") ? (
         // Below both columns: on a phone they stack, and a long list must not push the hours
         // and the remove link down past hundreds of rows.
         <GameBody>

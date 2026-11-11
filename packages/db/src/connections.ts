@@ -643,10 +643,14 @@ export function markAchievementsChecked(
     .run();
 }
 
-/** The trophy sets of one game in the person's collection, from every connection it came from. */
+/**
+ * The trophy and achievement sets of one game in the person's collection, from every connection
+ * it came from: PlayStation's first, as the page lists them.
+ */
 export function findGameTrophies(db: Db, userId: string, gameId: string) {
   return db
     .select({
+      provider: connection.provider,
       name: achievementSummary.name,
       platform: achievementSummary.platform,
       earned: achievementSummary.earned,
@@ -655,6 +659,7 @@ export function findGameTrophies(db: Db, userId: string, gameId: string) {
       platinum: achievementSummary.platinum,
     })
     .from(achievementSummary)
+    .innerJoin(connection, eq(connection.id, achievementSummary.connectionId))
     .innerJoin(
       importItem,
       and(
@@ -663,6 +668,10 @@ export function findGameTrophies(db: Db, userId: string, gameId: string) {
       ),
     )
     .where(and(ownItems(userId), eq(importItem.gameId, gameId), eq(importItem.state, "matched")))
-    .orderBy(achievementSummary.name, achievementSummary.platform)
+    .orderBy(
+      sql`${connection.provider} = 'steam'`,
+      achievementSummary.name,
+      achievementSummary.platform,
+    )
     .all();
 }
