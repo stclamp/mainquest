@@ -80,6 +80,20 @@ describe("connecting Steam", () => {
     expect(await screen.findByText("Getting the list of games from Steam")).toBeTruthy();
   });
 
+  it("names the profile plainly until Steam sends the name", async () => {
+    const profile = "https://steamcommunity.com/profiles/76561197960287930";
+    await open("/connections", (api) => {
+      api.connections.list.mockResolvedValue(
+        withConnection({ status: "pending", profile, displayName: null, gameCount: 0 }),
+      );
+    });
+
+    const region = await steam();
+    expect(within(region).getByText("Steam profile")).toBeTruthy();
+    expect(within(region).getByText("S")).toBeTruthy();
+    expect(within(region).queryByText(profile)).toBeNull();
+  });
+
   it("counts the import and keeps sync now off until it is done", async () => {
     await open("/connections", (api) => {
       api.connections.list.mockResolvedValue(

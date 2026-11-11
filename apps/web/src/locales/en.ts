@@ -30,6 +30,7 @@ export const en = {
     title: "Connections",
     steam: "Steam",
     profile: "Profile",
+    unnamedProfile: "Steam profile",
     games: "Games",
     updated: "Updated",
     profileLabel: "Steam profile link",
