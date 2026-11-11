@@ -24,21 +24,33 @@ export function parseSteamProfile(input: string): SteamProfile | undefined {
 }
 
 const MARKS = /[™®©]/gu;
+// Stores that cannot type the signs spell them out.
+const SPELLED_MARKS = /\((?:tm|r|c)\)/gu;
+// A store sells one game per region and tags the name; the catalog keeps one name for all.
+// "Us" and "Row" end real titles (Among Us, Saints Row), so they count only in brackets.
+const REGION_TAG = /\s+(?:ru|eu|uk|cis|\((?:ru|eu|us|uk|cis|row)\)|\[(?:ru|eu|us|uk|cis|row)\])$/u;
 const SPACES = /\s+/gu;
+
+// A mark glued to the next word still separates the words; before ":" or a space it leaves nothing.
+function wordGap(mark: string, offset: number, title: string): string {
+  return /[\p{L}\p{N}]/u.test(title.charAt(offset + mark.length)) ? " " : "";
+}
 
 /**
  * Store names and catalog names differ in small ways that mean nothing: a curly apostrophe,
- * a trademark sign, a line break at the end. Anything else is a real difference.
+ * a trademark sign, a region tag at the end, a line break. Anything else is a real difference.
  */
 export function normalizeTitle(title: string): string {
   // The marks go first: NFKC would spell ™ out as "TM".
   return title
-    .replace(MARKS, "")
+    .replace(MARKS, wordGap)
     .normalize("NFKC")
     .toLowerCase()
     .replaceAll("’", "'")
+    .replace(SPELLED_MARKS, wordGap)
     .replace(SPACES, " ")
-    .trim();
+    .trim()
+    .replace(REGION_TAG, "");
 }
 
 /** The one candidate whose name is the same title, or undefined when none is or several are. */
