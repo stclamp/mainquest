@@ -30,6 +30,7 @@ const JOB_NAMES = {
   "library.sync": "jobs.sync",
   "library.syncAll": "jobs.syncAll",
   "library.match": "jobs.match",
+  "library.covers": "jobs.covers",
   "maintenance.cleanup": "jobs.cleanup",
 } as const;
 

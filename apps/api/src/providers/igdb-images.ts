@@ -16,7 +16,7 @@ export const IMAGE_FORMATS: Record<ImageKind, { extension: string; type: string 
 };
 const DOWNLOAD_TIMEOUT_MS = 10_000;
 const MAX_BYTES = 5 * 1024 * 1024;
-const MAX_DOWNLOADS = 4;
+export const MAX_DOWNLOADS = 4;
 
 function createSlots(size: number) {
   let free = size;

@@ -247,3 +247,16 @@ export function deleteSelectedEntries(db: Db, userId: string, selection: EntrySe
     .all()
     .map(({ gameId }) => gameId);
 }
+
+/** The covers of a person's games, in the order the list opens with. */
+export function listCoverIds(db: Db, userId: string): string[] {
+  const { key } = SORTS.recent;
+  return db
+    .select({ coverImageId: game.coverImageId })
+    .from(libraryEntry)
+    .innerJoin(game, eq(libraryEntry.gameId, game.id))
+    .where(and(eq(libraryEntry.userId, userId), isNotNull(game.coverImageId)))
+    .orderBy(sql`${key} desc`, sql`${libraryEntry.id} desc`)
+    .all()
+    .flatMap(({ coverImageId }) => (coverImageId === null ? [] : [coverImageId]));
+}
