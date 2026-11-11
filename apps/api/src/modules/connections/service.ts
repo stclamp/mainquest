@@ -65,8 +65,8 @@ import {
   PsnTokenError,
   TITLES_PER_SET_QUERY,
 } from "../../providers/psn.js";
-import { createSteamClient } from "../../providers/steam.js";
-import type { Pace } from "../../providers/steam.js";
+import { createSteamClient, SteamError } from "../../providers/steam.js";
+import type { Pace, SteamOwnedGame } from "../../providers/steam.js";
 import { avatarVersion } from "../../providers/avatars.js";
 import type { AvatarStore } from "./avatars.js";
 import { createAchievements } from "./achievements.js";
@@ -349,7 +349,52 @@ export function createConnections({
       owned.map(({ appId, ...game }) => ({ externalId: appId, ...game })),
       localDate(now(), timeZoneOf(userId)),
     );
+    await saveAchievements(account, apiKey, owned, signal, runId);
     queuePortions(account, runId, pending);
+  }
+
+  /**
+   * Every game is asked about each time, so a total stays right after a developer adds
+   * achievements to a game not played since. The hours matter more: a failure here keeps the
+   * sync going and the summaries as they were.
+   */
+  async function saveAchievements(
+    account: ConnectionRow & { externalId: string },
+    apiKey: string,
+    owned: SteamOwnedGame[],
+    signal: AbortSignal,
+    runId: string,
+  ): Promise<void> {
+    let summaries;
+    try {
+      summaries = await steam.achievementSummaries(
+        apiKey,
+        account.externalId,
+        owned.map(({ appId }) => appId),
+        signal,
+      );
+    } catch (error) {
+      if (signal.aborted || !(error instanceof SteamError)) throw error;
+      console.error(`Steam achievements could not be read: ${error.reason}`);
+      return;
+    }
+    const names = new Map(owned.map(({ appId, name }) => [appId, name]));
+    saveTrophySummaries(
+      db,
+      account.userId,
+      account.id,
+      runId,
+      summaries.map(({ appId, earned, total }) => ({
+        setId: appId,
+        externalId: appId,
+        name: names.get(appId) ?? `App ${appId}`,
+        platform: "",
+        earned,
+        total,
+        progress: Math.floor((earned * 100) / total),
+        platinum: false,
+      })),
+    );
   }
 
   async function savePlayer(

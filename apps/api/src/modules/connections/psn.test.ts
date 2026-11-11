@@ -399,6 +399,7 @@ describe("connecting PlayStation", () => {
     const entry = await entryOf("Death Stranding");
     expect(entry.trophies).toEqual([
       {
+        provider: "psn",
         name: "DEATH STRANDING DIRECTOR'S CUT",
         platform: "PS5",
         earned: 23,

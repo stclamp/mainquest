@@ -2,6 +2,7 @@ import { randomUUIDv7 } from "node:crypto";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import {
+  achievementSummary,
   connection,
   game,
   gameExternalId,
@@ -77,6 +78,11 @@ interface Steam {
   throws: string | undefined;
   /** Holds the answer of one Steam method until released, as a slow Steam would. */
   hold: { method: string; until: Promise<void> } | undefined;
+  /** By app: no entry is a game without achievements. */
+  achievements: Record<string, { total: number; earned: number }>;
+  achievementsFailure: number | undefined;
+  /** Answers as Steam does for a hidden profile. */
+  achievementsEmpty: boolean;
 }
 
 let steam: Steam;
@@ -170,6 +176,36 @@ function answer(input: string | URL | Request, init: RequestInit | undefined): P
     // with an empty response. The key owner always sees their own games, hidden or not.
     if (games === undefined) return Promise.resolve(Response.json({ response: {} }));
     return Promise.resolve(Response.json({ response: { game_count: games.length, games } }));
+  }
+  if (url.pathname.includes("GetTopAchievementsForGames")) {
+    if (steam.achievementsFailure !== undefined) {
+      return Promise.resolve(new Response("busy", { status: steam.achievementsFailure }));
+    }
+    if (steam.achievementsEmpty) return Promise.resolve(Response.json({ response: {} }));
+    const appIds = [...url.searchParams]
+      .filter(([name]) => name.startsWith("appids["))
+      .map(([, appId]) => appId);
+    // Shaped like Steam's answer of 2026-11-11: a game without achievements has no total, and
+    // the list holds only what the person earned.
+    return Promise.resolve(
+      Response.json({
+        response: {
+          games: appIds.map((appId) => {
+            const known = steam.achievements[appId];
+            if (!known) return { appid: Number(appId) };
+            return {
+              appid: Number(appId),
+              total_achievements: known.total,
+              achievements: Array.from({ length: known.earned }, (_, index) => ({
+                statid: 1,
+                bit: index,
+                name: `Achievement ${String(index)}`,
+              })),
+            };
+          }),
+        },
+      }),
+    );
   }
   return Promise.resolve(new Response("not found", { status: 404 }));
 }
@@ -286,6 +322,9 @@ beforeEach(async () => {
     failure: undefined,
     throws: undefined,
     hold: undefined,
+    achievements: {},
+    achievementsFailure: undefined,
+    achievementsEmpty: false,
   };
   fetch.mockClear();
   start();
@@ -551,6 +590,136 @@ describe("hours", () => {
     const response = await server.request(`/api/library/entry?gameId=${id}`, { cookie });
     expect(await response.json()).toMatchObject({ playtime: null });
     expect((await libraryItems())[0]?.minutes).toBeNull();
+  });
+});
+
+describe("Steam achievements", () => {
+  async function trophiesOf(name: string) {
+    const found = (await libraryItems()).find((item) => item.name === name);
+    const response = await server.request(`/api/library/entry?gameId=${found?.gameId ?? ""}`, {
+      cookie,
+    });
+    return ((await response.json()) as { trophies: unknown[] }).trophies;
+  }
+
+  const achievementCalls = () =>
+    fetch.mock.calls
+      .map(([input]) =>
+        input instanceof URL ? input : new URL(typeof input === "string" ? input : input.url),
+      )
+      .filter((url) => url.pathname.includes("GetTopAchievementsForGames"));
+
+  it("shows how many achievements were earned on the game's page", async () => {
+    steam.achievements = { "620": { total: 51, earned: 35 } };
+    await connect(STEAM_ID);
+    await runJobs();
+
+    expect(await trophiesOf("Portal 2")).toEqual([
+      {
+        provider: "steam",
+        name: "Portal 2",
+        platform: "",
+        earned: 35,
+        total: 51,
+        progress: 68,
+        platinum: false,
+      },
+    ]);
+  });
+
+  it("gives a game without achievements no line, and takes it from one that lost them", async () => {
+    await connect(STEAM_ID);
+    await runJobs();
+    expect(await trophiesOf("Portal 2")).toEqual([]);
+
+    steam.achievements = { "620": { total: 51, earned: 51 } };
+    await sync(await connectionId());
+    await runJobs();
+    expect(await trophiesOf("Portal 2")).toMatchObject([{ earned: 51, progress: 100 }]);
+
+    steam.achievements = {};
+    await sync(await connectionId());
+    await runJobs();
+    expect(await trophiesOf("Portal 2")).toEqual([]);
+  });
+
+  it("asks about a whole library a few hundred games at a time", async () => {
+    steam.owned[STEAM_ID] = Array.from({ length: 450 }, (_, index) =>
+      owned(100_000 + index, `Game ${String(index)}`, 0),
+    );
+    fetch.mockClear();
+    await connect(STEAM_ID);
+    // The sync alone: matching 450 games is beside the point here.
+    await server.jobs.runNext();
+
+    const sizes = achievementCalls().map(
+      (url) => [...url.searchParams.keys()].filter((name) => name.startsWith("appids[")).length,
+    );
+    expect(sizes).toEqual([200, 200, 50]);
+  });
+
+  it("keeps the hours and the summaries it had when Steam won't say", async () => {
+    steam.achievements = { "620": { total: 51, earned: 35 } };
+    await connect(STEAM_ID);
+    await runJobs();
+
+    steam.achievements = { "620": { total: 51, earned: 40 } };
+    steam.achievementsFailure = 500;
+    steam.owned[STEAM_ID] = [owned(620, "Portal 2", 1900)];
+    clock = new Date(clock.getTime() + DAY * 1000);
+    await sync(await connectionId());
+    await runJobs();
+
+    expect((await card()).connection?.status).toBe("ok");
+    expect((await libraryItems())[0]?.minutes).toBe(1900);
+    expect(await trophiesOf("Portal 2")).toMatchObject([{ earned: 35 }]);
+  });
+
+  it("keeps the summaries when Steam's answer is empty", async () => {
+    steam.achievements = { "620": { total: 51, earned: 35 } };
+    await connect(STEAM_ID);
+    await runJobs();
+
+    steam.achievementsEmpty = true;
+    await sync(await connectionId());
+    await runJobs();
+
+    expect((await card()).connection?.status).toBe("ok");
+    expect(await trophiesOf("Portal 2")).toMatchObject([{ earned: 35 }]);
+  });
+
+  it("writes no summaries after disconnecting in the middle of a sync", async () => {
+    steam.achievements = { "620": { total: 51, earned: 35 } };
+    let release!: () => void;
+    steam.hold = {
+      method: "GetTopAchievementsForGames",
+      until: new Promise((resolve) => {
+        release = resolve;
+      }),
+    };
+    await connect(STEAM_ID);
+    const running = server.jobs.runNext();
+    await vi.waitFor(() => {
+      expect(achievementCalls()).toHaveLength(1);
+    });
+    await disconnect(await connectionId());
+    release();
+    await running;
+    await runJobs();
+
+    expect(server.db.select().from(achievementSummary).all()).toEqual([]);
+  });
+
+  it("keeps the key out of the error it logs", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    steam.achievementsFailure = 500;
+    await connect(STEAM_ID);
+    await runJobs();
+
+    expect(logged).toHaveBeenCalled();
+    expect(JSON.stringify(logged.mock.calls)).not.toContain(STEAM_KEY);
+    expect(JSON.stringify(server.db.select().from(job).all())).not.toContain(STEAM_KEY);
+    logged.mockRestore();
   });
 });
 

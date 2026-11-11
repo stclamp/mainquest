@@ -19,6 +19,12 @@ export async function checkSteamKey(apiKey: string, fetch: Fetch): Promise<KeyCh
 
 const RESOLVE_URL = "https://api.steampowered.com/ISteamUser/ResolveVanityURL/v1/";
 const OWNED_GAMES_URL = "https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/";
+const ACHIEVEMENTS_URL =
+  "https://api.steampowered.com/IPlayerService/GetTopAchievementsForGames/v1/";
+// Steam turns away an address holding 500 games as too long; 200 go through in under a second.
+export const ACHIEVEMENT_PORTION = 200;
+// Above the most any game has, so the list of earned ones is never cut short.
+const MAX_ACHIEVEMENTS = "10000";
 const REQUEST_TIMEOUT_MS = 10_000;
 // What ResolveVanityURL answers for a name nobody has taken.
 const NO_MATCH = 42;
@@ -47,6 +53,18 @@ interface RawOwnedGame {
   name?: string;
   playtime_forever?: number;
   rtime_last_played?: number;
+}
+
+export interface SteamAchievementSummary {
+  appId: string;
+  earned: number;
+  total: number;
+}
+
+interface RawAchievementGame {
+  appid: number;
+  total_achievements?: number;
+  achievements?: unknown[];
 }
 
 export type Pace = (signal?: AbortSignal) => Promise<void>;
@@ -124,6 +142,50 @@ export function createSteamClient(fetch: Fetch, wait: Pace = pace) {
             ? null
             : new Date(game.rtime_last_played * 1000),
       }));
+    },
+
+    /**
+     * How many achievements each game has and how many of them the person earned, for games
+     * that have any. Many games go in one request, so a whole library costs a few of them.
+     */
+    async achievementSummaries(
+      apiKey: string,
+      steamId: string,
+      appIds: string[],
+      signal?: AbortSignal,
+    ) {
+      const summaries: SteamAchievementSummary[] = [];
+      for (let start = 0; start < appIds.length; start += ACHIEVEMENT_PORTION) {
+        const portion = appIds.slice(start, start + ACHIEVEMENT_PORTION);
+        const body = (await get(
+          ACHIEVEMENTS_URL,
+          {
+            key: apiKey,
+            steamid: steamId,
+            language: "english",
+            max_achievements: MAX_ACHIEVEMENTS,
+            ...Object.fromEntries(
+              portion.map((appId, index) => [`appids[${String(index)}]`, appId]),
+            ),
+          },
+          signal,
+        )) as { response?: { games?: RawAchievementGame[] } };
+        // Steam answers a hidden profile with an empty response. Taken for "no achievements", it
+        // would wipe every summary the connection had.
+        const games: unknown = body.response?.games;
+        if (!Array.isArray(games)) throw new SteamError("no games in answer");
+        for (const game of games as RawAchievementGame[]) {
+          // A game without achievements comes back without a total, or with 0.
+          const total = game.total_achievements ?? 0;
+          if (total <= 0) continue;
+          summaries.push({
+            appId: String(game.appid),
+            earned: Math.min(game.achievements?.length ?? 0, total),
+            total,
+          });
+        }
+      }
+      return summaries;
     },
   };
 }

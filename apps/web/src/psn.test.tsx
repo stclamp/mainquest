@@ -232,6 +232,7 @@ describe("hours and trophies on the game page", () => {
         entry({
           trophies: [
             {
+              provider: "psn",
               name: "God of War",
               platform: "PS5",
               earned: 23,
@@ -254,6 +255,7 @@ describe("hours and trophies on the game page", () => {
         entry({
           trophies: [
             {
+              provider: "psn",
               name: "Uncharted 2",
               platform: "PS4",
               earned: 5,
@@ -262,6 +264,7 @@ describe("hours and trophies on the game page", () => {
               platinum: false,
             },
             {
+              provider: "psn",
               name: "Uncharted 3",
               platform: "PS4",
               earned: 0,
@@ -284,6 +287,7 @@ describe("hours and trophies on the game page", () => {
         entry({
           trophies: [
             {
+              provider: "psn",
               name: "Ghost",
               platform: "PS4",
               earned: 10,
@@ -292,6 +296,7 @@ describe("hours and trophies on the game page", () => {
               platinum: false,
             },
             {
+              provider: "psn",
               name: "Ghost",
               platform: "PS5",
               earned: 50,
@@ -306,6 +311,85 @@ describe("hours and trophies on the game page", () => {
 
     expect(await screen.findByText("Trophies PS4: 10 of 50 · 20%")).toBeTruthy();
     expect(screen.getByText("Trophies PS5: 50 of 50 · 100% · platinum")).toBeTruthy();
+  });
+});
+
+describe("Steam achievements on the game page", () => {
+  const steamSet = (fields: object) => ({
+    provider: "steam",
+    name: "Portal 2",
+    platform: "",
+    earned: 35,
+    total: 51,
+    progress: 68,
+    platinum: false,
+    ...fields,
+  });
+
+  it("shows the achievements as text, read out in words", async () => {
+    await open("/games/1", (api) => {
+      api.library.entry.mockResolvedValue(entry({ trophies: [steamSet({})] }));
+    });
+
+    const line = await screen.findByText("Achievements: 35 of 51 · 68%");
+    expect(line.closest("a")).toBeNull();
+    expect(line.getAttribute("aria-label")).toBe("Achievements: 35 of 51, 68 percent");
+  });
+
+  it("gives a game only from Steam no trophy section", async () => {
+    let api!: Api;
+    await open("/games/1", (fake) => {
+      api = fake;
+      fake.library.entry.mockResolvedValue(entry({ trophies: [steamSet({})] }));
+    });
+
+    await screen.findByText("Achievements: 35 of 51 · 68%");
+    expect(screen.queryByRole("heading", { name: /Trophies|Achievements/u })).toBeNull();
+    expect(api.connections.achievements).not.toHaveBeenCalled();
+  });
+
+  it("puts the trophies first for a game from both services", async () => {
+    await open("/games/1", (api) => {
+      api.library.entry.mockResolvedValue(
+        entry({
+          trophies: [
+            steamSet({ name: "God of War", earned: 40, total: 60, progress: 66 }),
+            {
+              provider: "psn",
+              name: "God of War",
+              platform: "PS4",
+              earned: 23,
+              total: 50,
+              progress: 46,
+              platinum: true,
+            },
+          ],
+        }),
+      );
+    });
+
+    const trophies = await screen.findByText("Trophies: 23 of 50 · 46% · platinum");
+    const achievements = screen.getByText("Achievements: 40 of 60 · 66%");
+    expect(trophies.closest("a")).not.toBeNull();
+    expect(
+      trophies.compareDocumentPosition(achievements) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("names each Steam app bound to one game", async () => {
+    await open("/games/1", (api) => {
+      api.library.entry.mockResolvedValue(
+        entry({
+          trophies: [
+            steamSet({ name: "Half-Life 2" }),
+            steamSet({ name: "Half-Life 2: Episode One", earned: 0, total: 13, progress: 0 }),
+          ],
+        }),
+      );
+    });
+
+    expect(await screen.findByText("Achievements in Half-Life 2: 35 of 51 · 68%")).toBeTruthy();
+    expect(screen.getByText("Achievements in Half-Life 2: Episode One: 0 of 13 · 0%")).toBeTruthy();
   });
 });
 

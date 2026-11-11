@@ -145,6 +145,10 @@ export const en = {
     history: "Daily history since {{date}}",
   },
   achievements: {
+    summary: "Achievements: {{earned}} of {{total}} · {{progress}}%",
+    summaryOf: "Achievements in {{set}}: {{earned}} of {{total}} · {{progress}}%",
+    summarySpoken: "Achievements: {{earned}} of {{total}}, {{progress}} percent",
+    summarySpokenOf: "Achievements in {{set}}: {{earned}} of {{total}}, {{progress}} percent",
     title: "Trophies",
     title_psn: "Trophies",
     title_steam: "Achievements",
