@@ -81,7 +81,13 @@ export {
   GameFoot,
   GameHead,
   GameName,
-  GamePlaytime,
+  GameHours,
+  GameLatest,
+  GameLatestSkeleton,
+  GameProgress,
+  GameProgressColumn,
+  GameProgressSet,
+  GameProgressSets,
   GameSkeleton,
   GameStatusButton,
   GameTint,
@@ -95,7 +101,6 @@ export {
 } from "./Game.js";
 export { PlatformIcon } from "./PlatformIcon.js";
 export type { PlatformMark } from "./PlatformIcon.js";
-export type { TrophyLine } from "./Game.js";
 export {
   ActionRow,
   MutedText,
@@ -136,13 +141,24 @@ export {
   SheetButton,
 } from "./Selection.js";
 export {
+  AchievementAnchor,
   AchievementAnnounce,
+  AchievementCount,
   AchievementFilter,
   AchievementFilters,
+  AchievementGrid,
   AchievementHeading,
-  AchievementList,
-  AchievementRow,
+  AchievementLayout,
+  AchievementPanel,
+  AchievementProgress,
   AchievementSection,
   AchievementSkeleton,
+  AchievementTab,
+  AchievementTabs,
+  AchievementTile,
+  AchievementTools,
+  ProgressBar,
+  RareItem,
+  RareList,
 } from "./Achievements.js";
-export type { AchievementRowProps } from "./Achievements.js";
+export type { AchievementPanelProps, AchievementTileProps } from "./Achievements.js";

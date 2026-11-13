@@ -189,8 +189,32 @@ const entry = (fields: object) => ({
   ...fields,
 });
 
-describe("hours and trophies on the game page", () => {
-  it("adds up two services and names each one's share", async () => {
+describe("the progress strip on the game page", () => {
+  const psnSet = (fields: object) => ({
+    provider: "psn",
+    setId: "NPWR1",
+    name: "God of War",
+    platform: "PS5",
+    earned: 23,
+    total: 50,
+    progress: 46,
+    platinum: false,
+    ...fields,
+  });
+  const steamSet = (fields: object) => ({
+    provider: "steam",
+    setId: "620",
+    name: "Portal 2",
+    platform: "",
+    earned: 35,
+    total: 51,
+    progress: 68,
+    platinum: false,
+    ...fields,
+  });
+  const strip = async () => screen.findByRole("region", { name: "My progress" });
+
+  it("adds up two services in large type and names each one's share", async () => {
     await open("/games/1", (api) => {
       api.library.entry.mockResolvedValue(
         entry({
@@ -205,80 +229,76 @@ describe("hours and trophies on the game page", () => {
         }),
       );
     });
+    const region = await strip();
 
-    expect(await screen.findByText("52 h")).toBeTruthy();
-    expect(screen.getByText("Steam 31 h · PlayStation 21 h")).toBeTruthy();
+    expect(within(region).getByText("52 h")).toBeTruthy();
+    expect(within(region).getByText("52 hours: Steam 31 hours, PlayStation 21 hours")).toBeTruthy();
+    expect(within(region).getByText("Steam 31 h · PlayStation 21 h")).toBeTruthy();
+    expect(within(region).getByText("Daily history since November 10, 2026")).toBeTruthy();
   });
 
   it("names PlayStation when it is the only source", async () => {
     await open("/games/1", (api) => {
       api.library.entry.mockResolvedValue(
         entry({
-          playtime: {
-            minutes: 1860,
-            since: "2026-11-11",
-            bySource: [{ provider: "psn", minutes: 1860 }],
-          },
+          playtime: { minutes: 1860, since: null, bySource: [{ provider: "psn", minutes: 1860 }] },
         }),
       );
     });
+    const region = await strip();
 
-    expect(await screen.findByText("31 h on PlayStation")).toBeTruthy();
+    expect(within(region).getByText("31 h")).toBeTruthy();
+    expect(within(region).getByText("on PlayStation")).toBeTruthy();
   });
 
-  it("shows the trophies, with the platinum, and reads them out in words", async () => {
+  it("shows a PS3 game's trophies with no hours, and Sony's percent with the platinum", async () => {
+    await open("/games/1", (api) => {
+      api.library.entry.mockResolvedValue(entry({ trophies: [psnSet({ platinum: true })] }));
+    });
+    const region = await strip();
+
+    expect(within(region).queryByText("Played")).toBeNull();
+    expect(within(region).getByText("Trophies")).toBeTruthy();
+    const line = within(region).getByRole("link", {
+      name: "PlayStation 5: 23 of 50, 46 percent · platinum",
+    });
+    expect(line.textContent).toContain("23 of 50 · 46% · platinum");
+    expect(line.getAttribute("href")).toBe("#trophies");
+  });
+
+  it("lists Steam before PlayStation under one title for a game from both", async () => {
+    await open("/games/1", (api) => {
+      api.library.entry.mockResolvedValue(
+        entry({ trophies: [psnSet({}), steamSet({ name: "God of War" })] }),
+      );
+    });
+    const region = await strip();
+
+    expect(within(region).getByText("Trophies and achievements")).toBeTruthy();
+    const links = within(region).getAllByRole("link");
+    expect(links[0]?.getAttribute("aria-label")).toMatch(/^Steam: 35 of 51/);
+    expect(links[1]?.getAttribute("aria-label")).toMatch(/^PlayStation 5: 23 of 50/);
+    expect(links[0]?.getAttribute("href")).toBe("#achievements");
+  });
+
+  it("names sets of a collection and Steam apps by their own names", async () => {
     await open("/games/1", (api) => {
       api.library.entry.mockResolvedValue(
         entry({
           trophies: [
-            {
-              provider: "psn",
-              name: "God of War",
-              platform: "PS5",
-              earned: 23,
-              total: 50,
-              progress: 46,
-              platinum: true,
-            },
+            psnSet({ setId: "a", name: "Uncharted 2", platform: "PS4" }),
+            psnSet({ setId: "b", name: "Uncharted 3", platform: "PS4" }),
+            steamSet({ setId: "220", name: "Half-Life 2" }),
+            steamSet({ setId: "380", name: "Half-Life 2: Episode One" }),
           ],
         }),
       );
     });
+    const region = await strip();
 
-    const line = await screen.findByText("Trophies: 23 of 50 · 46% · platinum");
-    expect(line.getAttribute("aria-label")).toBe("Trophies: 23 of 50, 46 percent, platinum");
-  });
-
-  it("gives each set of a collection its own line by name", async () => {
-    await open("/games/1", (api) => {
-      api.library.entry.mockResolvedValue(
-        entry({
-          trophies: [
-            {
-              provider: "psn",
-              name: "Uncharted 2",
-              platform: "PS4",
-              earned: 5,
-              total: 60,
-              progress: 8,
-              platinum: false,
-            },
-            {
-              provider: "psn",
-              name: "Uncharted 3",
-              platform: "PS4",
-              earned: 0,
-              total: 50,
-              progress: 0,
-              platinum: false,
-            },
-          ],
-        }),
-      );
-    });
-
-    expect(await screen.findByText("Trophies Uncharted 2: 5 of 60 · 8%")).toBeTruthy();
-    expect(screen.getByText("Trophies Uncharted 3: 0 of 50 · 0%")).toBeTruthy();
+    for (const name of ["Uncharted 2", "Uncharted 3", "Half-Life 2", "Half-Life 2: Episode One"]) {
+      expect(within(region).getByText(name)).toBeTruthy();
+    }
   });
 
   it("tells sets of one game apart by platform", async () => {
@@ -286,123 +306,25 @@ describe("hours and trophies on the game page", () => {
       api.library.entry.mockResolvedValue(
         entry({
           trophies: [
-            {
-              provider: "psn",
-              name: "Ghost",
-              platform: "PS4",
-              earned: 10,
-              total: 50,
-              progress: 20,
-              platinum: false,
-            },
-            {
-              provider: "psn",
-              name: "Ghost",
-              platform: "PS5",
-              earned: 50,
-              total: 50,
-              progress: 100,
-              platinum: true,
-            },
+            psnSet({ setId: "a", name: "Ghost", platform: "PS4" }),
+            psnSet({ setId: "b", name: "Ghost", platform: "PS5" }),
           ],
         }),
       );
     });
+    const region = await strip();
 
-    expect(await screen.findByText("Trophies PS4: 10 of 50 · 20%")).toBeTruthy();
-    expect(screen.getByText("Trophies PS5: 50 of 50 · 100% · platinum")).toBeTruthy();
-  });
-});
-
-describe("Steam achievements on the game page", () => {
-  const steamSet = (fields: object) => ({
-    provider: "steam",
-    setId: "620",
-    name: "Portal 2",
-    platform: "",
-    earned: 35,
-    total: 51,
-    progress: 68,
-    platinum: false,
-    ...fields,
+    expect(within(region).getByText("PlayStation 4")).toBeTruthy();
+    expect(within(region).getByText("PlayStation 5")).toBeTruthy();
   });
 
-  it("links the achievements to their list, read out in words", async () => {
+  it("has no strip for a game added by hand", async () => {
     await open("/games/1", (api) => {
-      api.library.entry.mockResolvedValue(entry({ trophies: [steamSet({})] }));
+      api.library.entry.mockResolvedValue(entry({}));
     });
 
-    const link = await screen.findByRole("link", { name: "Achievements: 35 of 51, 68 percent" });
-    expect(link.textContent).toBe("Achievements: 35 of 51 · 68%");
-    expect(link.getAttribute("href")).toBe("#achievements");
-  });
-
-  it("gives a game only from Steam an achievement section and no trophy one", async () => {
-    let api!: Api;
-    await open("/games/1", (fake) => {
-      api = fake;
-      fake.library.entry.mockResolvedValue(entry({ trophies: [steamSet({})] }));
-    });
-
-    await screen.findByText("Achievements: 35 of 51 · 68%");
-    expect(screen.queryByRole("heading", { name: "Trophies" })).toBeNull();
-    expect(api.connections.achievements).toHaveBeenCalled();
-  });
-
-  it("puts the trophies first for a game from both services", async () => {
-    await open("/games/1", (api) => {
-      api.library.entry.mockResolvedValue(
-        entry({
-          trophies: [
-            steamSet({ name: "God of War", earned: 40, total: 60, progress: 66 }),
-            {
-              provider: "psn",
-              name: "God of War",
-              platform: "PS4",
-              earned: 23,
-              total: 50,
-              progress: 46,
-              platinum: true,
-            },
-          ],
-        }),
-      );
-    });
-
-    const trophies = await screen.findByText("Trophies: 23 of 50 · 46% · platinum");
-    const achievements = screen.getByText("Achievements: 40 of 60 · 66%");
-    expect(trophies.closest("a")).not.toBeNull();
-    expect(
-      trophies.compareDocumentPosition(achievements) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-  });
-
-  it("names each Steam app bound to one game", async () => {
-    await open("/games/1", (api) => {
-      api.library.entry.mockResolvedValue(
-        entry({
-          trophies: [
-            steamSet({ setId: "220", name: "Half-Life 2" }),
-            steamSet({
-              setId: "380",
-              name: "Half-Life 2: Episode One",
-              earned: 0,
-              total: 13,
-              progress: 0,
-            }),
-          ],
-        }),
-      );
-    });
-
-    const first = await screen.findByText("Achievements in Half-Life 2: 35 of 51 · 68%");
-    expect(first.closest("a")?.getAttribute("href")).toBe("#achievements-220");
-    expect(
-      screen
-        .getByText("Achievements in Half-Life 2: Episode One: 0 of 13 · 0%")
-        .closest("a")
-        ?.getAttribute("href"),
-    ).toBe("#achievements-380");
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.queryByRole("region", { name: "My progress" })).toBeNull();
   });
 });
 

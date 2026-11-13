@@ -1,31 +1,134 @@
-import { Lock } from "iconoir-react";
-import { useRef } from "react";
-import type { ReactNode } from "react";
+import { Lock, Xmark } from "iconoir-react";
+import { useState } from "react";
+import type { KeyboardEvent, ReactNode, Ref } from "react";
 import styles from "./Achievements.module.css";
 
-/** The whole list of a game's trophies, below the description and the note. */
+/** Every trophy and achievement of a game, below the description and the note. */
 export function AchievementSection({
   id,
   title,
-  summary,
+  aside,
+  onKeyDown,
   children,
 }: {
   id: string;
   title: string;
-  summary: string | null;
+  /** Beside the title: the sets to switch between, or the count of the only one. */
+  aside: ReactNode;
+  onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void;
   children: ReactNode;
 }) {
   return (
-    <section className={styles.section} aria-labelledby={`${id}-title`} id={id}>
+    <section
+      className={styles.section}
+      aria-labelledby={`${id}-title`}
+      id={id}
+      onKeyDown={onKeyDown}
+    >
       <div className={styles.head}>
         <h2 id={`${id}-title`} className={styles.title}>
           {title}
         </h2>
-        {summary === null ? null : <span className={styles.summary}>{summary}</span>}
+        {aside}
       </div>
       {children}
     </section>
   );
+}
+
+/** Anchors that lead to the section from elsewhere on the page. */
+export function AchievementAnchor({ id }: { id: string }) {
+  return <span id={id} className={styles.anchor} />;
+}
+
+export function AchievementCount({ children }: { children: ReactNode }) {
+  return <span className={styles.count}>{children}</span>;
+}
+
+export function AchievementTabs({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className={styles.tabs} role="group" aria-label={label}>
+      {children}
+    </div>
+  );
+}
+
+export function AchievementTab({
+  pressed,
+  count,
+  onClick,
+  children,
+}: {
+  pressed: boolean;
+  count: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button type="button" className={styles.tab} aria-pressed={pressed} onClick={onClick}>
+      {children}
+      <span className={styles.tabCount}>{count}</span>
+    </button>
+  );
+}
+
+/** A thin bar; the number it stands for is always written beside it. */
+export function ProgressBar({ value }: { value: number }) {
+  return (
+    <span className={styles.track} aria-hidden="true">
+      <span
+        className={styles.fill}
+        style={{ width: `${String(Math.min(100, Math.max(0, value)))}%` }}
+      />
+    </span>
+  );
+}
+
+export function AchievementProgress({ value, children }: { value: number; children: ReactNode }) {
+  return (
+    <div className={styles.progress}>
+      <ProgressBar value={value} />
+      <span className={styles.progressText}>{children}</span>
+    </div>
+  );
+}
+
+export function RareList({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className={styles.rare}>
+      <p className={styles.kicker}>{title}</p>
+      <div className={styles.rareRow}>{children}</div>
+    </div>
+  );
+}
+
+export function RareItem({
+  iconUrl,
+  name,
+  rate,
+  label,
+  onClick,
+}: {
+  iconUrl: string | null;
+  name: string;
+  rate: string;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button type="button" className={styles.rareItem} aria-label={label} onClick={onClick}>
+      <Icon url={iconUrl} className={styles.icon48} />
+      <span className={styles.rareText} aria-hidden="true">
+        <span className={styles.rareName}>{name}</span>
+        <span className={styles.rareRate}>{rate}</span>
+      </span>
+    </button>
+  );
+}
+
+/** Which to show and in what order, side by side above the icons. */
+export function AchievementTools({ children }: { children: ReactNode }) {
+  return <div className={styles.tools}>{children}</div>;
 }
 
 export function AchievementFilters({ label, children }: { label: string; children: ReactNode }) {
@@ -52,116 +155,197 @@ export function AchievementFilter({
   );
 }
 
-/** A set of a game with several, or an expansion within a set. */
-export function AchievementHeading({
-  level,
-  name,
-  count,
-  id,
+/**
+ * The icons on the left and the one picked described on the right, its top level with the
+ * first row. On a phone the description waits below until an icon is tapped.
+ */
+export function AchievementLayout({
+  tools,
+  panel,
+  children,
 }: {
-  level: 3 | 4;
-  name: string;
-  count: string;
-  /** For a link to lead straight to this part of the list. */
-  id?: string | undefined;
+  tools: ReactNode;
+  panel: ReactNode;
+  children: ReactNode;
 }) {
-  const Tag = level === 3 ? "h3" : "h4";
   return (
-    <Tag id={id} className={level === 3 ? styles.setHeading : styles.groupHeading}>
-      {name} <span className={styles.headingCount}>· {count}</span>
-    </Tag>
+    <div className={styles.layout}>
+      <div className={styles.layoutTools}>{tools}</div>
+      <div className={styles.layoutMain}>{children}</div>
+      {panel}
+    </div>
   );
 }
 
-export function AchievementList({ children }: { children: ReactNode }) {
-  return <ul className={styles.list}>{children}</ul>;
-}
-
-export interface AchievementRowProps {
-  iconUrl: string | null;
-  name: string;
-  detail: string;
-  /** Kind and rarity, such as "bronze" and "49 %". */
-  facts: string[];
-  earned: boolean;
-  /** When it was earned, already in words; null when it wasn't or the date is unknown. */
-  earnedOn: string | null;
-  /** What a screen reader says for the whole row. */
-  label: string;
-  /** A hidden trophy not yet earned: its name stays out of sight until asked for. */
-  concealed?: { title: string; reveal: string; revealLabel: string; onReveal: () => void };
-}
-
-export function AchievementRow({
-  iconUrl,
-  name,
-  detail,
-  facts,
-  earned,
-  earnedOn,
-  label,
-  concealed,
-}: AchievementRowProps) {
-  const row = useRef<HTMLLIElement>(null);
+/** An expansion within a set. */
+export function AchievementHeading({ name, count }: { name: string; count: string }) {
   return (
-    // Focusable from code only: the reveal button goes once used, and focus stays on its row.
-    <li ref={row} className={styles.row} data-earned={earned} tabIndex={-1}>
-      {concealed || iconUrl === null ? (
-        <span className={styles.iconEmpty} aria-hidden="true">
-          {concealed ? <Lock width={18} height={18} strokeWidth={1.5} /> : null}
-        </span>
-      ) : (
-        <img
-          className={styles.icon}
-          src={iconUrl}
-          alt=""
-          width={48}
-          height={48}
-          loading="lazy"
-          decoding="async"
-        />
-      )}
-      <div className={styles.text}>
-        {/* The row is read as one line, so its parts are not read again one by one. */}
-        <span className={styles.spoken}>{label}</span>
-        <span aria-hidden="true" className={styles.name}>
-          {concealed ? concealed.title : name}
-        </span>
+    <h3 className={styles.groupHeading}>
+      {name} <span className={styles.headingCount}>· {count}</span>
+    </h3>
+  );
+}
+
+export function AchievementGrid({ children }: { children: ReactNode }) {
+  return <ul className={styles.grid}>{children}</ul>;
+}
+
+function Icon({ url, className }: { url: string | null; className: string | undefined }) {
+  const [failed, setFailed] = useState(false);
+  if (url === null || failed)
+    return <span className={`${className ?? ""} ${styles.iconEmpty ?? ""}`} />;
+  return (
+    <img
+      className={className}
+      src={url}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      onError={() => {
+        setFailed(true);
+      }}
+    />
+  );
+}
+
+function LockMark({ size }: { size: number }) {
+  return <Lock width={size} height={size} strokeWidth={1.5} aria-hidden="true" />;
+}
+
+export interface AchievementTileProps {
+  iconUrl: string | null;
+  earned: boolean;
+  /** A hidden one not yet earned: a lock instead of its icon. */
+  concealed: boolean;
+  selected: boolean;
+  /** What a screen reader says for the whole tile. */
+  label: string;
+  onSelect: () => void;
+  /** Pointer or focus on the tile, so the panel can describe it for as long as it stays. */
+  onPreview: (on: boolean) => void;
+  ref?: Ref<HTMLButtonElement>;
+}
+
+export function AchievementTile({
+  iconUrl,
+  earned,
+  concealed,
+  selected,
+  label,
+  onSelect,
+  onPreview,
+  ref,
+}: AchievementTileProps) {
+  return (
+    <li className={styles.cell}>
+      <button
+        ref={ref}
+        type="button"
+        className={styles.tile}
+        data-earned={earned}
+        aria-pressed={selected}
+        aria-label={label}
+        onClick={onSelect}
+        onMouseEnter={() => {
+          onPreview(true);
+        }}
+        onMouseLeave={() => {
+          onPreview(false);
+        }}
+        onFocus={() => {
+          onPreview(true);
+        }}
+        onBlur={() => {
+          onPreview(false);
+        }}
+      >
         {concealed ? (
-          <button
-            type="button"
-            className={styles.reveal}
-            aria-label={concealed.revealLabel}
-            onClick={() => {
-              concealed.onReveal();
-              row.current?.focus();
-            }}
-          >
-            {concealed.reveal}
-          </button>
-        ) : detail === "" ? null : (
-          <span aria-hidden="true" className={styles.detail}>
-            {detail}
+          <span className={styles.tileLock}>
+            <LockMark size={18} />
           </span>
+        ) : (
+          <Icon url={iconUrl} className={styles.tileIcon} />
         )}
-      </div>
-      <div className={styles.facts} aria-hidden="true">
-        {facts.length > 0 ? <span>{facts.join(" · ")}</span> : null}
-        {earnedOn === null ? null : <span>{earnedOn}</span>}
-      </div>
+      </button>
     </li>
   );
 }
 
-/** Rows of the list's height, so nothing jumps when the list comes. */
-export function AchievementSkeleton({ rows = 5 }: { rows?: number }) {
+export interface AchievementPanelProps {
+  label: string;
+  iconUrl: string | null;
+  concealed: boolean;
+  name: string;
+  /** The description, or a line on why there is none. */
+  detail: string | null;
+  note: string | null;
+  facts: string | null;
+  state: string;
+  reveal?:
+    { text: string; label: string; onReveal: () => void; ref?: Ref<HTMLButtonElement> } | undefined;
+  /** On a phone the panel comes up only once an icon is tapped. */
+  open: boolean;
+  close: { label: string; onClose: () => void };
+}
+
+export function AchievementPanel({
+  label,
+  iconUrl,
+  concealed,
+  name,
+  detail,
+  note,
+  facts,
+  state,
+  reveal,
+  open,
+  close,
+}: AchievementPanelProps) {
   return (
-    <div className={styles.skeleton} aria-hidden="true">
-      {Array.from({ length: rows }, (_, index) => (
-        <div key={index} className={styles.skeletonRow}>
-          <span className={styles.iconEmpty} />
-          <span className={styles.skeletonText} />
-        </div>
+    <aside className={styles.panel} data-open={open} aria-label={label}>
+      {concealed ? (
+        <span className={`${styles.icon96 ?? ""} ${styles.iconEmpty ?? ""}`}>
+          <LockMark size={28} />
+        </span>
+      ) : (
+        <Icon url={iconUrl} className={styles.icon96} />
+      )}
+      <div className={styles.panelText}>
+        <p className={styles.panelName}>{name}</p>
+        {reveal ? (
+          <button
+            ref={reveal.ref}
+            type="button"
+            className={styles.reveal}
+            aria-label={reveal.label}
+            onClick={reveal.onReveal}
+          >
+            {reveal.text}
+          </button>
+        ) : null}
+        {detail === null ? null : <p className={styles.panelDetail}>{detail}</p>}
+        {note === null ? null : <p className={styles.panelNote}>{note}</p>}
+        {facts === null ? null : <p className={styles.panelFacts}>{facts}</p>}
+        <p className={styles.panelState}>{state}</p>
+      </div>
+      <button
+        type="button"
+        className={styles.close}
+        aria-label={close.label}
+        onClick={close.onClose}
+      >
+        <Xmark width={18} height={18} strokeWidth={1.5} aria-hidden="true" />
+      </button>
+    </aside>
+  );
+}
+
+/** Squares of the grid's size, so nothing jumps when the list comes. */
+export function AchievementSkeleton({ tiles = 40 }: { tiles?: number }) {
+  return (
+    <div className={styles.grid} aria-hidden="true">
+      {Array.from({ length: tiles }, (_, index) => (
+        <span key={index} className={styles.skeletonTile} />
       ))}
     </div>
   );
