@@ -165,10 +165,12 @@ export function GameFoot({ children }: { children: ReactNode }) {
 interface LongTextProps {
   children: string;
   moreLabel: string;
+  /** Set when the text is in another language than the page, for a screen reader to say it right. */
+  lang?: string | undefined;
 }
 
 /** Cut to a few lines, with the button only when something is actually hidden. */
-export function LongText({ children, moreLabel }: LongTextProps) {
+export function LongText({ children, moreLabel, lang }: LongTextProps) {
   const text = useRef<HTMLParagraphElement>(null);
   const [isCut, setIsCut] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
@@ -186,11 +188,12 @@ export function LongText({ children, moreLabel }: LongTextProps) {
     return () => {
       observer.disconnect();
     };
-  }, [isOpen]);
+    // Another text, after a change of language, may take more or fewer lines.
+  }, [isOpen, children]);
 
   return (
     <div>
-      <p ref={text} tabIndex={-1} className={isOpen ? styles.text : styles.textCut}>
+      <p ref={text} tabIndex={-1} lang={lang} className={isOpen ? styles.text : styles.textCut}>
         {children}
       </p>
       {isCut && !isOpen ? (

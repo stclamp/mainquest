@@ -9,6 +9,9 @@ import { setLanguage } from "./i18n.js";
 import { ru } from "./locales/ru.js";
 import { createAppRouter } from "./router.js";
 
+// A Russian description, kept as escapes.
+const SUMMARY_RU = "\u041f\u0440\u0438\u0432\u0435\u0442.";
+
 const GAME = {
   id: "7",
   name: "Hades",
@@ -20,6 +23,7 @@ const GAME = {
     { slug: "switch", name: "Nintendo Switch" },
   ],
   summary: "Defy the god of the dead.",
+  summaryLanguage: "en",
   igdbUrl: "https://www.igdb.com/games/hades",
   backgroundUrl: "/api/images/backgrounds/ar1",
   fetchedAt: "2026-11-06T10:00:00.000Z",
@@ -88,6 +92,40 @@ describe("the page of a game", () => {
 
     expect(await screen.findByText(new RegExp(ru.genres["role-playing-rpg"]))).toBeTruthy();
     expect(screen.getByRole("link", { name: ru.game.source })).toBeTruthy();
+  });
+
+  it("asks for the description in the interface's language and swaps it in place", async () => {
+    await setLanguage("ru");
+    const { api } = await open({ summary: SUMMARY_RU, summaryLanguage: "ru" });
+    expect(await screen.findByText(SUMMARY_RU)).toBeTruthy();
+    expect(api.catalog.game).toHaveBeenCalledWith({ gameId: "7", language: "ru" });
+
+    api.catalog.game.mockResolvedValue(GAME);
+    await act(() => setLanguage("en"));
+
+    // The page stays in place while the other text loads.
+    expect(screen.getByRole("heading", { level: 1, name: "Hades" })).toBeTruthy();
+    expect(await screen.findByText("Defy the god of the dead.")).toBeTruthy();
+    expect(api.catalog.game).toHaveBeenLastCalledWith({ gameId: "7", language: "en" });
+
+    await act(() => setLanguage("ru"));
+    expect(await screen.findByText(SUMMARY_RU)).toBeTruthy();
+  });
+
+  it("marks an English description on a Russian page for screen readers", async () => {
+    await setLanguage("ru");
+    await open();
+
+    const text = await screen.findByText("Defy the god of the dead.");
+    expect(text.getAttribute("lang")).toBe("en");
+  });
+
+  it("leaves the language of a description alone when it matches the page", async () => {
+    await setLanguage("ru");
+    await open({ summary: SUMMARY_RU, summaryLanguage: "ru" });
+
+    const text = await screen.findByText(SUMMARY_RU);
+    expect(text.getAttribute("lang")).toBeNull();
   });
 
   it("leaves no empty blocks for a game with little data", async () => {

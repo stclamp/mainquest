@@ -2,11 +2,13 @@ import { SEARCH_LIMIT_MAX } from "@mainquest/contracts";
 import type { GameSummary, ImageKind } from "@mainquest/contracts";
 import {
   findEntries,
+  findExternalId,
   findGame,
   findGames,
   findGamesByExternalIds,
   linkExternalId,
   saveIgdbGames,
+  saveSummaryRu,
 } from "@mainquest/db";
 import type { Db, NewIgdbGame } from "@mainquest/db";
 import {
@@ -16,9 +18,11 @@ import {
   pickLogo,
   rankSearchResults,
 } from "@mainquest/domain";
+import type { AchievementLanguage } from "@mainquest/domain";
 import { createIgdbClient, IgdbError } from "../../providers/igdb.js";
 import type { ExternalSource, IgdbGame } from "../../providers/igdb.js";
 import type { Fetch } from "../../providers/key-check.js";
+import { createSteamStore, SteamStoreError } from "../../providers/steam-store.js";
 import type { KeyStore } from "../admin/keys.js";
 import { createSearchCache } from "./search-cache.js";
 
@@ -27,6 +31,11 @@ interface CatalogOptions {
   keys: KeyStore;
   fetch: Fetch;
 }
+
+// The page waits for the text, as a search waits for IGDB.
+const SUMMARY_TIMEOUT_MS = 3000;
+// After a failure the store is left alone for a while, the same as a failed image.
+const SUMMARY_FAILURE_PAUSE_MS = 15 * 60 * 1000;
 
 export const imageUrl = (kind: ImageKind, imageId: string | null) =>
   imageId === null ? null : `/api/images/${kind}/${imageId}`;
@@ -49,6 +58,64 @@ function toRow(game: IgdbGame): NewIgdbGame {
 export function createCatalog({ db, keys, fetch }: CatalogOptions) {
   const igdb = createIgdbClient(fetch);
   const cache = createSearchCache();
+  const store = createSteamStore(fetch);
+  const summaryPausedUntil = new Map<string, number>();
+  const summaryRequests = new Map<string, Promise<void>>();
+
+  /**
+   * The Steam ID of a game: the one an import linked, or else the one IGDB knows. `null`
+   * when IGDB can't be asked now, which says nothing about the game.
+   */
+  async function steamIdOf(
+    gameId: string,
+    signal: AbortSignal,
+  ): Promise<string | undefined | null> {
+    const linked = findExternalId(db, gameId, "steam");
+    if (linked !== undefined) return linked;
+    const igdbKeys = keys.igdb();
+    const igdbId = findExternalId(db, gameId, "igdb");
+    if (igdbId === undefined) return undefined;
+    if (igdbKeys === undefined) return null;
+    const [steamId] = await igdb.externalIdsOf(igdbKeys, "steam", igdbId, signal);
+    if (steamId !== undefined) linkExternalId(db, gameId, "steam", steamId);
+    return steamId;
+  }
+
+  /**
+   * Asks the store once for a game's Russian text and keeps the answer, even "none". A
+   * failure keeps nothing, so a later visit after the pause asks again.
+   */
+  async function checkSummaryRu(gameId: string): Promise<void> {
+    const signal = AbortSignal.timeout(SUMMARY_TIMEOUT_MS);
+    try {
+      const steamId = await steamIdOf(gameId, signal);
+      if (steamId === null) {
+        summaryPausedUntil.set(gameId, Date.now() + SUMMARY_FAILURE_PAUSE_MS);
+        return;
+      }
+      const text = steamId === undefined ? null : await store.russianSummary(steamId, signal);
+      saveSummaryRu(db, gameId, text, new Date());
+    } catch (error) {
+      if (!(error instanceof SteamStoreError || error instanceof IgdbError)) throw error;
+      console.error(error.message);
+      summaryPausedUntil.set(gameId, Date.now() + SUMMARY_FAILURE_PAUSE_MS);
+    }
+  }
+
+  /** Several people opening one page at once share one request. */
+  function summaryRuChecked(gameId: string): Promise<void> {
+    const until = summaryPausedUntil.get(gameId);
+    if (until !== undefined) {
+      if (until > Date.now()) return Promise.resolve();
+      summaryPausedUntil.delete(gameId);
+    }
+    let request = summaryRequests.get(gameId);
+    if (request === undefined) {
+      request = checkSummaryRu(gameId).finally(() => summaryRequests.delete(gameId));
+      summaryRequests.set(gameId, request);
+    }
+    return request;
+  }
 
   function summaries(gameIds: string[], limit: number): GameSummary[] {
     return findGames(db, gameIds.slice(0, limit)).map((game) => ({
@@ -146,16 +213,22 @@ export function createCatalog({ db, keys, fetch }: CatalogOptions) {
       }
     },
 
-    game(gameId: string) {
-      const game = findGame(db, gameId);
+    async game(gameId: string, language: AchievementLanguage) {
+      let game = findGame(db, gameId);
       if (game === undefined) return undefined;
+      if (language === "ru" && game.summaryRuCheckedAt === null) {
+        await summaryRuChecked(gameId);
+        game = findGame(db, gameId) ?? game;
+      }
+      const russian = language === "ru" && game.summaryRu !== null;
       return {
         id: game.id,
         name: game.name,
         releaseYear: game.releaseYear,
         genres: game.genres,
         platforms: game.platforms,
-        summary: game.summary,
+        summary: russian ? game.summaryRu : game.summary,
+        summaryLanguage: russian ? ("ru" as const) : ("en" as const),
         igdbUrl: game.igdbUrl,
         coverUrl: imageUrl("covers", game.coverImageId),
         backgroundUrl: imageUrl("backgrounds", game.backgroundImageId),

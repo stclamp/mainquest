@@ -31,11 +31,37 @@ function createOutside() {
     byName: [] as object[],
     image: (): Response | Promise<Response> =>
       new Response(JPEG, { headers: { "content-type": "image/jpeg" } }),
+    steamIds: [] as object[],
+    store: (appId: string): Response | Promise<Response> =>
+      Response.json({ [appId]: { success: false } }),
   };
-  const calls = { token: 0, games: [] as string[], images: [] as string[] };
+  const calls = {
+    token: 0,
+    games: [] as string[],
+    images: [] as string[],
+    steamIds: [] as string[],
+    store: [] as string[],
+  };
 
   const fetch = vi.fn<typeof globalThis.fetch>((input, init) => {
-    const url = input as string;
+    const url = input instanceof URL ? input.href : (input as string);
+    if (url.startsWith("https://store.steampowered.com/")) {
+      calls.store.push(url);
+      const answer = Promise.resolve(state.store(new URL(url).searchParams.get("appids") ?? ""));
+      const signal = init?.signal;
+      if (!signal) return answer;
+      // The real fetch gives up when its signal does, which is how the deadline works.
+      const aborted = new Promise<Response>((_resolve, reject) => {
+        signal.addEventListener("abort", () => {
+          reject(new DOMException("aborted", "AbortError"));
+        });
+      });
+      return Promise.race([answer, aborted]);
+    }
+    if (url.endsWith("/external_games")) {
+      calls.steamIds.push(init?.body as string);
+      return Promise.resolve(Response.json(state.steamIds));
+    }
     if (url.startsWith("https://id.twitch.tv/")) {
       calls.token += 1;
       state.token += 1;
@@ -374,8 +400,11 @@ describe("without keys", () => {
 describe("catalog.game", () => {
   beforeEach(() => start());
 
-  const open = async (gameId: string) => {
-    const response = await server.request(`/api/catalog/game?gameId=${gameId}`, { cookie });
+  const open = async (gameId: string, language = "en") => {
+    const response = await server.request(
+      `/api/catalog/game?gameId=${gameId}&language=${language}`,
+      { cookie },
+    );
     return { status: response.status, body: (await response.json()) as Record<string, unknown> };
   };
 
@@ -417,6 +446,183 @@ describe("catalog.game", () => {
 
   it("answers 404 for an unknown game", async () => {
     expect((await open("nope")).status).toBe(404);
+  });
+
+  describe("in Russian", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    // Russian words, kept as escapes.
+    const HADES_RU = "\u041f\u0440\u0438\u0432\u0435\u0442 &quot;\u0410\u0438\u0434&quot;.";
+    const storeAnswer = (text: string) => (appId: string) =>
+      Response.json({ [appId]: { success: true, data: { short_description: text } } });
+
+    const saveHades = async () => {
+      outside.state.relevant = [rawGame(113112, "Hades", { summary: "Defy the god of the dead." })];
+      const { body } = await search("hades");
+      return body.games[0]?.id ?? "";
+    };
+
+    beforeEach(() => {
+      outside.state.steamIds = [{ uid: "1350500" }, { uid: "1145360" }];
+      outside.state.store = storeAnswer(HADES_RU);
+    });
+
+    it("takes the store's Russian text, read as characters, under the first Steam ID", async () => {
+      const id = await saveHades();
+
+      const { body } = await open(id, "ru");
+
+      expect(body).toMatchObject({
+        summary: `\u041f\u0440\u0438\u0432\u0435\u0442 "\u0410\u0438\u0434".`,
+        summaryLanguage: "ru",
+      });
+      expect(outside.calls.steamIds[0]).toContain("where game = 113112 & external_game_source = 1");
+      const asked = new URL(outside.calls.store[0] ?? "").searchParams;
+      expect(Object.fromEntries(asked)).toEqual({
+        appids: "1145360",
+        l: "russian",
+        filters: "basic",
+        cc: "us",
+      });
+    });
+
+    it("keeps IGDB's text for the English page and doesn't ask the store", async () => {
+      const id = await saveHades();
+
+      const { body } = await open(id, "en");
+
+      expect(body).toMatchObject({ summary: "Defy the god of the dead.", summaryLanguage: "en" });
+      expect(outside.calls.store).toEqual([]);
+    });
+
+    it("asks the store once, and not again on the next visit", async () => {
+      const id = await saveHades();
+      await open(id, "ru");
+
+      const { body } = await open(id, "ru");
+
+      expect(body.summaryLanguage).toBe("ru");
+      expect(outside.calls.store).toHaveLength(1);
+      expect(outside.calls.steamIds).toHaveLength(1);
+    });
+
+    it("gives the English text when the store has no Russian one, and remembers that", async () => {
+      outside.state.store = storeAnswer("SEGA's legendary Japanese series finally comes to PC.");
+      const id = await saveHades();
+
+      const { body } = await open(id, "ru");
+      await open(id, "ru");
+
+      expect(body).toMatchObject({ summary: "Defy the god of the dead.", summaryLanguage: "en" });
+      expect(outside.calls.store).toHaveLength(1);
+    });
+
+    it("gives the English text for a game not on Steam, without asking the store", async () => {
+      outside.state.steamIds = [];
+      const id = await saveHades();
+
+      const { body } = await open(id, "ru");
+      await open(id, "ru");
+
+      expect(body.summaryLanguage).toBe("en");
+      expect(outside.calls.store).toEqual([]);
+      expect(outside.calls.steamIds).toHaveLength(1);
+    });
+
+    it("takes the lowest Steam ID an import linked, without asking IGDB", async () => {
+      const id = await saveHades();
+      server.db
+        .insert(gameExternalId)
+        .values({ gameId: id, provider: "steam", externalId: "500" })
+        .run();
+      server.db
+        .insert(gameExternalId)
+        .values({ gameId: id, provider: "steam", externalId: "77" })
+        .run();
+
+      await open(id, "ru");
+
+      expect(outside.calls.steamIds).toEqual([]);
+      expect(new URL(outside.calls.store[0] ?? "").searchParams.get("appids")).toBe("77");
+    });
+
+    it("gives English when the store fails, and asks again only after a pause", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      outside.state.store = () => new Response("", { status: 503 });
+      const id = await saveHades();
+
+      const { status, body } = await open(id, "ru");
+      await open(id, "ru");
+
+      expect(status).toBe(200);
+      expect(body.summaryLanguage).toBe("en");
+      expect(outside.calls.store).toHaveLength(1);
+
+      outside.state.store = storeAnswer(HADES_RU);
+      vi.setSystemTime(Date.now() + 15 * 60 * 1000 + 1);
+      expect((await open(id, "ru")).body.summaryLanguage).toBe("ru");
+      expect(outside.calls.store).toHaveLength(2);
+    });
+
+    it("waits for IGDB keys instead of filing the game as having no translation", async () => {
+      server.close();
+      await start({});
+      const id = "01990000-0000-7000-8000-000000000001";
+      server.db
+        .insert(game)
+        .values({
+          id,
+          name: "Hades",
+          genres: [],
+          platforms: [],
+          summary: "Defy the god of the dead.",
+          igdbUrl: "https://www.igdb.com/games/hades",
+          fetchedAt: new Date(),
+        })
+        .run();
+      server.db
+        .insert(gameExternalId)
+        .values({ gameId: id, provider: "igdb", externalId: "1" })
+        .run();
+
+      expect((await open(id, "ru")).body.summaryLanguage).toBe("en");
+      const [row] = server.db.select().from(game).where(eq(game.id, id)).all();
+      expect(row?.summaryRuCheckedAt).toBeNull();
+    });
+
+    it("gives English when the store takes longer than 3 seconds", async () => {
+      outside.state.store = () => new Promise<Response>(() => undefined);
+      const id = await saveHades();
+      const started = Date.now();
+
+      const { body } = await open(id, "ru");
+
+      expect(body.summaryLanguage).toBe("en");
+      expect(Date.now() - started).toBeGreaterThanOrEqual(2900);
+    }, 10_000);
+
+    it("makes one store request for five visits at once", async () => {
+      let answer: (response: Response) => void = () => undefined;
+      outside.state.store = (appId) =>
+        new Promise<Response>((resolve) => {
+          answer = () => {
+            resolve(storeAnswer(HADES_RU)(appId));
+          };
+        });
+      const id = await saveHades();
+
+      const visits = Promise.all(Array.from({ length: 5 }, () => open(id, "ru")));
+      await vi.waitFor(() => {
+        expect(outside.calls.store).toHaveLength(1);
+      });
+      answer(new Response());
+      const bodies = await visits;
+
+      expect(bodies.map(({ body }) => body.summaryLanguage)).toEqual(Array(5).fill("ru"));
+      expect(outside.calls.store).toHaveLength(1);
+    });
   });
 });
 

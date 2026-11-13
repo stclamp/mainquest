@@ -397,9 +397,10 @@ function Progress({
 }
 
 function GameView({ gameId }: { gameId: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { api } = useApi();
-  const game = useQuery(gameOptions(api, gameId));
+  const language = i18n.language === "ru" ? "ru" : "en";
+  const game = useQuery(gameOptions(api, gameId, language));
   const entry = useQuery(entryOptions(api, gameId));
   const tint = useCoverTint(game.data?.coverUrl ?? null);
   // A line in the progress strip opens its set further down and may pick one achievement.
@@ -429,7 +430,8 @@ function GameView({ gameId }: { gameId: string }) {
     );
   }
 
-  const { name, releaseYear, genres, platforms, summary, igdbUrl, coverUrl } = game.data;
+  const { name, releaseYear, genres, platforms, summary, summaryLanguage, igdbUrl, coverUrl } =
+    game.data;
   const { backgroundUrl, logoUrl } = game.data;
   const facts = [
     ...(releaseYear === null ? [] : [String(releaseYear)]),
@@ -475,7 +477,12 @@ function GameView({ gameId }: { gameId: string }) {
       <GameBody>
         {summary ? (
           <GameColumn>
-            <LongText moreLabel={t("game.showAll")}>{summary}</LongText>
+            <LongText
+              moreLabel={t("game.showAll")}
+              lang={summaryLanguage === language ? undefined : summaryLanguage}
+            >
+              {summary}
+            </LongText>
           </GameColumn>
         ) : null}
         <GameColumn>

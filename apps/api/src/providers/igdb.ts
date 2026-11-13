@@ -259,6 +259,32 @@ export function createIgdbClient(fetch: Fetch, timeoutMs = SEARCH_TIMEOUT_MS) {
 
   return {
     /**
+     * The IDs a store sells one game under, lowest first: editions get IDs of their own,
+     * and the lowest is usually the first release.
+     */
+    async externalIdsOf(
+      keys: IgdbKeys,
+      source: ExternalSource,
+      igdbId: string,
+      outer?: AbortSignal,
+    ): Promise<string[]> {
+      // A number goes into the query as it is, so nothing else may.
+      if (!/^\d+$/u.test(igdbId)) return [];
+      return guarded(timeoutMs, outer, async (signal) => {
+        const links = await request<{ uid?: string }>(
+          keys,
+          `fields uid; where game = ${igdbId} & ` +
+            `external_game_source = ${String(EXTERNAL_SOURCES[source])}; limit 50;`,
+          signal,
+          EXTERNAL_GAMES_URL,
+        );
+        return links
+          .flatMap(({ uid }) => (uid !== undefined && /^\d+$/u.test(uid) ? [uid] : []))
+          .sort((a, b) => Number(a) - Number(b));
+      });
+    },
+
+    /**
      * The games IGDB links to these store IDs, by ID. An edition that IGDB files under
      * another game counts as that game, the way the search shows it.
      */
