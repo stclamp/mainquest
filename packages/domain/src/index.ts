@@ -48,3 +48,18 @@ export {
   PSN_DAILY_REQUESTS,
 } from "./achievements.js";
 export type { AchievementLanguage, ListCandidate } from "./achievements.js";
+export {
+  dailyPlay,
+  defaultPlatform,
+  orderPlaythroughs,
+  planPlaythroughStep,
+  playthroughDays,
+} from "./diary.js";
+export type {
+  DailyPlay,
+  PlaySource,
+  PlaythroughOrderRow,
+  PlaythroughResult,
+  PlaythroughState,
+  PlaythroughStep,
+} from "./diary.js";

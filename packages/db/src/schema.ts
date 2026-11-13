@@ -437,3 +437,70 @@ export const providerUsage = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.provider, table.date] })],
 );
+
+// One go at a game: where it was played, from when to when and how it ended. A game can have
+// several, and the order is worked out from the dates rather than stored.
+export const playthrough = sqliteTable(
+  "playthrough",
+  {
+    id: text().primaryKey(),
+    entryId: text("entry_id")
+      .notNull()
+      .references(() => libraryEntry.id, { onDelete: "cascade" }),
+    // A catalog platform slug, as in `game.platforms`.
+    platform: text(),
+    // The person's own calendar days, YYYY-MM-DD. An unknown start stays empty.
+    startedOn: text("started_on"),
+    finishedOn: text("finished_on"),
+    result: text({ enum: ["playing", "completed", "dropped"] }).notNull(),
+    note: text().notNull().default(""),
+    // The day a status change opened or closed it, so that taking the change back the same day
+    // can undo it. Cleared once the person edits the playthrough.
+    autoOn: text("auto_on"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [index("playthrough_entry_idx").on(table.entryId)],
+);
+
+// What the person wrote about a day with a game, with or without the time it took.
+export const diaryEntry = sqliteTable(
+  "diary_entry",
+  {
+    id: text().primaryKey(),
+    entryId: text("entry_id")
+      .notNull()
+      .references(() => libraryEntry.id, { onDelete: "cascade" }),
+    date: text().notNull(),
+    minutes: integer(),
+    platform: text(),
+    text: text().notNull().default(""),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [index("diary_entry_entry_date_idx").on(table.entryId, table.date)],
+);
+
+// Events of the diary that leave no other trace: adding a game, rating it, a status change
+// that touched no playthrough, and new games from an import.
+export const activity = sqliteTable(
+  "activity",
+  {
+    id: text().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    // Empty for an import, which is about many games at once.
+    entryId: text("entry_id").references(() => libraryEntry.id, { onDelete: "cascade" }),
+    kind: text({ enum: ["added", "rated", "status", "imported"] }).notNull(),
+    date: text().notNull(),
+    // The status for `added` and `status`, the rating for `rated`, the number of games for
+    // `imported`.
+    value: text().notNull(),
+    provider: text({ enum: ["steam", "psn"] }),
+    at: integer({ mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    index("activity_user_date_idx").on(table.userId, table.date),
+    index("activity_entry_idx").on(table.entryId),
+  ],
+);

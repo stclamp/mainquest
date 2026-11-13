@@ -27,3 +27,12 @@ export function openSqlite(file: string): Database.Database {
 export function createDb(sqlite: Database.Database): Db {
   return drizzle(sqlite, { schema });
 }
+
+/**
+ * Runs writes of several tables as one: all of them or none. Queries made inside go through the
+ * same connection, so the repositories need no transaction object of their own. Nested calls
+ * become savepoints.
+ */
+export function inTransaction<T>(db: Db, run: () => T): T {
+  return db.$client.transaction(run)();
+}

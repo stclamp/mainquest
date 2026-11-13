@@ -7,6 +7,7 @@ import type { Limits } from "./modules/auth/limiter.js";
 import type { AuthService } from "./modules/auth/service.js";
 import type { Catalog } from "./modules/catalog/service.js";
 import type { Connections } from "./modules/connections/service.js";
+import type { Diary } from "./modules/diary/service.js";
 import type { Jobs } from "./modules/jobs/index.js";
 import type { Library } from "./modules/library/service.js";
 
@@ -18,6 +19,7 @@ export interface RequestContext {
   catalog: Catalog;
   connections: Connections;
   library: Library;
+  diary: Diary;
   jobs: Jobs;
   appUrl: string;
   /** Replaced in tests, so that they never reach the real services. */

@@ -30,15 +30,18 @@ import {
   PlatformWord,
   ProgressBar,
   RatingInput,
+  Tabs,
   TextButton,
   TextLink,
 } from "@mainquest/ui";
 import { ORPCError } from "@orpc/client";
 import { useQuery } from "@tanstack/react-query";
-import { useParams } from "@tanstack/react-router";
+import { useNavigate, useParams, useRouterState, useSearch } from "@tanstack/react-router";
+import type { MouseEvent } from "react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  ACHIEVEMENTS_ANCHOR,
   Achievements,
   anchorOf,
   keyOf,
@@ -58,6 +61,9 @@ import { RemoveDialog } from "../library/RemoveDialog.js";
 import { useCoverTint } from "../library/useCoverTint.js";
 import { useEntryChange } from "../library/useEntryChange.js";
 import { useNote } from "../library/useNote.js";
+import { History } from "../diary/History.js";
+import type { GameTab } from "../router.js";
+import { TabRouterLink } from "../shell/links.js";
 import { NotFound } from "./NotFound.js";
 import { useTitle } from "./useTitle.js";
 
@@ -254,13 +260,9 @@ type Entry = NonNullable<LibraryEntry>;
 const ON_SOURCE = { steam: "progress.onSteam", psn: "progress.onPsn" } as const;
 
 /** Asked only for a game that has trophies or achievements: the list is the only source. */
-function Latest({
-  gameId,
-  onPick,
-}: {
-  gameId: string;
-  onPick: (key: string, itemId: string | null) => void;
-}) {
+type OnPick = (key: string, itemId: string | null, event: MouseEvent<HTMLAnchorElement>) => void;
+
+function Latest({ gameId, onPick }: { gameId: string; onPick: OnPick }) {
   const { t } = useTranslation();
   const formats = useFormats();
   const list = useAchievements(gameId);
@@ -281,8 +283,8 @@ function Latest({
             date: formats.fullDay(new Date(latest.item.earnedAt ?? "")),
             set: labelOf(latest.set, loaded),
           })}
-          onClick={() => {
-            onPick(keyOf(latest.set.provider, latest.set.id), latest.item.id);
+          onClick={(event) => {
+            onPick(keyOf(latest.set.provider, latest.set.id), latest.item.id, event);
           }}
         />
       )}
@@ -301,7 +303,7 @@ function Progress({
   onPick,
 }: Pick<Entry, "playtime" | "trophies"> & {
   gameId: string;
-  onPick: (key: string, itemId: string | null) => void;
+  onPick: OnPick;
 }) {
   const { t, i18n } = useTranslation();
   const minutes = playtime?.minutes ?? 0;
@@ -324,6 +326,7 @@ function Progress({
     ...(playtime?.since
       ? [t("hours.history", { date: formatDay(i18n.language, playtime.since) })]
       : []),
+    ...(playtime?.fromDiary ? [t("hours.fromDiary")] : []),
   ];
 
   // Said in full words: "52 h" may be read out as a letter. The column's title says "Played".
@@ -382,8 +385,8 @@ function Progress({
                     t("progress.spoken", { ...values, set: name, count: set.progress }) + platinum
                   }
                   bar={<ProgressBar value={set.progress} />}
-                  onClick={() => {
-                    onPick(keyOf(set.provider, set.setId), null);
+                  onClick={(event) => {
+                    onPick(keyOf(set.provider, set.setId), null, event);
                   }}
                 />
               );
@@ -396,6 +399,39 @@ function Progress({
   );
 }
 
+/** Old links to the trophies on the page, from before it had tabs, still lead to them. */
+const ACHIEVEMENT_HASHES = new Set([ACHIEVEMENTS_ANCHOR, "trophies"]);
+
+function GameTabs({ gameId, tabs, current }: { gameId: string; tabs: Tab[]; current: Tab }) {
+  const { t } = useTranslation();
+  if (tabs.length < 2) return null;
+
+  return (
+    <Tabs aria-label={t("gameTabs.label")}>
+      {tabs.map((tab) => (
+        <TabRouterLink
+          key={tab.id}
+          to="/games/$gameId"
+          params={{ gameId }}
+          search={{ tab: tab.id === "about" ? undefined : tab.id }}
+          current={tab.id === current.id}
+          count={tab.count}
+          // Switching what is under the tabs, not going somewhere else.
+          resetScroll={false}
+        >
+          {tab.label}
+        </TabRouterLink>
+      ))}
+    </Tabs>
+  );
+}
+
+interface Tab {
+  id: "about" | GameTab;
+  label: string;
+  count?: string | undefined;
+}
+
 function GameView({ gameId }: { gameId: string }) {
   const { t, i18n } = useTranslation();
   const { api } = useApi();
@@ -405,7 +441,66 @@ function GameView({ gameId }: { gameId: string }) {
   const tint = useCoverTint(game.data?.coverUrl ?? null);
   // A line in the progress strip opens its set further down and may pick one achievement.
   const [request, setRequest] = useState<AchievementRequest | null>(null);
+  const { tab: asked } = useSearch({ from: "/games/$gameId" });
+  // From the address the page settled on, the same one the tab was read from: during a move
+  // the pending address runs ahead of it.
+  const { searchStr, hash } = useRouterState({
+    select: ({ resolvedLocation, location }) => resolvedLocation ?? location,
+  });
+  const navigate = useNavigate({ from: "/games/$gameId" });
   useTitle(game.data?.name);
+
+  const sets = entry.data?.trophies ?? [];
+  const number = new Intl.NumberFormat(i18n.language);
+  const tabs: Tab[] = [
+    { id: "about", label: t("gameTabs.about") },
+    ...(sets.length > 0
+      ? [
+          {
+            id: "achievements" as const,
+            label: t("gameTabs.achievements"),
+            count: t("gameTabs.count", {
+              earned: number.format(sets.reduce((total, set) => total + set.earned, 0)),
+              total: number.format(sets.reduce((total, set) => total + set.total, 0)),
+            }),
+          },
+        ]
+      : []),
+    ...(entry.data ? [{ id: "history" as const, label: t("gameTabs.history") }] : []),
+  ];
+  const wanted = asked ?? (ACHIEVEMENT_HASHES.has(hash) ? "achievements" : undefined);
+  const known = entry.data !== undefined;
+  const current = tabs.find((tab) => tab.id === wanted) ?? tabs[0] ?? { id: "about", label: "" };
+  // An address naming a tab this game lacks, or none at all, shows "About" and says so.
+  const isWrongAddress =
+    known &&
+    (/(^|[?&])tab=/u.test(searchStr)
+      ? current.id !== asked
+      : wanted !== undefined && asked === undefined);
+  useEffect(() => {
+    if (!isWrongAddress) return;
+    void navigate({
+      search: { tab: current.id === "about" ? undefined : current.id },
+      ...(current.id === "achievements" ? { hash } : {}),
+      replace: true,
+      resetScroll: false,
+    });
+  }, [isWrongAddress, current.id, hash, navigate]);
+
+  // A line of the strip asks once: back on the tab later, the section opens as it usually does.
+  const shownTab = useRef(current.id);
+  useEffect(() => {
+    if (shownTab.current === "achievements" && current.id !== "achievements") setRequest(null);
+    shownTab.current = current.id;
+  }, [current.id]);
+
+  const openAchievements: OnPick = (key, itemId, event) => {
+    event.preventDefault();
+    setRequest((before) => ({ key, itemId, n: (before?.n ?? 0) + 1 }));
+    void navigate({ search: { tab: "achievements" }, resetScroll: false }).then(() => {
+      document.getElementById(ACHIEVEMENTS_ANCHOR)?.scrollIntoView({ block: "start" });
+    });
+  };
 
   if (game.error instanceof ORPCError && game.error.code === "GAME_NOT_FOUND") return <NotFound />;
 
@@ -469,35 +564,42 @@ function GameView({ gameId }: { gameId: string }) {
           gameId={gameId}
           playtime={entry.data.playtime}
           trophies={entry.data.trophies}
-          onPick={(key, itemId) => {
-            setRequest((before) => ({ key, itemId, n: (before?.n ?? 0) + 1 }));
-          }}
+          onPick={openAchievements}
         />
       ) : null}
-      <GameBody>
-        {summary ? (
+      <GameTabs gameId={gameId} tabs={tabs} current={current} />
+      {current.id === "about" ? (
+        <GameBody>
+          {summary ? (
+            <GameColumn>
+              <LongText
+                moreLabel={t("game.showAll")}
+                lang={summaryLanguage === language ? undefined : summaryLanguage}
+              >
+                {summary}
+              </LongText>
+            </GameColumn>
+          ) : null}
           <GameColumn>
-            <LongText
-              moreLabel={t("game.showAll")}
-              lang={summaryLanguage === language ? undefined : summaryLanguage}
-            >
-              {summary}
-            </LongText>
+            {entry.data ? <Note gameId={gameId} stored={entry.data.note} /> : null}
+            <Remove
+              gameId={gameId}
+              name={name}
+              entry={entry.data}
+              igdbUrl={igdbUrl}
+              imported={Boolean(
+                entry.data?.playtime &&
+                (!entry.data.playtime.fromDiary || entry.data.playtime.bySource.length > 0),
+              )}
+            />
           </GameColumn>
-        ) : null}
-        <GameColumn>
-          {entry.data ? <Note gameId={gameId} stored={entry.data.note} /> : null}
-          <Remove
-            gameId={gameId}
-            name={name}
-            entry={entry.data}
-            igdbUrl={igdbUrl}
-            imported={Boolean(entry.data?.playtime)}
-          />
-        </GameColumn>
-      </GameBody>
-      {entry.data && entry.data.trophies.length > 0 ? (
+        </GameBody>
+      ) : null}
+      {current.id === "achievements" && entry.data ? (
         <Achievements gameId={gameId} summaries={entry.data.trophies} request={request} />
+      ) : null}
+      {current.id === "history" ? (
+        <History gameId={gameId} name={name} coverUrl={coverUrl} />
       ) : null}
     </>
   );

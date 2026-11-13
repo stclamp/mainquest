@@ -24,6 +24,7 @@ import { ApiKeys } from "./admin/ApiKeys.js";
 import { People } from "./admin/People.js";
 import { Admin } from "./screens/Admin.js";
 import { Connections } from "./screens/Connections.js";
+import { Diary } from "./screens/Diary.js";
 import { Game } from "./screens/Game.js";
 import { Invite } from "./screens/Invite.js";
 import { Login } from "./screens/Login.js";
@@ -141,10 +142,22 @@ const homeRoute = createRoute({
   component: MyGames,
 });
 
+export type GameTab = "achievements" | "history";
+
 const gameRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/games/$gameId",
+  // "About" is the default and stays out of the address; anything else unknown means it too.
+  validateSearch: ({ tab }: Record<string, unknown>): { tab?: GameTab | undefined } => ({
+    tab: tab === "achievements" || tab === "history" ? tab : undefined,
+  }),
   component: Game,
+});
+
+const diaryRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/diary",
+  component: Diary,
 });
 
 const searchRoute = createRoute({
@@ -271,7 +284,7 @@ const routeTree = rootRoute.addChildren([
     jobsRoute,
   ]),
   adminRoute,
-  sectionRoute("/diary", "diary"),
+  diaryRoute,
   sectionRoute("/stats", "stats"),
 ]);
 

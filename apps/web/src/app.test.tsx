@@ -66,15 +66,22 @@ describe("addresses", () => {
     expect(document.title).toBe("Search — MainQuest");
   });
 
-  it.each([
-    ["/diary", "Diary", "Diary — MainQuest"],
-    ["/stats", "Statistics", "Statistics — MainQuest"],
-  ])("opens %s directly", async (path, heading, title) => {
-    await open(path);
+  it("opens /stats directly", async () => {
+    await open("/stats");
 
-    expect(await screen.findByRole("heading", { level: 1, name: heading })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "Statistics" })).toBeTruthy();
     expect(screen.getByText("This section is empty for now.")).toBeTruthy();
-    expect(document.title).toBe(title);
+    expect(document.title).toBe("Statistics — MainQuest");
+  });
+
+  it("opens /diary directly", async () => {
+    await open("/diary");
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Diary" })).toBeTruthy();
+    expect(
+      await screen.findByText("Statuses, hours and achievements will show up here."),
+    ).toBeTruthy();
+    expect(document.title).toBe("Diary — MainQuest");
   });
 
   it("opens /connections directly", async () => {
@@ -121,7 +128,7 @@ describe("addresses", () => {
   it("keeps the shell when a screen fails and recovers on retry", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
     failure.active = true;
-    const { user } = await open("/diary");
+    const { user } = await open("/stats");
 
     const alert = await screen.findByRole("alert");
     expect(
@@ -133,7 +140,7 @@ describe("addresses", () => {
     failure.active = false;
     await user.click(within(alert).getByRole("button", { name: "Try again" }));
 
-    expect(await screen.findByRole("heading", { name: "Diary" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Statistics" })).toBeTruthy();
     consoleError.mockRestore();
   });
 });
@@ -411,9 +418,9 @@ describe("language", () => {
 
   it("shows Russian text and sets the page language", async () => {
     await setLanguage("ru");
-    await open("/diary");
+    await open("/stats");
 
-    expect(screen.getByRole("heading", { name: ru.nav.diary })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: ru.nav.stats })).toBeTruthy();
     expect(screen.getByText(ru.section.empty)).toBeTruthy();
     expect(document.documentElement.lang).toBe("ru");
   });

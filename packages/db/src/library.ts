@@ -3,6 +3,7 @@ import { and, count, desc, eq, inArray, isNotNull, ne, notInArray, or, sql } fro
 import type { SQL } from "drizzle-orm";
 import type { Db } from "./client.js";
 import { playedMinutes } from "./connections.js";
+import { noteMinutes } from "./diary.js";
 import { game, libraryEntry } from "./schema.js";
 
 type Status = (typeof libraryEntry.$inferSelect)["status"];
@@ -31,8 +32,12 @@ const SORTS: Record<Sort, { key: SQL; ascending: boolean }> = {
   recent: { key: sql`${libraryEntry.updatedAt}`, ascending: false },
   name: { key: sql`title_sort_key(${game.name})`, ascending: true },
   rating: { key: sql`${libraryEntry.rating}`, ascending: false },
-  // The same hours as under a cover. Never played counts as no hours, so it goes last.
-  playtime: { key: playedMinutes(libraryEntry.userId, libraryEntry.gameId), ascending: false },
+  // The same hours as under a cover: imported ones, or else what the person wrote down. Never
+  // played counts as no hours, so it goes last.
+  playtime: {
+    key: sql`coalesce(${playedMinutes(libraryEntry.userId, libraryEntry.gameId)}, ${noteMinutes(libraryEntry.id)})`,
+    ascending: false,
+  },
   year: { key: sql`${game.releaseYear}`, ascending: false },
   added: { key: sql`${libraryEntry.addedAt}`, ascending: false },
 };
@@ -185,19 +190,22 @@ export function updateEntryNote(
  * Files an imported game as unsorted, unless it is in the collection already: what the person
  * set there stays, and so does its place in the recently changed order.
  */
-export function insertEntryIfMissing(db: Db, userId: string, gameId: string, now: Date): void {
-  db.insert(libraryEntry)
-    .values({
-      id: randomUUIDv7(),
-      userId,
-      gameId,
-      status: "unsorted",
-      rating: null,
-      addedAt: now,
-      updatedAt: now,
-    })
-    .onConflictDoNothing()
-    .run();
+export function insertEntryIfMissing(db: Db, userId: string, gameId: string, now: Date): boolean {
+  return (
+    db
+      .insert(libraryEntry)
+      .values({
+        id: randomUUIDv7(),
+        userId,
+        gameId,
+        status: "unsorted",
+        rating: null,
+        addedAt: now,
+        updatedAt: now,
+      })
+      .onConflictDoNothing()
+      .run().changes > 0
+  );
 }
 
 /** Answers with whether the game was in the collection at all. */
@@ -221,8 +229,8 @@ function selected(userId: string, selection: EntrySelection) {
 }
 
 /**
- * Gives every selected game one status and answers with how many changed. Games that already
- * have it keep their place in the recently changed order, as with a change of one game.
+ * Gives every selected game one status and answers with the games that changed. Games that
+ * already have it keep their place in the recently changed order, as with a change of one game.
  */
 export function updateSelectedStatus(
   db: Db,
@@ -230,12 +238,14 @@ export function updateSelectedStatus(
   selection: EntrySelection,
   status: Status,
   now: Date,
-): number {
+): string[] {
   return db
     .update(libraryEntry)
     .set({ status, updatedAt: now })
     .where(and(selected(userId, selection), ne(libraryEntry.status, status)))
-    .run().changes;
+    .returning({ gameId: libraryEntry.gameId })
+    .all()
+    .map(({ gameId }) => gameId);
 }
 
 /** Removes the selected games and answers with the IDs of those that were there. */

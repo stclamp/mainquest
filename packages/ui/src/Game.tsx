@@ -1,6 +1,6 @@
 import { Plus } from "iconoir-react";
 import { useEffect, useId, useRef, useState } from "react";
-import type { ComponentProps, CSSProperties, ReactNode, Ref } from "react";
+import type { ComponentProps, CSSProperties, MouseEvent, ReactNode, Ref } from "react";
 import styles from "./Game.module.css";
 
 /** Colours the whole window behind the page, past the content column. */
@@ -357,7 +357,7 @@ interface GameProgressSetProps {
   count: string;
   /** What a screen reader says: "46 percent" rather than a sign it may skip. */
   label: string;
-  onClick: () => void;
+  onClick: (event: MouseEvent<HTMLAnchorElement>) => void;
   bar: ReactNode;
 }
 
@@ -384,7 +384,7 @@ export function GameLatest({
   iconUrl: string | null;
   name: string;
   when: string;
-  onClick: () => void;
+  onClick: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
   return (
     <a href={href} className={styles.latest} onClick={onClick}>

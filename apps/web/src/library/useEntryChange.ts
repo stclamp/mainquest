@@ -1,6 +1,7 @@
 import { applyEntryChange } from "@mainquest/domain";
 import type { EntryChange, EntryState } from "@mainquest/domain";
 import { useMutation, type InfiniteData, type QueryClient } from "@tanstack/react-query";
+import { reloadDiary } from "../diary/queries.js";
 import { useApi } from "../auth/session.js";
 import {
   CATALOG_SEARCH_KEY,
@@ -209,6 +210,8 @@ export function useEntryChange({ gameId, entry, onFailed }: EntryChangeOptions) 
       tracked.delete(gameId);
       void queryClient.invalidateQueries({ queryKey: COUNTS_KEY });
       reloadSpotlight(queryClient);
+      // A status opens or closes a playthrough, and a rating goes to the diary.
+      reloadDiary(queryClient);
     },
   });
 }

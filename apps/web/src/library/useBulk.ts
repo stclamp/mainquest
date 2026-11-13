@@ -1,6 +1,7 @@
 import { BULK_MAX } from "@mainquest/contracts";
 import type { LibraryItem, LibrarySelection, LibraryStatus } from "@mainquest/contracts";
 import { useMutation, type InfiniteData, type QueryClient } from "@tanstack/react-query";
+import { reloadDiary } from "../diary/queries.js";
 import { useApi } from "../auth/session.js";
 import type { ApiClient } from "../api.js";
 import {
@@ -130,6 +131,7 @@ function afterBulk(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: COUNTS_KEY });
   void queryClient.invalidateQueries({ queryKey: CATALOG_SEARCH_KEY, refetchType: "none" });
   reloadSpotlight(queryClient);
+  reloadDiary(queryClient);
 }
 
 interface StatusChange {

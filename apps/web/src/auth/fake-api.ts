@@ -115,6 +115,19 @@ export function createFakeApi(state: Partial<AuthState> = {}) {
       unhide: vi.fn(() => Promise.resolve({})),
       achievements: vi.fn(() => Promise.resolve({ sets: [] as unknown[] })),
     },
+    diary: {
+      feed: vi.fn(() => Promise.resolve({ days: [] as unknown[], nextBefore: null })),
+      options: vi.fn(() => Promise.resolve({ platforms: [] as unknown[], defaultPlatform: null })),
+      add: vi.fn(() => Promise.resolve({})),
+      update: vi.fn(() => Promise.resolve({})),
+      remove: vi.fn(() => Promise.resolve({})),
+    },
+    playthrough: {
+      list: vi.fn(() => Promise.resolve([] as unknown[])),
+      add: vi.fn(() => Promise.resolve({})),
+      update: vi.fn(() => Promise.resolve({})),
+      remove: vi.fn(() => Promise.resolve({})),
+    },
     library: {
       list: vi.fn(() => Promise.resolve({ items: [] as unknown[], nextCursor: null })),
       counts: vi.fn(() => Promise.resolve(NO_GAMES)),
@@ -138,5 +151,9 @@ export function createFakeApi(state: Partial<AuthState> = {}) {
       [K in keyof ApiClient["connections"]]: Mock<(input?: never) => Promise<unknown>>;
     };
     library: { [K in keyof ApiClient["library"]]: Mock<(input?: never) => Promise<unknown>> };
+    diary: { [K in keyof ApiClient["diary"]]: Mock<(input?: never) => Promise<unknown>> };
+    playthrough: {
+      [K in keyof ApiClient["playthrough"]]: Mock<(input?: never) => Promise<unknown>>;
+    };
   };
 }

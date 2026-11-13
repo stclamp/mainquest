@@ -24,6 +24,8 @@ import { connectionsRouter } from "./modules/connections/router.js";
 import { createConnections, NIGHTLY_SYNC_TIME } from "./modules/connections/service.js";
 import { createJobs } from "./modules/jobs/index.js";
 import type { Jobs } from "./modules/jobs/index.js";
+import { diaryRouter, playthroughRouter } from "./modules/diary/router.js";
+import { createDiary } from "./modules/diary/service.js";
 import { libraryRouter } from "./modules/library/router.js";
 import { createLibrary } from "./modules/library/service.js";
 import { systemRouter } from "./modules/system/router.js";
@@ -43,7 +45,9 @@ const router = {
   auth: authRouter,
   catalog: catalogRouter,
   connections: connectionsRouter,
+  diary: diaryRouter,
   library: libraryRouter,
+  playthrough: playthroughRouter,
   system: systemRouter,
 };
 
@@ -112,7 +116,14 @@ export function createServer({
   const limits = createLimits();
   const keys = createKeyStore({ db, appSecret, environment: environmentKeys });
   const catalog = createCatalog({ db, keys, fetch });
-  const library = createLibrary(db, catalog, createImportRecords(db));
+  const imports = createImportRecords(db);
+  const diary = createDiary({
+    db,
+    imports,
+    ...(now ? { now } : {}),
+    ...(serverTimeZone === undefined ? {} : { serverTimeZone }),
+  });
+  const library = createLibrary(db, catalog, imports, diary);
   const images = createImageStore({ dataDir, fetch });
   const trophyIcons = createTrophyIconStore(db, dataDir, fetch);
   const jobs = createJobs({ db, secrets: () => keys.secrets(), ...(now ? { now } : {}) });
@@ -226,6 +237,7 @@ export function createServer({
         catalog,
         connections,
         library,
+        diary,
         jobs,
         appUrl,
         fetch,
