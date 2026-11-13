@@ -11,8 +11,14 @@ import {
   GameFacts,
   GameFoot,
   GameHead,
+  GameHours,
+  GameLatest,
+  GameLatestSkeleton,
   GameName,
-  GamePlaytime,
+  GameProgress,
+  GameProgressColumn,
+  GameProgressSet,
+  GameProgressSets,
   GameSkeleton,
   GameStatusButton,
   GameTint,
@@ -22,6 +28,7 @@ import {
   NoteField,
   PlatformIcon,
   PlatformWord,
+  ProgressBar,
   RatingInput,
   TextButton,
   TextLink,
@@ -31,7 +38,17 @@ import { useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { achievementsAnchor, setAnchor, Trophies } from "../achievements/Trophies.js";
+import {
+  Achievements,
+  anchorOf,
+  keyOf,
+  labelOf,
+  latestOf,
+  ordered,
+  useAchievements,
+  useFormats,
+} from "../achievements/Achievements.js";
+import type { AchievementRequest } from "../achievements/Achievements.js";
 import { useApi } from "../auth/session.js";
 import { formatDay, formatPlaytime } from "../connections/format.js";
 import { useReportSaveFailed } from "../library/SaveNotice.js";
@@ -234,77 +251,148 @@ function Rating({ gameId, entry }: { gameId: string; entry: EntryState | null })
 
 type Entry = NonNullable<LibraryEntry>;
 
-const ON_SOURCE = { steam: "hours.onSteam", psn: "hours.onPsn" } as const;
+const ON_SOURCE = { steam: "progress.onSteam", psn: "progress.onPsn" } as const;
 
-function Playtime({ playtime, trophies }: Pick<Entry, "playtime" | "trophies">) {
+/** Asked only for a game that has trophies or achievements: the list is the only source. */
+function Latest({
+  gameId,
+  onPick,
+}: {
+  gameId: string;
+  onPick: (key: string, itemId: string | null) => void;
+}) {
+  const { t } = useTranslation();
+  const formats = useFormats();
+  const list = useAchievements(gameId);
+  const loaded = list.data?.sets ?? [];
+  const latest = latestOf(loaded);
+  if (!list.isPending && latest === null) return null;
+
+  return (
+    <GameProgressColumn title={t("progress.latest")} size="latest">
+      {latest === null ? (
+        <GameLatestSkeleton />
+      ) : (
+        <GameLatest
+          href={`#${anchorOf(latest.set.provider)}`}
+          iconUrl={latest.item.iconUrl}
+          name={latest.item.name}
+          when={t("progress.when", {
+            date: formats.fullDay(new Date(latest.item.earnedAt ?? "")),
+            set: labelOf(latest.set, loaded),
+          })}
+          onClick={() => {
+            onPick(keyOf(latest.set.provider, latest.set.id), latest.item.id);
+          }}
+        />
+      )}
+    </GameProgressColumn>
+  );
+}
+
+/**
+ * Hours, each set's progress and the latest unlock, between the picture and the description.
+ * A PS3 game has trophies and no hours; a game added by hand has neither, and no strip.
+ */
+function Progress({
+  gameId,
+  playtime,
+  trophies,
+  onPick,
+}: Pick<Entry, "playtime" | "trophies"> & {
+  gameId: string;
+  onPick: (key: string, itemId: string | null) => void;
+}) {
   const { t, i18n } = useTranslation();
   const minutes = playtime?.minutes ?? 0;
+  if (minutes === 0 && trophies.length === 0) return null;
+
+  const number = new Intl.NumberFormat(i18n.language);
   const played = (playtime?.bySource ?? []).filter((source) => source.minutes > 0);
   const [only] = played;
-  const total = formatPlaytime(t, minutes);
-  // One service names itself in the line; with two the total comes first and the shares below.
-  const hours =
-    minutes === 0
-      ? null
-      : played.length === 1 && only
-        ? t(ON_SOURCE[only.provider], { hours: total })
-        : total;
-  const sources =
-    played.length > 1
-      ? played
-          .map(({ provider, minutes: share }) =>
-            t("hours.source", { context: provider, hours: formatPlaytime(t, share) }),
-          )
-          .join(" · ")
-      : null;
-  const number = new Intl.NumberFormat(i18n.language);
-  const psn = trophies.filter(({ provider }) => provider === "psn");
-  const steam = trophies.filter(({ provider }) => provider === "steam");
-  // Sets of one name differ by platform (PS4 and PS5); a collection's sets by their names.
-  const sameName = new Set(psn.map(({ name }) => name)).size === 1;
-  const trophyLines = psn.map((set) => {
-    const values = {
-      earned: number.format(set.earned),
-      total: number.format(set.total),
-      progress: set.progress,
-      set: sameName ? set.platform.replaceAll(",", ", ") : set.name,
-    };
-    const many = psn.length > 1;
-    const text = t(many ? "trophies.lineOf" : "trophies.line", values);
-    const label = t(many ? "trophies.spokenOf" : "trophies.spoken", values);
-    const platinum = t("trophies.platinum");
-    const href = `#${achievementsAnchor("psn")}`;
-    return set.platinum
-      ? { text: `${text} · ${platinum}`, label: `${label}, ${platinum}`, href }
-      : { text, label, href };
-  });
-  // Two Steam apps bound to one game tell themselves apart by their Steam names, and each line
-  // leads to its own part of the list.
-  const achievementLines = steam.map((set) => {
-    const values = {
-      earned: number.format(set.earned),
-      total: number.format(set.total),
-      progress: set.progress,
-      set: set.name,
-    };
-    const many = steam.length > 1;
-    return {
-      text: t(many ? "achievements.summaryOf" : "achievements.summary", values),
-      label: t(many ? "achievements.summarySpokenOf" : "achievements.summarySpoken", values),
-      href: `#${many ? setAnchor("steam", set.setId) : achievementsAnchor("steam")}`,
-    };
+  const lines = [
+    ...(played.length === 1 && only ? [t(ON_SOURCE[only.provider])] : []),
+    ...(played.length > 1
+      ? [
+          played
+            .map(({ provider, minutes: share }) =>
+              t("hours.source", { context: provider, hours: formatPlaytime(t, share) }),
+            )
+            .join(" · "),
+        ]
+      : []),
+    ...(playtime?.since
+      ? [t("hours.history", { date: formatDay(i18n.language, playtime.since) })]
+      : []),
+  ];
+
+  // Said in full words: "52 h" may be read out as a letter. The column's title says "Played".
+  const spokenTime = (value: number) =>
+    value < 60
+      ? t("progress.minutesLong", { count: value })
+      : t("progress.hoursLong", { count: Math.floor(value / 60) });
+  const spokenHours = [
+    spokenTime(minutes),
+    ...(played.length > 1
+      ? [
+          played
+            .map(({ provider, minutes: share }) =>
+              t("progress.shareSpoken", { context: provider, hours: spokenTime(share) }),
+            )
+            .join(", "),
+        ]
+      : []),
+  ].join(": ");
+
+  const sets = ordered(trophies);
+  const providers = new Set(sets.map(({ provider }) => provider));
+  const setsTitle = t("achievements.title", {
+    context: providers.size > 1 ? "both" : (sets[0]?.provider ?? "psn"),
   });
   return (
-    <GamePlaytime
-      hours={hours}
-      sources={sources}
-      trophies={[...trophyLines, ...achievementLines]}
-      history={
-        minutes === 0 || !playtime?.since
-          ? null
-          : t("hours.history", { date: formatDay(i18n.language, playtime.since) })
-      }
-    />
+    <GameProgress label={t("progress.label")}>
+      {minutes > 0 ? (
+        <GameProgressColumn title={t("progress.played")} size="hours">
+          <GameHours
+            hours={formatPlaytime(t, minutes)}
+            spoken={spokenHours}
+            lines={lines}
+            shares={played.length > 1}
+          />
+        </GameProgressColumn>
+      ) : null}
+      {sets.length > 0 ? (
+        <GameProgressColumn title={setsTitle} size="sets">
+          <GameProgressSets>
+            {sets.map((set) => {
+              const name = labelOf(set, sets);
+              const values = {
+                earned: number.format(set.earned),
+                total: number.format(set.total),
+                progress: number.format(set.progress),
+              };
+              const platinum = set.platinum ? ` · ${t("trophies.platinum")}` : "";
+              return (
+                <GameProgressSet
+                  key={keyOf(set.provider, set.setId)}
+                  href={`#${anchorOf(set.provider)}`}
+                  name={name}
+                  count={t("progress.count", values) + platinum}
+                  label={
+                    t("progress.spoken", { ...values, set: name, count: set.progress }) + platinum
+                  }
+                  bar={<ProgressBar value={set.progress} />}
+                  onClick={() => {
+                    onPick(keyOf(set.provider, set.setId), null);
+                  }}
+                />
+              );
+            })}
+          </GameProgressSets>
+        </GameProgressColumn>
+      ) : null}
+      {sets.length > 0 ? <Latest gameId={gameId} onPick={onPick} /> : null}
+    </GameProgress>
   );
 }
 
@@ -314,6 +402,8 @@ function GameView({ gameId }: { gameId: string }) {
   const game = useQuery(gameOptions(api, gameId));
   const entry = useQuery(entryOptions(api, gameId));
   const tint = useCoverTint(game.data?.coverUrl ?? null);
+  // A line in the progress strip opens its set further down and may pick one achievement.
+  const [request, setRequest] = useState<AchievementRequest | null>(null);
   useTitle(game.data?.name);
 
   if (game.error instanceof ORPCError && game.error.code === "GAME_NOT_FOUND") return <NotFound />;
@@ -372,16 +462,24 @@ function GameView({ gameId }: { gameId: string }) {
           </GameActions>
         </GameHead>
       </Hero>
+      {entry.data ? (
+        <Progress
+          gameId={gameId}
+          playtime={entry.data.playtime}
+          trophies={entry.data.trophies}
+          onPick={(key, itemId) => {
+            setRequest((before) => ({ key, itemId, n: (before?.n ?? 0) + 1 }));
+          }}
+        />
+      ) : null}
       <GameBody>
+        {summary ? (
+          <GameColumn>
+            <LongText moreLabel={t("game.showAll")}>{summary}</LongText>
+          </GameColumn>
+        ) : null}
         <GameColumn>
-          {summary ? <LongText moreLabel={t("game.showAll")}>{summary}</LongText> : null}
           {entry.data ? <Note gameId={gameId} stored={entry.data.note} /> : null}
-        </GameColumn>
-        <GameColumn>
-          {entry.data &&
-          ((entry.data.playtime?.minutes ?? 0) > 0 || entry.data.trophies.length > 0) ? (
-            <Playtime playtime={entry.data.playtime} trophies={entry.data.trophies} />
-          ) : null}
           <Remove
             gameId={gameId}
             name={name}
@@ -391,17 +489,9 @@ function GameView({ gameId }: { gameId: string }) {
           />
         </GameColumn>
       </GameBody>
-      {(["psn", "steam"] as const)
-        .filter((provider) => entry.data?.trophies.some((set) => set.provider === provider))
-        .map((provider) => (
-          // Below both columns: on a phone they stack, and a long list must not push the hours
-          // and the remove link down past hundreds of rows.
-          <GameBody key={provider}>
-            <GameColumn>
-              <Trophies gameId={gameId} provider={provider} />
-            </GameColumn>
-          </GameBody>
-        ))}
+      {entry.data && entry.data.trophies.length > 0 ? (
+        <Achievements gameId={gameId} summaries={entry.data.trophies} request={request} />
+      ) : null}
     </>
   );
 }

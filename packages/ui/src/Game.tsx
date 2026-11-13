@@ -282,45 +282,122 @@ export function GameSkeleton() {
   );
 }
 
-export interface TrophyLine {
-  text: string;
-  /** What a screen reader says: "46 percent" rather than a sign it may skip. */
-  label: string;
-  /** The full list further down the page. */
-  href?: string;
+/** What the person has done in the game: hours, each set's progress, the latest unlock. */
+export function GameProgress({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <section className={styles.strip} aria-label={label}>
+      {children}
+    </section>
+  );
+}
+
+export function GameProgressColumn({
+  title,
+  size,
+  children,
+}: {
+  title: string;
+  size: "hours" | "sets" | "latest";
+  children: ReactNode;
+}) {
+  return (
+    <div className={styles.stripColumn} data-size={size}>
+      <p className={styles.stripTitle}>{title}</p>
+      {children}
+    </div>
+  );
 }
 
 /**
- * Imported hours, each service's share of them, the day their history starts — the past
- * before it can't be known — and the trophies. A PS3 game has trophies and no hours.
+ * The total, then each service's share or the one service, then the day the history starts —
+ * the past before it can't be known.
  */
-export function GamePlaytime({
+export function GameHours({
   hours,
-  sources = null,
-  history,
-  trophies = [],
+  spoken,
+  lines,
+  shares = false,
 }: {
-  hours: string | null;
-  sources?: string | null;
-  history: string | null;
-  trophies?: TrophyLine[];
+  hours: string;
+  spoken: string;
+  lines: string[];
+  /** The first line is each service's share, which the spoken total already says. */
+  shares?: boolean;
 }) {
   return (
-    <div className={styles.playtime}>
-      {hours === null ? null : <p className={styles.playtimeHours}>{hours}</p>}
-      {sources === null ? null : <p className={styles.playtimeHistory}>{sources}</p>}
-      {trophies.map(({ text, label, href }) => (
-        <p key={text} className={styles.playtimeTrophies}>
-          {href === undefined ? (
-            <span aria-label={label}>{text}</span>
-          ) : (
-            <a href={href} className={styles.playtimeLink} aria-label={label}>
-              {text}
-            </a>
-          )}
+    <>
+      <p className={styles.stripHours} data-figure="">
+        <span aria-hidden="true">{hours}</span>
+        <span className={styles.spoken}>{spoken}</span>
+      </p>
+      {lines.map((line, index) => (
+        // The spoken total already names each service's share.
+        <p
+          key={line}
+          className={styles.stripLine}
+          aria-hidden={(index === 0 && shares) || undefined}
+        >
+          {line}
         </p>
       ))}
-      {history === null ? null : <p className={styles.playtimeHistory}>{history}</p>}
-    </div>
+    </>
   );
+}
+
+export function GameProgressSets({ children }: { children: ReactNode }) {
+  return <div className={styles.stripSets}>{children}</div>;
+}
+
+interface GameProgressSetProps {
+  href: string;
+  name: string;
+  count: string;
+  /** What a screen reader says: "46 percent" rather than a sign it may skip. */
+  label: string;
+  onClick: () => void;
+  bar: ReactNode;
+}
+
+export function GameProgressSet({ href, name, count, label, onClick, bar }: GameProgressSetProps) {
+  return (
+    <a href={href} className={styles.stripSet} aria-label={label} onClick={onClick}>
+      <span className={styles.stripSetHead} aria-hidden="true">
+        <span className={styles.stripSetName}>{name}</span>
+        <span className={styles.stripSetCount}>{count}</span>
+      </span>
+      {bar}
+    </a>
+  );
+}
+
+export function GameLatest({
+  href,
+  iconUrl,
+  name,
+  when,
+  onClick,
+}: {
+  href: string;
+  iconUrl: string | null;
+  name: string;
+  when: string;
+  onClick: () => void;
+}) {
+  return (
+    <a href={href} className={styles.latest} onClick={onClick}>
+      {iconUrl === null ? (
+        <span className={styles.latestIcon} />
+      ) : (
+        <img className={styles.latestIcon} src={iconUrl} alt="" />
+      )}
+      <span>
+        <span className={styles.latestName}>{name}</span>
+        <span className={styles.stripLine}>{when}</span>
+      </span>
+    </a>
+  );
+}
+
+export function GameLatestSkeleton() {
+  return <div className={styles.latestSkeleton} aria-hidden="true" />;
 }

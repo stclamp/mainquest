@@ -449,7 +449,8 @@ describe("the game page", () => {
       });
     });
 
-    expect(await screen.findByText("31 h on Steam")).toBeTruthy();
+    expect(await screen.findByText("31 h")).toBeTruthy();
+    expect(screen.getByText("on Steam")).toBeTruthy();
     expect(screen.getByText("Daily history since November 10, 2026")).toBeTruthy();
   });
 
