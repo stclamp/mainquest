@@ -24,6 +24,13 @@
   transform: translate(-50%, -50%);
 }
 
+.form {
+  composes: popup;
+  gap: var(--space-16);
+  width: min(480px, calc(100vw - 2 * var(--space-16)));
+  padding: var(--space-24);
+}
+
 .title {
   margin: 0;
   font-size: var(--font-15);
@@ -66,5 +73,20 @@
 @media (max-width: 767px) {
   .popup {
     width: calc(100vw - 2 * var(--space-16));
+  }
+
+  /* The keyboard takes half a phone's screen, and a form needs the rest of it. */
+  .form {
+    inset: 0;
+    width: 100%;
+    max-height: none;
+    padding: var(--space-16);
+    border: 0;
+    border-radius: 0;
+    transform: none;
+  }
+
+  .form .actions {
+    margin-top: auto;
   }
 }

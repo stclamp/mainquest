@@ -1,0 +1,555 @@
+import { randomUUIDv7 } from "node:crypto";
+import {
+  achievement,
+  achievementEarned,
+  achievementSummary,
+  connection,
+  game,
+  importItem,
+  playtimeSnapshot,
+} from "@mainquest/db";
+import type { FeedDay, FeedItem, Playthrough } from "@mainquest/contracts";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createTestServer } from "../../test-server.js";
+import type { TestServer } from "../../test-server.js";
+
+let server: TestServer;
+let cookie: string;
+let adminId: string;
+let clock: Date;
+
+const TODAY = "2026-11-13";
+
+function addGame(name: string, platforms = [{ slug: "win", name: "PC (Microsoft Windows)" }]) {
+  const id = randomUUIDv7();
+  server.db
+    .insert(game)
+    .values({
+      id,
+      name,
+      genres: [],
+      platforms,
+      igdbUrl: "https://www.igdb.com/games/test",
+      fetchedAt: new Date(),
+    })
+    .run();
+  return id;
+}
+
+async function call(path: string, body?: object, as = cookie) {
+  return server.request(`/api/${path}`, { ...(body === undefined ? {} : { body }), cookie: as });
+}
+
+async function ok<T>(path: string, body?: object, as = cookie): Promise<T> {
+  const response = await call(path, body, as);
+  expect(response.status, await response.clone().text()).toBe(200);
+  return (await response.json()) as T;
+}
+
+const setStatus = (gameId: string, status: string) => ok("library/set", { gameId, status });
+const playthroughs = (gameId: string) => ok<Playthrough[]>(`playthroughs?gameId=${gameId}`);
+const feed = (query = "") =>
+  ok<{ days: FeedDay[]; nextBefore: string | null }>(`diary?language=en${query}`);
+const kinds = (day: FeedDay | undefined) => day?.items.map((item) => item.kind);
+
+function addConnection(provider: "steam" | "psn" = "steam") {
+  const id = randomUUIDv7();
+  server.db
+    .insert(connection)
+    .values({
+      id,
+      userId: adminId,
+      provider,
+      externalId: id,
+      profileInput: "someone",
+      status: "ok",
+      createdAt: new Date(),
+    })
+    .run();
+  return id;
+}
+
+let externalId = 0;
+function importGame(connectionId: string, gameId: string, minutes: number) {
+  externalId += 1;
+  const external = String(externalId);
+  server.db
+    .insert(importItem)
+    .values({
+      id: randomUUIDv7(),
+      connectionId,
+      externalId: external,
+      name: "Imported",
+      minutes,
+      state: "matched",
+      gameId,
+    })
+    .run();
+  return external;
+}
+
+beforeEach(async () => {
+  clock = new Date(`${TODAY}T12:00:00Z`);
+  server = createTestServer({ now: () => clock, serverTimeZone: "UTC" });
+  ({ cookie } = await server.createFirstAdmin());
+  const state = await server.request("/api/auth/state", { cookie });
+  adminId = ((await state.json()) as { user: { id: string } }).user.id;
+});
+
+afterEach(() => {
+  server.close();
+});
+
+describe("playthroughs follow the status", () => {
+  it("opens one on playing, closes it on completed, and starts a second on playing again", async () => {
+    const hades = addGame("Hades");
+    await setStatus(hades, "playing");
+    expect(await playthroughs(hades)).toMatchObject([
+      { number: 1, startedOn: TODAY, finishedOn: null, result: "playing" },
+    ]);
+
+    await setStatus(hades, "completed");
+    expect(await playthroughs(hades)).toMatchObject([{ result: "completed", finishedOn: TODAY }]);
+
+    clock = new Date("2026-11-14T12:00:00Z");
+    await setStatus(hades, "playing");
+    expect(await playthroughs(hades)).toMatchObject([
+      { number: 1, result: "completed" },
+      { number: 2, result: "playing", startedOn: "2026-11-14" },
+    ]);
+  });
+
+  it("takes back what a status did on the same day", async () => {
+    const hades = addGame("Hades");
+    await setStatus(hades, "playing");
+    await setStatus(hades, "want");
+    expect(await playthroughs(hades)).toEqual([]);
+
+    await setStatus(hades, "playing");
+    await setStatus(hades, "completed");
+    await setStatus(hades, "playing");
+    expect(await playthroughs(hades)).toMatchObject([{ result: "playing", finishedOn: null }]);
+  });
+
+  it("keeps a playthrough of weeks that a status closed and reopened today", async () => {
+    const hades = addGame("Hades");
+    clock = new Date("2026-11-01T12:00:00Z");
+    await setStatus(hades, "playing");
+    clock = new Date(`${TODAY}T12:00:00Z`);
+    await setStatus(hades, "completed");
+    await setStatus(hades, "playing");
+    await setStatus(hades, "want");
+    expect(await playthroughs(hades)).toMatchObject([
+      { startedOn: "2026-11-01", finishedOn: null, result: "playing" },
+    ]);
+  });
+
+  it("writes a completion without a running playthrough to the diary on its own", async () => {
+    const hades = addGame("Hades");
+    await setStatus(hades, "want");
+    await setStatus(hades, "completed");
+    expect(await playthroughs(hades)).toEqual([]);
+    const { days } = await feed();
+    expect(days[0]?.items).toEqual(
+      expect.arrayContaining([expect.objectContaining({ kind: "status", status: "completed" })]),
+    );
+  });
+
+  it("follows a status set for many games at once", async () => {
+    const hades = addGame("Hades");
+    await setStatus(hades, "want");
+    await ok("library/bulk/status", { selection: { ids: [hades] }, status: "playing" });
+    expect(await playthroughs(hades)).toHaveLength(1);
+  });
+
+  it("starts on the platform of the only service the game came from", async () => {
+    const fromSteam = addGame("Portal 2");
+    importGame(addConnection("steam"), fromSteam, 60);
+    await setStatus(fromSteam, "playing");
+    expect(await playthroughs(fromSteam)).toMatchObject([{ platform: "win" }]);
+
+    const psn = addConnection("psn");
+    const fromPsn = addGame("Astro Bot", [{ slug: "ps5", name: "PlayStation 5" }]);
+    const external = importGame(psn, fromPsn, 600);
+    server.db
+      .insert(achievementSummary)
+      .values({
+        connectionId: psn,
+        setId: "NPWR1",
+        externalId: external,
+        name: "Astro Bot",
+        platform: "PS5",
+        earned: 1,
+        total: 10,
+        progress: 10,
+        platinum: false,
+      })
+      .run();
+    await setStatus(fromPsn, "playing");
+    expect(await playthroughs(fromPsn)).toMatchObject([
+      { platform: "ps5", platformName: "PlayStation 5" },
+    ]);
+  });
+});
+
+describe("editing playthroughs", () => {
+  it("adds, numbers by start date, edits and removes", async () => {
+    const dredge = addGame("Dredge");
+    await setStatus(dredge, "playing");
+    const old = await ok<Playthrough>("playthroughs/add", {
+      gameId: dredge,
+      platform: "win",
+      startedOn: "2024-03-02",
+      finishedOn: "2024-03-19",
+      result: "completed",
+      note: "",
+    });
+    expect(old.number).toBe(1);
+    expect((await playthroughs(dredge)).map((p) => p.number)).toEqual([1, 2]);
+
+    const moved = await ok<Playthrough>("playthroughs/update", {
+      ...old,
+      id: old.id,
+      startedOn: "2026-11-01",
+      finishedOn: "2026-11-02",
+    });
+    expect(moved.number).toBe(1);
+
+    await ok("playthroughs/remove", { id: old.id });
+    expect(await playthroughs(dredge)).toHaveLength(1);
+  });
+
+  it("refuses an end before the start, a running one with an end, and a day ahead", async () => {
+    const dredge = addGame("Dredge");
+    await setStatus(dredge, "want");
+    const base = { gameId: dredge, platform: null, note: "" };
+    const bad = [
+      { ...base, startedOn: "2026-11-10", finishedOn: "2026-11-01", result: "completed" },
+      { ...base, startedOn: "2026-11-10", finishedOn: "2026-11-11", result: "playing" },
+      { ...base, startedOn: null, finishedOn: null, result: "dropped" },
+    ];
+    for (const body of bad) expect((await call("playthroughs/add", body)).status).toBe(400);
+    const future = await call("playthroughs/add", {
+      ...base,
+      startedOn: "2026-12-01",
+      finishedOn: null,
+      result: "playing",
+    });
+    expect(future.status).toBe(400);
+    expect(((await future.json()) as { code: string }).code).toBe("DATE_IN_FUTURE");
+  });
+});
+
+describe("notes", () => {
+  const note = (gameId: string, fields: object = {}) =>
+    ok<{ id: string }>("diary/add", {
+      gameId,
+      date: TODAY,
+      minutes: 90,
+      platform: null,
+      text: "Reached the Marrows",
+      ...fields,
+    });
+
+  it("count as play time for a game with no imported hours", async () => {
+    const dredge = addGame("Dredge");
+    const portal = addGame("Portal 2");
+    await setStatus(dredge, "playing");
+    await setStatus(portal, "playing");
+    await note(dredge, { minutes: 90 });
+    await note(dredge, { minutes: 320, date: "2026-11-12" });
+    await note(portal, { minutes: 30 });
+
+    const entry = await ok<{ playtime: { minutes: number; fromDiary: boolean } }>(
+      `library/entry?gameId=${dredge}`,
+    );
+    expect(entry.playtime).toMatchObject({ minutes: 410, fromDiary: true });
+    const list = await ok<{ items: { name: string; minutes: number | null }[] }>(
+      "library?sort=playtime",
+    );
+    expect(list.items.map(({ name, minutes }) => [name, minutes])).toEqual([
+      ["Dredge", 410],
+      ["Portal 2", 30],
+    ]);
+  });
+
+  it("leave imported hours as they are and stay out of the day's total", async () => {
+    const gta = addGame("Grand Theft Auto V");
+    importGame(addConnection("steam"), gta, 15_000);
+    await setStatus(gta, "playing");
+    await note(gta, { minutes: 120 });
+
+    const entry = await ok<{ playtime: { minutes: number; fromDiary: boolean } }>(
+      `library/entry?gameId=${gta}`,
+    );
+    expect(entry.playtime).toMatchObject({ minutes: 15_000, fromDiary: false });
+    const { days } = await feed();
+    expect(days[0]).toMatchObject({ date: TODAY, minutes: 0 });
+    expect(days[0]?.items).toEqual(
+      expect.arrayContaining([expect.objectContaining({ kind: "note", counted: false })]),
+    );
+  });
+
+  it("need time or words, and a day that has come", async () => {
+    const dredge = addGame("Dredge");
+    await setStatus(dredge, "playing");
+    const empty = { gameId: dredge, date: TODAY, minutes: null, platform: null, text: "  " };
+    expect((await call("diary/add", empty)).status).toBe(400);
+    const future = await call("diary/add", { ...empty, text: "Later", date: "2026-11-20" });
+    expect(((await future.json()) as { code: string }).code).toBe("DATE_IN_FUTURE");
+    expect((await call("diary/add", { ...empty, minutes: 1441 })).status).toBe(400);
+  });
+
+  it("are edited and removed, and the hours follow", async () => {
+    const dredge = addGame("Dredge");
+    await setStatus(dredge, "playing");
+    const { id } = await note(dredge, { minutes: 60 });
+    await ok("diary/update", { id, date: TODAY, minutes: 30, platform: "win", text: "" });
+    const playtime = async () =>
+      (await ok<{ playtime: { minutes: number } | null }>(`library/entry?gameId=${dredge}`))
+        .playtime;
+    expect(await playtime()).toMatchObject({ minutes: 30 });
+    await ok("diary/remove", { id });
+    expect(await playtime()).toBeNull();
+  });
+
+  it("belong to their author only", async () => {
+    const dredge = addGame("Dredge");
+    await setStatus(dredge, "playing");
+    const { id } = await note(dredge);
+    const other = await server.createMember(cookie);
+    const body = { id, date: TODAY, minutes: 10, platform: null, text: "" };
+    expect((await call("diary/update", body, other.cookie)).status).toBe(404);
+    expect((await call("diary/remove", { id }, other.cookie)).status).toBe(404);
+    const [own] = await playthroughs(dredge);
+    expect((await call("playthroughs/remove", { id: own?.id }, other.cookie)).status).toBe(404);
+    expect(
+      (await call(`diary/add`, { ...body, gameId: dredge, text: "x" }, other.cookie)).status,
+    ).toBe(404);
+  });
+
+  it("go with the game when it leaves the collection", async () => {
+    const dredge = addGame("Dredge");
+    await setStatus(dredge, "playing");
+    await note(dredge);
+    await ok("library/remove", { gameId: dredge });
+    await setStatus(dredge, "want");
+    expect(await playthroughs(dredge)).toEqual([]);
+    const { days } = await feed();
+    expect(days.flatMap((day) => day.items).filter((item) => item.kind === "note")).toEqual([]);
+  });
+});
+
+describe("the feed", () => {
+  function snapshot(connectionId: string, external: string, date: string, minutes: number) {
+    server.db
+      .insert(playtimeSnapshot)
+      .values({ connectionId, externalId: external, date, minutes })
+      .run();
+  }
+
+  function earn(
+    connectionId: string,
+    external: string,
+    setId: string,
+    trophies: { id: string; at: string | null; type?: string }[],
+  ) {
+    server.db
+      .insert(achievementSummary)
+      .values({
+        connectionId,
+        setId,
+        externalId: external,
+        name: "Set",
+        platform: "PS5",
+        earned: trophies.length,
+        total: 50,
+        progress: 10,
+        platinum: false,
+      })
+      .run();
+    trophies.forEach(({ id, at, type = "bronze" }, position) => {
+      server.db
+        .insert(achievement)
+        .values({
+          provider: "psn",
+          setId,
+          achievementId: id,
+          position,
+          type,
+          hidden: false,
+          nameEn: `Trophy ${id}`,
+          // The Russian name, kept as escapes.
+          nameRu: `\u0422\u0440\u043e\u0444\u0435\u0439 ${id}`,
+          detailEn: "",
+          detailRu: "",
+          iconKey: "a".repeat(32),
+        })
+        .run();
+      server.db
+        .insert(achievementEarned)
+        .values({
+          connectionId,
+          setId,
+          achievementId: id,
+          earnedAt: at === null ? null : new Date(at),
+        })
+        .run();
+    });
+  }
+
+  it("brings the day's play, ratings, additions and an import together", async () => {
+    const steam = addConnection("steam");
+    const rdr = addGame("Red Dead Redemption 2");
+    await ok("library/set", { gameId: rdr, status: "playing" });
+    const external = importGame(steam, rdr, 400);
+    snapshot(steam, external, "2026-11-11", 100);
+    snapshot(steam, external, "2026-11-12", 100);
+    snapshot(steam, external, TODAY, 230);
+
+    const ksp = addGame("Kerbal Space Program");
+    await ok("library/set", { gameId: ksp, rating: 6 });
+    await ok("library/set", { gameId: ksp, rating: 8 });
+    await ok("library/set", { gameId: ksp, rating: 9 });
+
+    const { days } = await feed();
+    expect(days).toHaveLength(1);
+    const [day] = days;
+    expect(day?.minutes).toBe(130);
+    const items = day?.items ?? [];
+    expect(items.filter((item) => item.kind === "rated")).toMatchObject([{ rating: 9 }]);
+    expect(items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: "played", minutes: 130, provider: "steam" }),
+        expect.objectContaining({ kind: "added", status: "playing" }),
+        expect.objectContaining({ kind: "added", status: "completed" }),
+        expect.objectContaining({ kind: "playthroughStart", number: 1 }),
+      ]),
+    );
+  });
+
+  it("puts a day's trophies of one game in one line, platinum apart, and years back", async () => {
+    const psn = addConnection("psn");
+    const gta = addGame("Grand Theft Auto V");
+    await setStatus(gta, "completed");
+    const external = importGame(psn, gta, 0);
+    earn(psn, external, "NPWR2", [
+      { id: "1", at: "2026-07-12T10:00:00Z" },
+      { id: "2", at: "2026-07-12T11:00:00Z" },
+      { id: "3", at: "2026-07-12T12:00:00Z", type: "platinum" },
+      { id: "4", at: "2018-01-05T12:00:00Z" },
+      { id: "5", at: null },
+    ]);
+
+    const first = await feed();
+    const july = first.days.find((day) => day.date === "2026-07-12");
+    expect(kinds(july)).toEqual(["platinum", "achievements"]);
+    const group = july?.items[1] as Extract<FeedItem, { kind: "achievements" }>;
+    expect(group.items.map(({ name }) => name)).toEqual(["Trophy 2", "Trophy 1"]);
+    expect(first.days.map(({ date }) => date)).toEqual([TODAY, "2026-07-12", "2018-01-05"]);
+    expect(first.nextBefore).toBeNull();
+
+    const russian = await ok<{ days: FeedDay[] }>(`diary?language=ru&gameId=${gta}`);
+    const platinum = russian.days[1]?.items[0] as Extract<FeedItem, { kind: "platinum" }>;
+    expect(platinum.item.name).toBe("\u0422\u0440\u043e\u0444\u0435\u0439 3");
+  });
+
+  it("pages by days with something in them", async () => {
+    const psn = addConnection("psn");
+    const gta = addGame("Grand Theft Auto V");
+    await setStatus(gta, "want");
+    const external = importGame(psn, gta, 0);
+    const trophies = Array.from({ length: 25 }, (_, i) => ({
+      id: String(i),
+      at: new Date(Date.UTC(2025, 0, 1 + i * 3, 12)).toISOString(),
+    }));
+    earn(psn, external, "NPWR3", trophies);
+
+    const first = await feed();
+    expect(first.days).toHaveLength(20);
+    expect(first.nextBefore).toBe(first.days.at(-1)?.date);
+    const second = await feed(`&before=${first.nextBefore ?? ""}`);
+    expect(second.days).toHaveLength(6);
+    expect(second.nextBefore).toBeNull();
+    const all = [...first.days, ...second.days].map(({ date }) => date);
+    expect(new Set(all).size).toBe(all.length);
+  });
+
+  it("measures each service's play from its own last sync before the page", async () => {
+    const steam = addConnection("steam");
+    const psn = addConnection("psn");
+    const gta = addGame("Grand Theft Auto V");
+    await setStatus(gta, "completed");
+    const onSteam = importGame(steam, gta, 160);
+    const onPsn = importGame(psn, gta, 30);
+    // A trophy on each of 45 days fills two pages of the feed.
+    const day = (back: number) =>
+      new Date(Date.parse(`${TODAY}T12:00:00Z`) - back * 86_400_000).toISOString().slice(0, 10);
+    earn(
+      psn,
+      onPsn,
+      "NPWR4",
+      Array.from({ length: 45 }, (_, back) => ({ id: String(back), at: `${day(back)}T12:00:00Z` })),
+    );
+    // PlayStation last synced long before Steam did; both report on day 30.
+    snapshot(psn, onPsn, "2026-08-01", 0);
+    snapshot(steam, onSteam, "2026-09-01", 100);
+    snapshot(psn, onPsn, day(30), 30);
+    snapshot(steam, onSteam, day(30), 160);
+
+    const first = await feed();
+    const second = await feed(`&before=${first.nextBefore ?? ""}`);
+    const played = second.days
+      .find(({ date }) => date === day(30))
+      ?.items.filter((item) => item.kind === "played");
+    expect(played).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ provider: "steam", minutes: 60 }),
+        expect.objectContaining({ provider: "psn", minutes: 30 }),
+      ]),
+    );
+  });
+
+  it("shows a playthrough's start and end on their own days, with how long it took", async () => {
+    const dredge = addGame("Dredge");
+    await setStatus(dredge, "want");
+    await ok("playthroughs/add", {
+      gameId: dredge,
+      platform: "win",
+      startedOn: "2024-03-02",
+      finishedOn: "2024-03-19",
+      result: "completed",
+      note: "",
+    });
+    const { days } = await feed(`&gameId=${dredge}`);
+    expect(days.find((day) => day.date === "2024-03-19")?.items).toMatchObject([
+      { kind: "playthroughEnd", number: 1, days: 18, result: "completed" },
+    ]);
+    expect(days.find((day) => day.date === "2024-03-02")?.items).toMatchObject([
+      { kind: "playthroughStart", platformName: "PC (Microsoft Windows)" },
+    ]);
+  });
+
+  it("folds many games marked at once into one line, and leaves a few as they are", async () => {
+    const many = Array.from({ length: 7 }, (_, i) => addGame(`Game ${String(i)}`));
+    const few = Array.from({ length: 5 }, (_, i) => addGame(`Other ${String(i)}`));
+    for (const gameId of [...many, ...few]) await setStatus(gameId, "want");
+    await ok("library/bulk/status", { selection: { ids: many }, status: "completed" });
+    await ok("library/bulk/status", { selection: { ids: few }, status: "dropped" });
+
+    const [today] = (await feed()).days;
+    const items = today?.items ?? [];
+    const folded = items.filter((item) => item.kind === "many");
+    expect(folded.map((item) => item.status)).toEqual(["completed"]);
+    expect(folded[0]?.games.map(({ name }) => name).sort()).toEqual(
+      many.map((_, i) => `Game ${String(i)}`),
+    );
+    expect(
+      items.filter((item) => item.kind === "status" && item.status === "dropped"),
+    ).toHaveLength(5);
+  });
+
+  it("is empty for someone with nothing yet", async () => {
+    expect(await feed()).toEqual({ days: [], nextBefore: null });
+  });
+});

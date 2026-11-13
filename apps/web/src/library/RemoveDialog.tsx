@@ -36,6 +36,7 @@ export function RemoveDialog({
     >
       <MutedText>{t("library.removeHint")}</MutedText>
       {imported ? <MutedText>{t("library.removeImported")}</MutedText> : null}
+      {imported ? <MutedText>{t("library.removeTrophies")}</MutedText> : null}
       <PanelMessage>{failed ? t("library.notSaved") : null}</PanelMessage>
       <DialogActions>
         <Button variant="danger" busy={busy} onClick={onConfirm}>

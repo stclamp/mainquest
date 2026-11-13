@@ -21,11 +21,15 @@
   gap: var(--space-8) var(--space-32);
 }
 
+/* The page's tab above already names the section; the heading stays for screen readers. */
 .title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
   margin: 0;
-  color: var(--text-2);
-  font-size: var(--font-15);
-  font-weight: var(--weight-semibold);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .count,
@@ -46,13 +50,14 @@
   gap: var(--space-4) var(--space-24);
 }
 
+/* Under the page's own tabs, so it stays smaller than they are. */
 .tab {
   min-height: 44px;
   padding: 0;
   border: 0;
   background: none;
   color: var(--text-3);
-  font-size: var(--font-22);
+  font-size: var(--font-15);
   font-weight: var(--weight-medium);
   text-align: left;
   transition: color var(--transition);
@@ -69,7 +74,7 @@
 
 .tabCount {
   margin-left: var(--space-8);
-  font-size: var(--font-15);
+  font-size: var(--font-13);
 }
 
 .track {
@@ -407,10 +412,6 @@
   .rareRow {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
-  }
-
-  .tab {
-    font-size: var(--font-18);
   }
 
   .layout {

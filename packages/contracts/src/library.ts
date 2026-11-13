@@ -25,7 +25,10 @@ const entry = z.object({
   note: z.string(),
   addedAt: timestamp,
   updatedAt: timestamp,
-  /** Set for a game that came from an import, at 0 minutes too. */
+  /**
+   * Set for a game that came from an import, at 0 minutes too, and for one with minutes in the
+   * person's own notes.
+   */
   playtime: z
     .object({
       minutes: z.number().int().nonnegative(),
@@ -37,6 +40,11 @@ const entry = z.object({
           minutes: z.number().int().nonnegative(),
         }),
       ),
+      /**
+       * No hours came from an import, so these are the sum of the person's own notes. A game
+       * imported at zero minutes keeps its services in `bySource`.
+       */
+      fromDiary: z.boolean(),
     })
     .nullable(),
   /**

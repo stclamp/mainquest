@@ -1,6 +1,7 @@
 import { adminContract, authContract } from "./auth.js";
 import { catalogContract } from "./catalog.js";
 import { connectionsContract } from "./connections.js";
+import { diaryContract, playthroughContract } from "./diary.js";
 import { libraryContract } from "./library.js";
 import { systemContract } from "./system.js";
 
@@ -71,6 +72,21 @@ export type {
   RecentGame,
 } from "./connections.js";
 
+export {
+  DAY_MINUTES,
+  DIARY_TEXT_MAX_LENGTH,
+  diaryAddInput,
+  diaryFeedInput,
+  diaryUpdateInput,
+  FEED_FOLD_OVER,
+  FEED_PAGE_DAYS,
+  PLAYTHROUGH_NOTE_MAX_LENGTH,
+  playthroughAddInput,
+  playthroughResultSchema,
+  playthroughUpdateInput,
+} from "./diary.js";
+export type { DiaryNote, FeedDay, FeedItem, Playthrough, PlaythroughResult } from "./diary.js";
+
 export { FAILED_JOBS_LIMIT, jobPayloads, jobTypeSchema } from "./jobs.js";
 export type { FailedJobItem, JobPayload, JobType } from "./jobs.js";
 
@@ -79,6 +95,8 @@ export const contract = {
   auth: authContract,
   catalog: catalogContract,
   connections: connectionsContract,
+  diary: diaryContract,
   library: libraryContract,
+  playthrough: playthroughContract,
   system: systemContract,
 };

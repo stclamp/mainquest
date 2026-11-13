@@ -104,7 +104,7 @@ async function open(prepare: (api: Api) => void) {
   api.catalog.game.mockResolvedValue(GAME);
   api.library.entry.mockResolvedValue(ENTRY);
   prepare(api);
-  const history = createMemoryHistory({ initialEntries: ["/games/1"] });
+  const history = createMemoryHistory({ initialEntries: ["/games/1?tab=achievements"] });
   const queryClient = new QueryClient();
   const router = createAppRouter({ api, queryClient }, history);
   await act(() => router.load());

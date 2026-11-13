@@ -12,6 +12,7 @@ import {
   findEntry,
   findSpotlight,
   getUserSetting,
+  inTransaction,
   insertEntry,
   insertEntryIfMissing,
   listEntries,
@@ -26,6 +27,7 @@ import type { EntryChange } from "@mainquest/domain";
 import { imageUrl } from "../catalog/service.js";
 import type { Catalog } from "../catalog/service.js";
 import type { ImportRecords } from "../connections/imports.js";
+import type { Diary } from "../diary/service.js";
 
 const encodeCursor = (position: EntryPosition) =>
   Buffer.from(JSON.stringify([position.value, position.id])).toString("base64url");
@@ -66,11 +68,55 @@ const toSelection = (selection: LibrarySelection): EntrySelection =>
 
 type ListOptions = Omit<EntryListOptions, "after"> & { cursor?: string | undefined };
 
-export function createLibrary(db: Db, catalog: Pick<Catalog, "hasGame">, imports: ImportRecords) {
-  const playtimeOf = (userId: string, gameId: string): Playtime =>
-    imports.gamePlaytime(userId, gameId) ?? null;
+type DiaryHooks = Pick<
+  Diary,
+  "onAdded" | "onStatusChanged" | "onRated" | "onImported" | "noteMinutes"
+>;
+
+export function createLibrary(
+  db: Db,
+  catalog: Pick<Catalog, "hasGame">,
+  imports: ImportRecords,
+  diary: DiaryHooks,
+) {
+  /** Imported hours, or else the minutes of the person's own notes: the two never add up. */
+  const playtimeOf = (userId: string, gameId: string): Playtime => {
+    const imported = imports.gamePlaytime(userId, gameId);
+    if (imported && imported.minutes > 0) return { ...imported, fromDiary: false };
+    const noted = diary.noteMinutes(userId, [gameId]).get(gameId);
+    // The services stay listed at their zero minutes: the game is still an imported one.
+    if (noted !== undefined) {
+      return { minutes: noted, since: null, bySource: imported?.bySource ?? [], fromDiary: true };
+    }
+    return imported ? { ...imported, fromDiary: false } : null;
+  };
   const entryOf = (userId: string, row: EntryRow) =>
     toEntry(row, playtimeOf(userId, row.gameId), imports.gameTrophies(userId, row.gameId));
+
+  function setEntry(userId: string, gameId: string, change: EntryChange) {
+    const current = findEntry(db, userId, gameId);
+    if (!current && !catalog.hasGame(gameId)) return "game-not-found" as const;
+
+    const next = applyEntryChange(current, change);
+    if (!next) return "nothing-to-change" as const;
+    if (!current) {
+      const added = insertEntry(db, userId, gameId, next, new Date());
+      imports.onAdded(userId, gameId);
+      diary.onAdded(userId, gameId, next.status);
+      if (next.rating !== null) diary.onRated(userId, gameId, next.rating);
+      return entryOf(userId, added);
+    }
+
+    // Choosing what is already set changes nothing, so the game keeps its place in the
+    // recently changed order.
+    if (next.status === current.status && next.rating === current.rating) {
+      return entryOf(userId, current);
+    }
+    const updated = updateEntry(db, userId, gameId, next, new Date());
+    if (next.status !== current.status) diary.onStatusChanged(userId, gameId, next.status);
+    if (next.rating !== current.rating) diary.onRated(userId, gameId, next.rating);
+    return entryOf(userId, updated);
+  }
 
   return {
     /** Answers `undefined` for a cursor this server could not have issued. */
@@ -82,10 +128,9 @@ export function createLibrary(db: Db, catalog: Pick<Catalog, "hasGame">, imports
       const rows = listEntries(db, userId, { ...options, after, limit: limit + 1 });
       const page = rows.slice(0, limit);
       const last = page.at(-1);
-      const minutes = imports.minutesByGame(
-        userId,
-        page.map(({ gameId }) => gameId),
-      );
+      const gameIds = page.map(({ gameId }) => gameId);
+      const minutes = imports.minutesByGame(userId, gameIds);
+      const noted = diary.noteMinutes(userId, gameIds);
       const items: LibraryItem[] = page.map((row) => ({
         gameId: row.gameId,
         name: row.name,
@@ -93,8 +138,12 @@ export function createLibrary(db: Db, catalog: Pick<Catalog, "hasGame">, imports
         coverUrl: imageUrl("covers", row.coverImageId),
         status: row.status,
         rating: row.rating,
-        // Never played says nothing worth showing, the same as not imported.
-        minutes: (minutes.get(row.gameId) ?? 0) > 0 ? (minutes.get(row.gameId) ?? null) : null,
+        // Never played says nothing worth showing, the same as not imported. Without imported
+        // hours, the person's own notes count.
+        minutes:
+          (minutes.get(row.gameId) ?? 0) > 0
+            ? (minutes.get(row.gameId) ?? null)
+            : (noted.get(row.gameId) ?? null),
         imported: minutes.has(row.gameId),
       }));
 
@@ -152,23 +201,8 @@ export function createLibrary(db: Db, catalog: Pick<Catalog, "hasGame">, imports
     },
 
     set(userId: string, gameId: string, change: EntryChange) {
-      const current = findEntry(db, userId, gameId);
-      if (!current && !catalog.hasGame(gameId)) return "game-not-found" as const;
-
-      const next = applyEntryChange(current, change);
-      if (!next) return "nothing-to-change" as const;
-      if (!current) {
-        const added = insertEntry(db, userId, gameId, next, new Date());
-        imports.onAdded(userId, gameId);
-        return entryOf(userId, added);
-      }
-
-      // Choosing what is already set changes nothing, so the game keeps its place in the
-      // recently changed order.
-      if (next.status === current.status && next.rating === current.rating) {
-        return entryOf(userId, current);
-      }
-      return entryOf(userId, updateEntry(db, userId, gameId, next, new Date()));
+      // The status and what follows from it in the diary are written together or not at all.
+      return inTransaction(db, () => setEntry(userId, gameId, change));
     },
 
     /** Answers `undefined` if the game isn't in the collection. */
@@ -189,7 +223,17 @@ export function createLibrary(db: Db, catalog: Pick<Catalog, "hasGame">, imports
       selection: LibrarySelection,
       status: Exclude<LibraryStatus, "unsorted">,
     ): number {
-      return updateSelectedStatus(db, userId, toSelection(selection), status, new Date());
+      return inTransaction(db, () => {
+        const changed = updateSelectedStatus(
+          db,
+          userId,
+          toSelection(selection),
+          status,
+          new Date(),
+        );
+        for (const gameId of changed) diary.onStatusChanged(userId, gameId, status);
+        return changed.length;
+      });
     },
 
     /** Answers with how many games left the collection. */
@@ -199,9 +243,17 @@ export function createLibrary(db: Db, catalog: Pick<Catalog, "hasGame">, imports
       return removed.length;
     },
 
-    /** Files an imported game as unsorted, or leaves it as it is if it is there already. */
-    addImported(userId: string, gameId: string): void {
-      insertEntryIfMissing(db, userId, gameId, new Date());
+    /**
+     * Files an imported game as unsorted, or leaves it as it is if it is there already. Answers
+     * whether the game is new to the collection.
+     */
+    addImported(userId: string, gameId: string): boolean {
+      return insertEntryIfMissing(db, userId, gameId, new Date());
+    },
+
+    /** New games from an import go to the diary as one line, however many there are. */
+    countImported(userId: string, provider: "steam" | "psn", added: number): void {
+      if (added > 0) diary.onImported(userId, provider, added);
     },
   };
 }

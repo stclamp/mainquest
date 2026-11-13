@@ -4,7 +4,7 @@ import { createDb, openSqlite } from "./client.js";
 import type { Db } from "./client.js";
 import { defaultMigrationsFolder, runMigrations } from "./migrate.js";
 
-export { createDb, openSqlite } from "./client.js";
+export { createDb, inTransaction, openSqlite } from "./client.js";
 export type { Db } from "./client.js";
 export { runMigrations } from "./migrate.js";
 export {
@@ -17,6 +17,7 @@ export {
 export {
   account,
   achievement,
+  activity,
   achievementEarned,
   achievementGroup,
   achievementList,
@@ -25,12 +26,14 @@ export {
   authLink,
   connection,
   CONNECTION_STATUSES,
+  diaryEntry,
   game,
   gameExternalId,
   importItem,
   instanceSetting,
   job,
   libraryEntry,
+  playthrough,
   playtimeSnapshot,
   providerUsage,
   session,
@@ -191,3 +194,36 @@ export type {
   NewAchievementGroup,
   SetToLoad,
 } from "./achievements.js";
+export {
+  addImportedCount,
+  changeDiaryEntry,
+  changePlaythrough,
+  findDiaryEntry,
+  findEntryRef,
+  findFeedStart,
+  findPlaythrough,
+  insertActivity,
+  insertDiaryEntry,
+  insertPlaythrough,
+  listFeedActivity,
+  listFeedEarned,
+  listFeedNotes,
+  listFeedPlaythroughs,
+  listFeedSnapshots,
+  listGamesPlaythroughs,
+  listPlaythroughs,
+  noteMinutes,
+  removeDiaryEntry,
+  removePlaythrough,
+  replaceDayRating,
+  sumNoteMinutes,
+} from "./diary.js";
+export type {
+  ActivityKind,
+  DiaryEntryRow,
+  DiaryFields,
+  FeedRange,
+  PlaythroughFields,
+  PlaythroughResultValue,
+  PlaythroughRow,
+} from "./diary.js";

@@ -110,7 +110,7 @@ interface ConnectionsOptions {
     Catalog,
     "hasGame" | "isConfigured" | "knownExternalIds" | "matchExternalIds" | "matchTitle"
   >;
-  library: Pick<Library, "addImported">;
+  library: Pick<Library, "addImported" | "countImported">;
   jobs: Pick<Jobs, "enqueue">;
   avatars: AvatarStore;
   fetch: Fetch;
@@ -637,20 +637,35 @@ export function createConnections({
     jobs.enqueue("library.covers", { userId }, { userId, dedupeKey: `covers:${userId}` });
   }
 
+  /** Counts the games new to the collection, and tells the diary once for the whole portion. */
   async function matchPortion(
+    portion: { userId: string; connectionId: string; runId: string; itemIds: string[] },
+    job: JobContext,
+  ): Promise<void> {
+    const provider = findConnection(db, portion.userId, portion.connectionId)?.provider;
+    if (provider === undefined) return;
+    const tally = { added: 0 };
+    try {
+      await matchItems(portion, provider, tally, job);
+    } finally {
+      library.countImported(portion.userId, provider, tally.added);
+    }
+  }
+
+  async function matchItems(
     {
       userId,
       connectionId,
       runId,
       itemIds,
     }: { userId: string; connectionId: string; runId: string; itemIds: string[] },
+    provider: ConnectionProvider,
+    tally: { added: number },
     job: JobContext,
   ): Promise<void> {
     // Checked again after every wait on IGDB: a disconnect meanwhile ends the run's writes.
     const live = () => isRunLive(db, userId, connectionId, runId);
     if (!live()) return;
-    const provider = findConnection(db, userId, connectionId)?.provider;
-    if (provider === undefined) return;
     const byStore = MATCHED_BY_STORE[provider];
     const pending = listPendingItems(db, userId, connectionId, itemIds).map((item) => ({
       ...item,
@@ -659,7 +674,7 @@ export function createConnections({
     const storeIds = pending.flatMap(({ storeId: id }) => id ?? []);
     const bind = (itemId: string, gameId: string, by: MatchedBy) => {
       if (!live()) return;
-      library.addImported(userId, gameId);
+      if (library.addImported(userId, gameId)) tally.added += 1;
       setItemMatched(db, userId, itemId, gameId, by);
     };
 

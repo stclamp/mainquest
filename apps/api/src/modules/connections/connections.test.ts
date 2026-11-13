@@ -428,6 +428,12 @@ describe("the import", () => {
       expect.objectContaining({ name: "Portal 2", status: "unsorted", minutes: 1860 }),
       expect.objectContaining({ name: "The Witcher 3: Wild Hunt", minutes: null }),
     ]);
+    // The new games make one line of the diary, not one line each.
+    const diary = await server.request("/api/diary?language=en", { cookie });
+    const { days } = (await diary.json()) as { days: { items: { kind: string }[] }[] };
+    expect(days.flatMap((day) => day.items)).toEqual([
+      { kind: "imported", provider: "steam", count: 3 },
+    ]);
   });
 
   it("counts two Steam editions of one game as one game", async () => {
@@ -546,6 +552,14 @@ describe("the import", () => {
       .get();
     expect(entry).toMatchObject({ status: "completed", rating: 9, updatedAt });
     expect((await libraryItems()).find(({ name }) => name === "Portal 2")?.minutes).toBe(1860);
+    // A game already in the collection is not new from the import.
+    const diary = await server.request("/api/diary?language=en", { cookie });
+    const { days } = (await diary.json()) as {
+      days: { items: { kind: string; count?: number }[] }[];
+    };
+    expect(days.flatMap((day) => day.items).find((item) => item.kind === "imported")?.count).toBe(
+      2,
+    );
   });
 
   it("leaves games unmatched for the next sync when IGDB is down", async () => {
