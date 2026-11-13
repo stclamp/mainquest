@@ -44,6 +44,9 @@ The image is built for `linux/amd64` and `linux/arm64`. Tags:
 sessions use secure cookies only when it starts with `https`. Changing `APP_SECRET` signs everyone
 out.
 
+Behind Cloudflare, turn off automatic Web Analytics for the site: its script is blocked by the page's
+Content Security Policy and only leaves an error in the browser console.
+
 ## API keys
 
 The setup wizard asks for these after the admin account, and both can be skipped and added later
