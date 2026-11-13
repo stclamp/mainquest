@@ -12,6 +12,7 @@ import {
   TextButton,
 } from "@mainquest/ui";
 import type { DiaryIcon } from "@mainquest/ui";
+import { trophySetPlatforms } from "@mainquest/domain";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
@@ -35,11 +36,11 @@ const CONSOLES: Record<string, string> = {
   PS4: "PlayStation 4",
   PS3: "PlayStation 3",
   PSVITA: "PlayStation Vita",
+  PSPC: "PC",
 };
 const consoleName = (platform: string) =>
-  platform
-    .split(",")
-    .map((name) => CONSOLES[name.trim().toUpperCase()] ?? name.trim())
+  trophySetPlatforms(platform)
+    .map((name) => CONSOLES[name] ?? name)
     .join(", ");
 
 /**

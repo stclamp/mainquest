@@ -143,6 +143,11 @@ describe("defaultPlatform", () => {
     expect(defaultPlatform([{ provider: "psn", platform: "PS4" }])).toBe("ps4--1");
   });
 
+  it("takes the console of a set shared with the PC version, and the PC for a PC-only set", () => {
+    expect(defaultPlatform([{ provider: "psn", platform: "PS5,PSPC" }])).toBe("ps5");
+    expect(defaultPlatform([{ provider: "psn", platform: "PSPC" }])).toBe("win");
+  });
+
   it("is empty for a game from both, from neither, or a set of two consoles", () => {
     expect(
       defaultPlatform([{ provider: "steam" }, { provider: "psn", platform: "PS5" }]),

@@ -1,4 +1,5 @@
 import type { LibraryStatus } from "./library.js";
+import { trophySetPlatforms } from "./psn.js";
 
 export type PlaythroughResult = "playing" | "completed" | "dropped";
 
@@ -120,8 +121,8 @@ export function defaultPlatform(sources: PlaySource[]): string | null {
     sources.flatMap(({ provider, platform }) => {
       if (provider === "steam") return ["win"];
       // A set shared by two consoles names both, as in "PS4,PS5".
-      return (platform ?? "").split(",").flatMap((name) => {
-        const slug = PSN_PLATFORMS[name.trim().toUpperCase()];
+      return trophySetPlatforms(platform ?? "").flatMap((name) => {
+        const slug = PSN_PLATFORMS[name];
         return slug === undefined ? [] : [slug];
       });
     }),
