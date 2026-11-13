@@ -121,6 +121,10 @@ export const game = sqliteTable(
     genres: text({ mode: "json" }).$type<string[]>().notNull(),
     platforms: text({ mode: "json" }).$type<GamePlatform[]>().notNull(),
     summary: text(),
+    // IGDB has its text in English only. Empty when the store has no Russian one.
+    summaryRu: text("summary_ru"),
+    // Set once the store has been asked, so a game without a translation isn't asked again.
+    summaryRuCheckedAt: integer("summary_ru_checked_at", { mode: "timestamp_ms" }),
     igdbUrl: text("igdb_url").notNull(),
     coverImageId: text("cover_image_id"),
     backgroundImageId: text("background_image_id"),

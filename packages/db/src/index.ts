@@ -39,6 +39,7 @@ export {
 } from "./schema.js";
 export type { GamePlatform } from "./schema.js";
 export {
+  findExternalId,
   findGame,
   findGames,
   findGamesByExternalIds,
@@ -47,6 +48,7 @@ export {
   isLogoKnown,
   linkExternalId,
   saveIgdbGames,
+  saveSummaryRu,
 } from "./games.js";
 export type { NewIgdbGame } from "./games.js";
 export {

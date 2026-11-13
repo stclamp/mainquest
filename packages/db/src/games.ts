@@ -1,5 +1,5 @@
 import { randomUUIDv7 } from "node:crypto";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "./client.js";
 import { game, gameExternalId } from "./schema.js";
 
@@ -105,4 +105,29 @@ export function findGamesByExternalIds(
 /** Records that a store sells `gameId` under `externalId`. A link that exists stays as it is. */
 export function linkExternalId(db: Db, gameId: string, provider: Provider, externalId: string) {
   db.insert(gameExternalId).values({ gameId, provider, externalId }).onConflictDoNothing().run();
+}
+
+/**
+ * The store ID a game is sold under, if this server has learned it. Editions bring IDs of
+ * their own, so of several the lowest number wins: usually the first release.
+ */
+export function findExternalId(db: Db, gameId: string, provider: Provider): string | undefined {
+  return (
+    db
+      .select({ externalId: gameExternalId.externalId })
+      .from(gameExternalId)
+      .where(and(eq(gameExternalId.gameId, gameId), eq(gameExternalId.provider, provider)))
+      // Shorter first compares numbers kept as text by their value.
+      .orderBy(sql`length(${gameExternalId.externalId})`, gameExternalId.externalId)
+      .limit(1)
+      .get()?.externalId
+  );
+}
+
+/** Keeps the store's Russian text, or `null` when it has none, and notes that it was asked. */
+export function saveSummaryRu(db: Db, gameId: string, summaryRu: string | null, checkedAt: Date) {
+  db.update(game)
+    .set({ summaryRu, summaryRuCheckedAt: checkedAt })
+    .where(eq(game.id, gameId))
+    .run();
 }

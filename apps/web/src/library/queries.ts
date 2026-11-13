@@ -90,11 +90,14 @@ export function entryOptions(api: ApiClient, gameId: string) {
   });
 }
 
-export function gameOptions(api: ApiClient, gameId: string) {
+export function gameOptions(api: ApiClient, gameId: string, language: "en" | "ru") {
   return queryOptions({
-    queryKey: ["catalog", "game", gameId],
-    queryFn: () => api.catalog.game({ gameId }),
+    queryKey: ["catalog", "game", gameId, language],
+    queryFn: () => api.catalog.game({ gameId, language }),
     retry: false,
+    // A change of language swaps the text in place instead of blanking the page while it loads.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2] === gameId ? previous : undefined,
   });
 }
 
