@@ -187,6 +187,7 @@ export function saveOwnedGames(
   runId: string,
   games: OwnedGame[],
   date: string,
+  takenAt: Date,
 ): string[] {
   return db.transaction((tx) => {
     // A late answer for a run that was replaced or disconnected meanwhile writes nothing.
@@ -212,15 +213,17 @@ export function saveOwnedGames(
         })
         .run();
       if (!hasPlaytime) continue;
+      const snapshot = { minutes: owned.minutes, takenAt, lastPlayedAt: owned.lastPlayedAt };
       tx.insert(playtimeSnapshot)
-        .values({ connectionId, externalId: owned.externalId, date, minutes: owned.minutes })
+        .values({ connectionId, externalId: owned.externalId, date, ...snapshot })
         .onConflictDoUpdate({
+          // The same sync run again, never another sync: those each keep a row of their own.
           target: [
             playtimeSnapshot.connectionId,
             playtimeSnapshot.externalId,
-            playtimeSnapshot.date,
+            playtimeSnapshot.takenAt,
           ],
-          set: { minutes: owned.minutes },
+          set: snapshot,
         })
         .run();
     }

@@ -8,6 +8,7 @@ import {
   importItem,
   playtimeSnapshot,
 } from "@mainquest/db";
+import { eq } from "drizzle-orm";
 import type { FeedDay, FeedItem, Playthrough } from "@mainquest/contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createTestServer } from "../../test-server.js";
@@ -366,10 +367,17 @@ describe("notes", () => {
 });
 
 describe("the feed", () => {
+  /** A sync at noon, which tells of its own day. */
   function snapshot(connectionId: string, external: string, date: string, minutes: number) {
     server.db
       .insert(playtimeSnapshot)
-      .values({ connectionId, externalId: external, date, minutes })
+      .values({
+        connectionId,
+        externalId: external,
+        date,
+        minutes,
+        takenAt: new Date(`${date}T12:00:00Z`),
+      })
       .run();
   }
 
@@ -498,6 +506,144 @@ describe("the feed", () => {
     expect(second.nextBefore).toBeNull();
     const all = [...first.days, ...second.days].map(({ date }) => date);
     expect(new Set(all).size).toBe(all.length);
+  });
+
+  it("files a night's session under the evening it was played", async () => {
+    clock = new Date("2026-11-13T12:00:00Z");
+    const psn = addConnection("psn");
+    const ragnarok = addGame("God of War Ragnar\u00f6k");
+    await setStatus(ragnarok, "playing");
+    const external = importGame(psn, ragnarok, 2639);
+    // Snapshots without a start of their own, as on a server that ran the older version.
+    snapshot(psn, external, "2026-11-11", 2320);
+    snapshot(psn, external, "2026-11-13", 2639);
+    server.db
+      .update(importItem)
+      .set({ lastPlayedAt: new Date("2026-11-12T22:23:49Z") })
+      .where(eq(importItem.externalId, external))
+      .run();
+    // The server's day is UTC here; in Kyiv the session ended at 00:23 on the 13th.
+    await ok("connections/time-zone", { timeZone: "Europe/Kyiv" });
+
+    const { days } = await feed(`&gameId=${ragnarok}`);
+    expect(days.find(({ date }) => date === "2026-11-12")?.items).toEqual([
+      expect.objectContaining({ kind: "played", minutes: 319 }),
+    ]);
+    expect(days.find(({ date }) => date === "2026-11-13")?.items.map((i) => i.kind)).not.toContain(
+      "played",
+    );
+  });
+
+  it("keeps an evening in place when the first night after an upgrade follows old snapshots", async () => {
+    const psn = addConnection("psn");
+    const ragnarok = addGame("God of War Ragnar\u00f6k");
+    await setStatus(ragnarok, "playing");
+    const external = importGame(psn, ragnarok, 2700);
+    await ok("connections/time-zone", { timeZone: "Europe/Kyiv" });
+    // Two snapshots as the upgrade leaves them: the morning of their day, no start of their own.
+    for (const [date, minutes] of [
+      ["2026-11-11", 2320],
+      ["2026-11-13", 2639],
+    ] as const) {
+      server.db
+        .insert(playtimeSnapshot)
+        .values({
+          connectionId: psn,
+          externalId: external,
+          date,
+          minutes,
+          takenAt: new Date(`${date}T03:00:00Z`),
+        })
+        .run();
+    }
+    // The next night's sync, after another evening of play on the 13th.
+    clock = new Date("2026-11-14T12:00:00Z");
+    server.db
+      .insert(playtimeSnapshot)
+      .values({
+        connectionId: psn,
+        externalId: external,
+        date: "2026-11-13",
+        minutes: 2700,
+        takenAt: new Date("2026-11-14T02:00:05Z"),
+        lastPlayedAt: new Date("2026-11-13T20:10:00Z"),
+      })
+      .run();
+
+    const { days } = await feed(`&gameId=${ragnarok}`);
+    const played = (date: string) =>
+      days.find((day) => day.date === date)?.items.find((item) => item.kind === "played");
+    expect(played("2026-11-12")).toMatchObject({ minutes: 319 });
+    expect(played("2026-11-13")).toMatchObject({ minutes: 61 });
+  });
+
+  it("files play from a night sync without a last start under the day it tells of", async () => {
+    const steam = addConnection("steam");
+    const rdr = addGame("Red Dead Redemption 2");
+    await setStatus(rdr, "playing");
+    const external = importGame(steam, rdr, 160);
+    // Filed as a sync files them: a morning snapshot under the evening before.
+    for (const [date, minutes, takenAt] of [
+      ["2026-11-11", 100, "2026-11-12T04:00:05Z"],
+      ["2026-11-12", 160, "2026-11-13T04:00:05Z"],
+    ] as const) {
+      server.db
+        .insert(playtimeSnapshot)
+        .values({
+          connectionId: steam,
+          externalId: external,
+          date,
+          minutes,
+          takenAt: new Date(takenAt),
+        })
+        .run();
+    }
+    const { days } = await feed(`&gameId=${rdr}`);
+    expect(days.find(({ date }) => date === "2026-11-12")?.items).toEqual([
+      expect.objectContaining({ kind: "played", minutes: 60 }),
+    ]);
+  });
+
+  it("keeps play of a long gap that ends past the page it belongs to", async () => {
+    const psn = addConnection("psn");
+    const gta = addGame("Grand Theft Auto V");
+    await setStatus(gta, "want");
+    const external = importGame(psn, gta, 0);
+    const day = (back: number) =>
+      new Date(Date.parse(`${TODAY}T12:00:00Z`) - back * 86_400_000).toISOString().slice(0, 10);
+    earn(
+      psn,
+      external,
+      "NPWR6",
+      Array.from({ length: 45 }, (_, back) => ({ id: String(back), at: `${day(back)}T12:00:00Z` })),
+    );
+    // No sync for 25 days, and the game was last started on a day of the second page.
+    server.db
+      .insert(playtimeSnapshot)
+      .values([
+        {
+          connectionId: psn,
+          externalId: external,
+          date: day(30),
+          minutes: 100,
+          takenAt: new Date(`${day(29)}T04:00:00Z`),
+        },
+        {
+          connectionId: psn,
+          externalId: external,
+          date: day(5),
+          minutes: 400,
+          takenAt: new Date(`${day(4)}T04:00:00Z`),
+          lastPlayedAt: new Date(`${day(25)}T20:00:00Z`),
+        },
+      ])
+      .run();
+
+    const first = await feed();
+    const second = await feed(`&before=${first.nextBefore ?? ""}`);
+    expect(second.days.find(({ date }) => date === day(25))?.items).toEqual(
+      expect.arrayContaining([expect.objectContaining({ kind: "played", minutes: 300 })]),
+    );
   });
 
   it("measures each service's play from its own last sync before the page", async () => {

@@ -757,12 +757,51 @@ describe("snapshots", () => {
     ]);
   });
 
+  it("keep when they were taken and when the game was last started", async () => {
+    const lastPlayed = new Date("2026-11-09T21:40:00Z");
+    steam.owned[STEAM_ID] = [owned(620, "Portal 2", 1900, lastPlayed)];
+    await connect(STEAM_ID);
+    await runJobs();
+
+    expect(snapshots()).toEqual([
+      expect.objectContaining({ takenAt: clock, lastPlayedAt: lastPlayed }),
+    ]);
+  });
+
   it("dates them by the person's day, not the server's", async () => {
-    clock = new Date("2026-11-10T23:30:00Z");
+    // Half past noon in Kyiv, still morning on the server's clock.
+    clock = new Date("2026-11-11T10:30:00Z");
     await connect(STEAM_ID, cookie, "Europe/Kyiv");
     await runJobs();
 
     expect(snapshots()[0]?.date).toBe("2026-11-11");
+  });
+
+  it("files a morning sync under the evening before", async () => {
+    clock = new Date("2026-11-11T04:00:05Z");
+    await connect(STEAM_ID);
+    await runJobs();
+
+    expect(snapshots()[0]?.date).toBe("2026-11-10");
+  });
+
+  it.each([
+    ["in the morning", "2026-11-11T09:00:00Z", "2026-11-10"],
+    ["in the afternoon", "2026-11-11T13:00:00Z", "2026-11-11"],
+  ])("keeps the night's snapshot when a sync by hand follows %s", async (_, then, day) => {
+    clock = new Date("2026-11-11T04:00:05Z");
+    steam.owned[STEAM_ID] = [owned(620, "Portal 2", 1900)];
+    await connect(STEAM_ID);
+    await runJobs();
+    clock = new Date(then);
+    steam.owned[STEAM_ID] = [owned(620, "Portal 2", 1960)];
+    await sync(await connectionId());
+    await runJobs();
+
+    expect(snapshots().map(({ date, minutes }) => [date, minutes])).toEqual([
+      ["2026-11-10", 1900],
+      [day, 1960],
+    ]);
   });
 });
 

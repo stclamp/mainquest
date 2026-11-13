@@ -1,5 +1,5 @@
 import { randomUUIDv7 } from "node:crypto";
-import { and, asc, eq, gte, inArray, isNotNull, lt, lte, max, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, lt, lte, or, sql } from "drizzle-orm";
 import type { AnyColumn } from "drizzle-orm";
 import type { Db } from "./client.js";
 import {
@@ -343,33 +343,48 @@ const collectionItems = (userId: string, gameId: string | undefined) =>
     gameId === undefined ? undefined : eq(importItem.gameId, gameId),
   );
 
-/**
- * Snapshots of the games in the collection from the last sync before the range to its end: the
- * day before is what the first day's play is measured from.
- */
+/** Snapshots of the games in the collection that can tell of play inside the range. */
 export function listFeedSnapshots(db: Db, userId: string, range: FeedRange) {
-  // Each connection syncs on its own days, so each has its own last snapshot before the range.
-  const before = db
-    .select({ connectionId: playtimeSnapshot.connectionId, date: max(playtimeSnapshot.date) })
-    .from(playtimeSnapshot)
-    .innerJoin(connection, eq(connection.id, playtimeSnapshot.connectionId))
-    .where(and(eq(connection.userId, userId), lt(playtimeSnapshot.date, range.from)))
-    .groupBy(playtimeSnapshot.connectionId)
+  // Each connection syncs on its own days. Play is measured from its last snapshot before the
+  // range, and its first snapshot after the range can still hold play from inside it. Both are
+  // one index lookup per connection.
+  const connections = db
+    .select({ id: connection.id })
+    .from(connection)
+    .where(eq(connection.userId, userId))
     .all();
-  const fromOf = (connectionId: string) =>
-    before.find((row) => row.connectionId === connectionId)?.date ?? range.from;
-  const starts = [...new Set(before.map((row) => row.connectionId))].map((connectionId) =>
-    and(
-      eq(playtimeSnapshot.connectionId, connectionId),
-      gte(playtimeSnapshot.date, fromOf(connectionId)),
-    ),
-  );
+  const spans = connections.map(({ id }) => {
+    const before = db
+      .select({ date: playtimeSnapshot.date })
+      .from(playtimeSnapshot)
+      .where(and(eq(playtimeSnapshot.connectionId, id), lt(playtimeSnapshot.date, range.from)))
+      .orderBy(desc(playtimeSnapshot.date))
+      .limit(1)
+      .get()?.date;
+    const after = db
+      .select({ date: playtimeSnapshot.date })
+      .from(playtimeSnapshot)
+      .where(and(eq(playtimeSnapshot.connectionId, id), gt(playtimeSnapshot.date, range.to)))
+      .orderBy(asc(playtimeSnapshot.date))
+      .limit(1)
+      .get()?.date;
+    return and(
+      eq(playtimeSnapshot.connectionId, id),
+      gte(playtimeSnapshot.date, before ?? range.from),
+      lte(playtimeSnapshot.date, after ?? range.to),
+    );
+  });
+  if (spans.length === 0) return [];
   return db
     .select({
       connectionId: playtimeSnapshot.connectionId,
       externalId: playtimeSnapshot.externalId,
       date: playtimeSnapshot.date,
       minutes: playtimeSnapshot.minutes,
+      takenAt: playtimeSnapshot.takenAt,
+      lastPlayedAt: playtimeSnapshot.lastPlayedAt,
+      // The game's latest start, for snapshots from before each kept its own.
+      itemLastPlayedAt: importItem.lastPlayedAt,
       provider: connection.provider,
       ...gameColumns,
     })
@@ -384,14 +399,8 @@ export function listFeedSnapshots(db: Db, userId: string, range: FeedRange) {
     )
     .innerJoin(libraryEntry, eq(libraryEntry.gameId, importItem.gameId))
     .innerJoin(game, eq(game.id, importItem.gameId))
-    .where(
-      and(
-        collectionItems(userId, range.gameId),
-        or(gte(playtimeSnapshot.date, range.from), ...starts),
-        lte(playtimeSnapshot.date, range.to),
-      ),
-    )
-    .orderBy(asc(playtimeSnapshot.date))
+    .where(and(collectionItems(userId, range.gameId), or(...spans)))
+    .orderBy(asc(playtimeSnapshot.takenAt))
     .all();
 }
 

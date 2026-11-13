@@ -303,11 +303,20 @@ export const playtimeSnapshot = sqliteTable(
       .notNull()
       .references(() => connection.id, { onDelete: "cascade" }),
     externalId: text("external_id").notNull(),
-    // The person's own calendar day, YYYY-MM-DD.
+    // The person's own calendar day the snapshot tells of, YYYY-MM-DD: a morning one closes the
+    // evening before.
     date: text().notNull(),
     minutes: integer().notNull(),
+    // When the snapshot was taken and when the game was last started by then, as the service
+    // says. Together they tell which day the play between two snapshots belongs to.
+    takenAt: integer("taken_at", { mode: "timestamp_ms" }).notNull(),
+    lastPlayedAt: integer("last_played_at", { mode: "timestamp_ms" }),
   },
-  (table) => [primaryKey({ columns: [table.connectionId, table.externalId, table.date] })],
+  // One per sync rather than per day: two syncs of one day each close a different stretch of play.
+  (table) => [
+    primaryKey({ columns: [table.connectionId, table.externalId, table.takenAt] }),
+    index("playtime_snapshot_connection_date_idx").on(table.connectionId, table.date),
+  ],
 );
 
 // What the service says about one set of trophies, rewritten on every sync. Keyed by the set,
