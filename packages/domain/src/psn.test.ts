@@ -6,6 +6,7 @@ import {
   nextPsnSyncAt,
   npssoExpiresAt,
   parsePsnId,
+  trophySetPlatforms,
 } from "./psn.js";
 import type { PsnPlayedTitle, PsnTrophySet } from "./psn.js";
 
@@ -193,5 +194,17 @@ describe("NPSSO lifetime", () => {
     expect(isNpssoRunningOut(savedAt, new Date("2027-01-02T23:59:00Z"))).toBe(false);
     expect(isNpssoRunningOut(savedAt, new Date("2027-01-03T00:00:00Z"))).toBe(true);
     expect(isNpssoRunningOut(savedAt, new Date("2027-02-01T00:00:00Z"))).toBe(true);
+  });
+});
+
+describe("trophySetPlatforms", () => {
+  it("leaves out the PC of a set shared with a console", () => {
+    expect(trophySetPlatforms("PS5,PSPC")).toEqual(["PS5"]);
+    expect(trophySetPlatforms("PS4, PS5")).toEqual(["PS4", "PS5"]);
+  });
+
+  it("keeps the PC when it is the set's one platform", () => {
+    expect(trophySetPlatforms("PSPC")).toEqual(["PSPC"]);
+    expect(trophySetPlatforms("")).toEqual([]);
   });
 });

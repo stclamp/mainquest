@@ -175,3 +175,17 @@ export function npssoExpiresAt(savedAt: Date): Date {
 export function isNpssoRunningOut(savedAt: Date, now: Date): boolean {
   return npssoExpiresAt(savedAt).getTime() - now.getTime() <= NPSSO_WARNING_DAYS * DAY_MS;
 }
+
+/**
+ * The platforms of a trophy set as PlayStation writes them, as in "PS5,PSPC". A set shared with the
+ * PC version names "PSPC" too, but a set that came through a PlayStation account was played on the
+ * console, so the PC only counts when it is the set's one platform.
+ */
+export function trophySetPlatforms(platform: string): string[] {
+  const names = platform
+    .split(",")
+    .map((name) => name.trim().toUpperCase())
+    .filter(Boolean);
+  const consoles = names.filter((name) => name !== "PSPC");
+  return consoles.length > 0 ? consoles : names;
+}

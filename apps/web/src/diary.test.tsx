@@ -7,6 +7,7 @@ import { ADMIN, createFakeApi } from "./auth/fake-api.js";
 import { setLanguage } from "./i18n.js";
 import { ru } from "./locales/ru.js";
 import { createAppRouter } from "./router.js";
+import { labelOf } from "./achievements/Achievements.js";
 
 type Api = ReturnType<typeof createFakeApi>;
 
@@ -102,6 +103,38 @@ describe("the diary", () => {
     const july = screen.getByRole("region", { name: /July 12/u });
     expect(within(july).getByText(/3 trophies/u)).toBeTruthy();
     expect(within(july).getByText("Second playthrough in 49 days · PlayStation 5")).toBeTruthy();
+  });
+
+  it("names a set shared with the PC version by its console", async () => {
+    await open("/diary", (api) => {
+      api.diary.feed.mockResolvedValue({
+        days: [
+          {
+            date: "2026-11-12",
+            minutes: 0,
+            items: [
+              {
+                kind: "achievements",
+                game: GTA,
+                provider: "psn",
+                platform: "PS5,PSPC",
+                items: [trophy("Bad Beat")],
+              },
+            ],
+          },
+        ],
+        nextBefore: null,
+      });
+    });
+
+    expect(await screen.findByText("PlayStation 5")).toBeTruthy();
+    expect(screen.queryByText(/PSPC/u)).toBeNull();
+  });
+
+  it("names the set the same way on the game's page", () => {
+    const set = { provider: "psn" as const, name: "Grand Theft Auto V", platform: "PS5,PSPC" };
+    expect(labelOf(set, [set])).toBe("PlayStation 5");
+    expect(labelOf({ ...set, platform: "PSPC" }, [set])).toBe("PC");
   });
 
   it("opens a day's trophies by name and folds them back", async () => {

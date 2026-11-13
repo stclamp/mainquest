@@ -26,6 +26,7 @@ import {
   RareList,
   TextButton,
 } from "@mainquest/ui";
+import { trophySetPlatforms } from "@mainquest/domain";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { Ref } from "react";
@@ -93,6 +94,7 @@ const PLATFORMS: Record<string, string> = {
   PS4: "PlayStation 4",
   PS3: "PlayStation 3",
   PSVITA: "PS Vita",
+  PSPC: "PC",
 };
 
 type Named = Pick<AchievementSet, "provider" | "name" | "platform">;
@@ -112,11 +114,7 @@ export function labelOf(set: Named, sets: Named[]): string {
   const same = sets.filter(({ provider }) => provider === set.provider);
   if (set.provider === "steam") return same.length > 1 ? set.name : "Steam";
   if (new Set(same.map(({ name }) => name)).size > 1) return set.name;
-  const words = set.platform
-    .split(",")
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .map((part) => PLATFORMS[part] ?? part);
+  const words = trophySetPlatforms(set.platform).map((part) => PLATFORMS[part] ?? part);
   return words.length > 0 ? words.join(", ") : set.name;
 }
 

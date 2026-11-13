@@ -31,6 +31,7 @@ export {
   PSN_SYNC_GAP_MS,
   PSN_SYNC_SLACK_MS,
   trophyItemId,
+  trophySetPlatforms,
 } from "./psn.js";
 export type {
   PsnGame,

@@ -162,6 +162,31 @@ describe("playthroughs follow the status", () => {
     expect(await playthroughs(hades)).toHaveLength(1);
   });
 
+  it("starts on the console of a trophy set shared with the PC version", async () => {
+    const psn = addConnection("psn");
+    const ragnarok = addGame("God of War Ragnar\u00f6k", [
+      { slug: "ps5", name: "PlayStation 5" },
+      { slug: "win", name: "PC (Microsoft Windows)" },
+    ]);
+    const external = importGame(psn, ragnarok, 2639);
+    server.db
+      .insert(achievementSummary)
+      .values({
+        connectionId: psn,
+        setId: "NPWR5",
+        externalId: external,
+        name: "God of War Ragnar\u00f6k",
+        platform: "PS5,PSPC",
+        earned: 10,
+        total: 36,
+        progress: 30,
+        platinum: false,
+      })
+      .run();
+    await setStatus(ragnarok, "playing");
+    expect(await playthroughs(ragnarok)).toMatchObject([{ platform: "ps5" }]);
+  });
+
   it("starts on the platform of the only service the game came from", async () => {
     const fromSteam = addGame("Portal 2");
     importGame(addConnection("steam"), fromSteam, 60);
