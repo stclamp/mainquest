@@ -4,38 +4,122 @@ import {
   defaultPlatform,
   orderPlaythroughs,
   planPlaythroughStep,
+  playDay,
+  snapshotDay,
   playthroughDays,
 } from "./diary.js";
 import type { PlaythroughState } from "./diary.js";
 
 describe("dailyPlay", () => {
-  it("gives the minutes between neighbouring snapshots to the later day", () => {
-    expect(
-      dailyPlay([
-        { date: "2026-11-12", minutes: 100 },
-        { date: "2026-11-10", minutes: 40 },
-        { date: "2026-11-11", minutes: 40 },
-      ]),
-    ).toEqual([{ date: "2026-11-12", minutes: 60 }]);
+  // Nightly syncs at 04:00 UTC, each closing the evening before.
+  const night = (day: string, minutes: number) => ({
+    date: day,
+    minutes,
+    takenAt: new Date(`${day}T04:00:00Z`),
   });
 
-  it("folds a missed day into the next snapshot", () => {
+  it("gives the minutes between neighbouring snapshots to the evening the later one closes", () => {
     expect(
-      dailyPlay([
-        { date: "2026-11-10", minutes: 0 },
-        { date: "2026-11-13", minutes: 90 },
-      ]),
-    ).toEqual([{ date: "2026-11-13", minutes: 90 }]);
+      dailyPlay([night("2026-11-12", 100), night("2026-11-10", 40), night("2026-11-11", 40)]),
+    ).toEqual([{ date: "2026-11-11", minutes: 60 }]);
+  });
+
+  it("keeps two syncs of one day apart", () => {
+    const afternoon = {
+      date: "2026-11-11",
+      minutes: 160,
+      takenAt: new Date("2026-11-11T15:00:00Z"),
+    };
+    expect(dailyPlay([night("2026-11-11", 40), night("2026-11-12", 200), afternoon])).toEqual([
+      { date: "2026-11-11", minutes: 120 },
+      { date: "2026-11-11", minutes: 40 },
+    ]);
   });
 
   it("gives nothing for the first snapshot or a total that went down", () => {
-    expect(dailyPlay([{ date: "2026-11-10", minutes: 500 }])).toEqual([]);
-    expect(
-      dailyPlay([
-        { date: "2026-11-10", minutes: 500 },
-        { date: "2026-11-11", minutes: 450 },
-      ]),
-    ).toEqual([]);
+    expect(dailyPlay([night("2026-11-10", 500)])).toEqual([]);
+    expect(dailyPlay([night("2026-11-10", 500), night("2026-11-11", 450)])).toEqual([]);
+  });
+});
+
+describe("snapshotDay", () => {
+  const kyiv = "Europe/Kyiv";
+
+  it("files a morning snapshot under the evening before, whatever clock the server keeps", () => {
+    // 04:00 in UTC, the server's nightly sync: 06:00 in Kyiv.
+    expect(snapshotDay(new Date("2026-11-13T04:00:05Z"), kyiv)).toBe("2026-11-12");
+    expect(snapshotDay(new Date("2026-11-13T02:00:05Z"), kyiv)).toBe("2026-11-12");
+  });
+
+  it("files an afternoon snapshot under its own day", () => {
+    expect(snapshotDay(new Date("2026-11-13T13:00:00Z"), kyiv)).toBe("2026-11-13");
+  });
+});
+
+describe("playDay", () => {
+  const kyiv = "Europe/Kyiv";
+  const night = new Date("2026-11-13T04:00:05Z");
+
+  it("gives a session ended after midnight to the evening before", () => {
+    const before = { date: "2026-11-11", minutes: 2320, takenAt: new Date("2026-11-12T04:00:05Z") };
+    const after = {
+      date: "2026-11-12",
+      minutes: 2639,
+      takenAt: night,
+      lastPlayedAt: new Date("2026-11-12T22:23:49Z"),
+    };
+    expect(playDay(before, after, kyiv)).toBe("2026-11-12");
+  });
+
+  it("puts a missed day's play on the day the game was last started", () => {
+    const before = { date: "2026-11-10", minutes: 2320, takenAt: new Date("2026-11-11T04:00:05Z") };
+    const after = {
+      date: "2026-11-14",
+      minutes: 2639,
+      takenAt: new Date("2026-11-15T04:00:05Z"),
+      lastPlayedAt: new Date("2026-11-12T19:00:00Z"),
+    };
+    expect(playDay(before, after, kyiv)).toBe("2026-11-12");
+  });
+
+  it("keeps a morning session synced by hand apart from the night before", () => {
+    // Played the evening of the 12th, synced at night; played again in the morning, synced at 10:00.
+    const nightly = { date: "2026-11-12", minutes: 300, takenAt: night };
+    const morning = {
+      date: "2026-11-12",
+      minutes: 330,
+      takenAt: new Date("2026-11-13T08:00:00Z"),
+      lastPlayedAt: new Date("2026-11-13T07:30:00Z"),
+    };
+    expect(playDay(nightly, morning, kyiv)).toBe("2026-11-13");
+  });
+
+  it("keeps play synced by hand in the afternoon on that day", () => {
+    const before = { date: "2026-11-12", minutes: 100, takenAt: night };
+    const after = {
+      date: "2026-11-13",
+      minutes: 160,
+      takenAt: new Date("2026-11-13T13:00:00Z"),
+      lastPlayedAt: new Date("2026-11-13T11:30:00Z"),
+    };
+    expect(playDay(before, after, kyiv)).toBe("2026-11-13");
+  });
+
+  it("files play without a last start under the day the later snapshot tells of", () => {
+    const before = { date: "2026-11-11", minutes: 100, takenAt: new Date("2026-11-12T04:00:05Z") };
+    const after = { date: "2026-11-12", minutes: 160, takenAt: night, lastPlayedAt: null };
+    expect(playDay(before, after, kyiv)).toBe("2026-11-12");
+  });
+
+  it("ignores a start from before the earlier snapshot", () => {
+    const before = { date: "2026-11-11", minutes: 100, takenAt: new Date("2026-11-12T04:00:05Z") };
+    const after = {
+      date: "2026-11-12",
+      minutes: 160,
+      takenAt: night,
+      lastPlayedAt: new Date("2026-11-01T18:00:00Z"),
+    };
+    expect(playDay(before, after, kyiv)).toBe("2026-11-12");
   });
 });
 

@@ -54,10 +54,13 @@ export {
   defaultPlatform,
   orderPlaythroughs,
   planPlaythroughStep,
+  playDay,
+  snapshotDay,
   playthroughDays,
 } from "./diary.js";
 export type {
   DailyPlay,
+  PlaySnapshot,
   PlaySource,
   PlaythroughOrderRow,
   PlaythroughResult,

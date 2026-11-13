@@ -40,7 +40,7 @@ import {
   planPlaythroughStep,
   playthroughDays,
 } from "@mainquest/domain";
-import type { AchievementLanguage, PlaySource } from "@mainquest/domain";
+import type { AchievementLanguage, PlaySnapshot, PlaySource } from "@mainquest/domain";
 import { imageUrl } from "../catalog/service.js";
 import type { ImportRecords } from "../connections/imports.js";
 
@@ -335,20 +335,32 @@ export function createDiary({
 
     const tracks = new Map<
       string,
-      { snapshots: { date: string; minutes: number }[]; row: (typeof snapshots)[number] }
+      { snapshots: PlaySnapshot[]; row: (typeof snapshots)[number] }
     >();
     const snapshots = listFeedSnapshots(db, userId, range);
     for (const row of snapshots) {
       const key = `${row.connectionId}:${row.externalId}`;
       const track = tracks.get(key) ?? { snapshots: [], row };
-      track.snapshots.push({ date: row.date, minutes: row.minutes });
+      track.snapshots.push({
+        date: row.date,
+        minutes: row.minutes,
+        takenAt: row.takenAt,
+        lastPlayedAt: row.lastPlayedAt,
+      });
+      track.row = row;
       tracks.set(key, track);
+    }
+    // A snapshot from before starts were kept borrows the game's latest start, which can only
+    // belong to the latest gap.
+    for (const track of tracks.values()) {
+      const last = track.snapshots.at(-1);
+      if (last && !last.lastPlayedAt) last.lastPlayedAt = track.row.itemLastPlayedAt;
     }
     const played = new Map<string, { item: Extract<FeedItem, { kind: "played" }>; date: string }>();
     for (const { snapshots: list, row } of tracks.values()) {
       const game = gameOf(row);
       if (!game) continue;
-      for (const { date, minutes } of dailyPlay(list)) {
+      for (const { date, minutes } of dailyPlay(list, timeZone)) {
         const key = `${date}:${row.gameId}:${row.provider}`;
         const seen = played.get(key);
         if (seen) seen.item.minutes += minutes;

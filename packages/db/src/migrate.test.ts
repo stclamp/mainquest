@@ -1,9 +1,18 @@
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { initDatabase, openSqlite, runMigrations } from "./index.js";
+import { defaultMigrationsFolder } from "./migrate.js";
 
 let dir: string;
 let migrationsFolder: string;
@@ -271,6 +280,54 @@ ALTER TABLE new_child RENAME TO child;`,
     ).toEqual({ n: 0 });
     // The failed migration stays pending and runs again on the next start.
     expect(() => migrateTest(sqlite)).toThrow("broken foreign keys");
+  });
+});
+
+describe("snapshots per sync", () => {
+  /** The real migrations up to, but not including, the one that keys snapshots by their moment. */
+  function migrationsBefore(tag: string): void {
+    cpSync(defaultMigrationsFolder, migrationsFolder, { recursive: true });
+    const journalFile = path.join(migrationsFolder, "meta", "_journal.json");
+    const journal = JSON.parse(readFileSync(journalFile, "utf8")) as { entries: { tag: string }[] };
+    const at = journal.entries.findIndex((entry) => entry.tag.endsWith(tag));
+    journal.entries = journal.entries.slice(0, at);
+    writeFileSync(journalFile, JSON.stringify(journal));
+  }
+
+  it("gives snapshots from before the morning of their day and keeps them all", () => {
+    migrationsBefore("cloudy_patch");
+    const sqlite = open();
+    migrateTest(sqlite);
+    sqlite.exec(`
+      INSERT INTO user (id, name, email) VALUES ('u', 'Ada', 'ada@example.com');
+      INSERT INTO connection (id, user_id, provider, profile_input, status, created_at)
+        VALUES ('c', 'u', 'psn', 'ada', 'ok', 0);
+      INSERT INTO playtime_snapshot (connection_id, external_id, date, minutes)
+        VALUES ('c', 'g', '2026-11-11', 2320), ('c', 'g', '2026-11-13', 2639);
+    `);
+
+    runMigrations(sqlite, { migrationsFolder: defaultMigrationsFolder, backupDir });
+
+    expect(
+      sqlite
+        .prepare(
+          "SELECT date, minutes, taken_at, last_played_at FROM playtime_snapshot ORDER BY date",
+        )
+        .all(),
+    ).toEqual([
+      {
+        date: "2026-11-11",
+        minutes: 2320,
+        taken_at: Date.parse("2026-11-11T03:00:00Z"),
+        last_played_at: null,
+      },
+      {
+        date: "2026-11-13",
+        minutes: 2639,
+        taken_at: Date.parse("2026-11-13T03:00:00Z"),
+        last_played_at: null,
+      },
+    ]);
   });
 });
 

@@ -1,4 +1,5 @@
 import type { LibraryStatus } from "./library.js";
+import { localDate } from "./connections.js";
 import { trophySetPlatforms } from "./psn.js";
 
 export type PlaythroughResult = "playing" | "completed" | "dropped";
@@ -9,13 +10,63 @@ export interface DailyPlay {
   minutes: number;
 }
 
+export interface PlaySnapshot {
+  /** The person's calendar day the snapshot tells of. */
+  date: string;
+  minutes: number;
+  takenAt: Date;
+  /** The game's latest start by then, as the service says; empty if it says nothing. */
+  lastPlayedAt?: Date | null | undefined;
+}
+
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+/** A session ended at 00:20 was the evening before: a gaming day ends at 04:00. */
+const SESSION_DAY_ENDS = 4 * HOUR_MS;
+/** A snapshot taken in the morning tells of the evening before; in the afternoon, of that day. */
+const SNAPSHOT_TELLS_OF_TODAY_FROM = 12;
+
+const sessionDay = (moment: Date, timeZone: string) =>
+  localDate(new Date(moment.getTime() - SESSION_DAY_ENDS), timeZone);
+
+function hourIn(moment: Date, timeZone: string): number {
+  const hour = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", hourCycle: "h23" })
+    .formatToParts(moment)
+    .find((part) => part.type === "hour")?.value;
+  return Number(hour);
+}
+
 /**
- * The minutes between neighbouring snapshots of one game, filed under the later day. A day the
- * sync missed folds into the next one: the service only ever gives a total, so there is no
- * telling how the gap split. The first snapshot has nothing before it and gives nothing.
+ * The day a snapshot is filed under: the day it tells of. The nightly sync runs in the small hours
+ * of the server's clock, whatever the person's zone, so the hour alone cannot tell; but a morning
+ * snapshot always closes the evening before. Two snapshots of one day then never overwrite each
+ * other's evening.
  */
-export function dailyPlay(snapshots: { date: string; minutes: number }[]): DailyPlay[] {
-  const sorted = [...snapshots].sort((a, b) => a.date.localeCompare(b.date));
+export function snapshotDay(takenAt: Date, timeZone: string): string {
+  return hourIn(takenAt, timeZone) < SNAPSHOT_TELLS_OF_TODAY_FROM
+    ? localDate(new Date(takenAt.getTime() - DAY_MS), timeZone)
+    : localDate(takenAt, timeZone);
+}
+
+/**
+ * The day the play between two snapshots belongs to. The service gives only totals, so it is the
+ * gaming day the game was last started, when that start falls between the two snapshots;
+ * otherwise the day the later snapshot tells of. A gap of several days is never split.
+ */
+export function playDay(before: PlaySnapshot, after: PlaySnapshot, timeZone: string): string {
+  const started = after.lastPlayedAt;
+  if (started && started > before.takenAt && started <= after.takenAt) {
+    return sessionDay(started, timeZone);
+  }
+  return snapshotDay(after.takenAt, timeZone);
+}
+
+/**
+ * The minutes between neighbouring snapshots of one game, each on the day it was played. The first
+ * snapshot has nothing before it and gives nothing.
+ */
+export function dailyPlay(snapshots: PlaySnapshot[], timeZone = "UTC"): DailyPlay[] {
+  const sorted = [...snapshots].sort((a, b) => a.takenAt.getTime() - b.takenAt.getTime());
   const days: DailyPlay[] = [];
   for (let i = 1; i < sorted.length; i++) {
     const before = sorted[i - 1];
@@ -23,7 +74,7 @@ export function dailyPlay(snapshots: { date: string; minutes: number }[]): Daily
     if (!before || !after) continue;
     const minutes = after.minutes - before.minutes;
     // A total that went down (a refund, a reset) is not play.
-    if (minutes > 0) days.push({ date: after.date, minutes });
+    if (minutes > 0) days.push({ date: playDay(before, after, timeZone), minutes });
   }
   return days;
 }

@@ -376,6 +376,10 @@ describe("connecting PlayStation", () => {
       "concept:10000001",
       "concept:10001850",
     ]);
+    // Each keeps when it was taken and the game's latest start, the later of its two editions.
+    const deathStranding = histories.find(({ externalId }) => externalId === "concept:10000001");
+    expect(deathStranding?.takenAt).toBeInstanceOf(Date);
+    expect(deathStranding?.lastPlayedAt).toEqual(new Date("2026-11-11T09:00:00Z"));
   });
 
   it("matches by the concept IGDB links to PlayStation, and the rest by title", async () => {
