@@ -11,10 +11,10 @@
   box-shadow: var(--shadow-popup);
 }
 
-/* Ten rating targets of 24 px in a row, plus the padding and the border. */
+/* Ten rating targets of 24 px and the 32 px clear mark in a row, plus the gap, padding and border. */
 .wide {
   composes: popup;
-  width: 258px;
+  width: 294px;
 }
 
 .list {

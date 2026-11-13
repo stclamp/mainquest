@@ -462,6 +462,16 @@ describe("the quick panel", () => {
     expect(document.activeElement?.getAttribute("aria-label")).toBe("0.5 of 5");
   });
 
+  it("hides the clear button while there is no rating, keeping its place", async () => {
+    const { user } = await open("/", withGames([game(1)]));
+
+    await user.click(await quickButton("Game 1"));
+    await screen.findByRole("radio", { name: "5 of 5" });
+
+    expect(screen.queryByRole("button", { name: "Clear rating" })).toBeNull();
+    expect(screen.getByTitle("Clear rating").style.visibility).toBe("hidden");
+  });
+
   it("stays open after a choice, so that status and rating go in one visit", async () => {
     const { api, user } = await open("/", withGames([game(1)]));
     api.library.set

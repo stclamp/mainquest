@@ -381,9 +381,39 @@
 }
 
 .rating {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
   margin-top: var(--space-8);
   padding-top: var(--space-8);
   border-top: 1px solid var(--border);
+}
+
+.rating .ratingStars {
+  flex: 1;
+}
+
+.clearRatingMark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-4);
+  background: none;
+  color: var(--text-2);
+  transition: color var(--transition);
+}
+
+.clearRatingMark:hover {
+  color: var(--text-strong);
+}
+
+.clearRatingMark svg {
+  width: 18px;
+  height: 18px;
 }
 
 .ratingStars {

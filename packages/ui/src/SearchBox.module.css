@@ -146,10 +146,20 @@ form.collapsible:has(input:not(:placeholder-shown)) {
   border-radius: 22px;
   background: rgba(255, 255, 255, 0.12);
   cursor: pointer;
+  transition:
+    border-color var(--transition),
+    background var(--transition);
 }
 
 .collapsible:focus-within input {
   cursor: text;
+}
+
+/* Open, the field holds text, which a light picture showing through would wash out. */
+form.collapsible:focus-within input,
+form.collapsible:has(input:not(:placeholder-shown)) input {
+  border-color: var(--border-2);
+  background: var(--surface);
 }
 
 /* Its padding alone would keep it wider than the mark. */

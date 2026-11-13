@@ -1,4 +1,4 @@
-import { Check, MoreHoriz, Plus, Sort } from "iconoir-react";
+import { Check, MoreHoriz, Plus, Sort, Xmark } from "iconoir-react";
 import { useId, useRef, useState } from "react";
 import type { ComponentProps, ReactNode, Ref } from "react";
 import styles from "./Library.module.css";
@@ -326,6 +326,12 @@ export function RatingInput({
   const [hovered, setHovered] = useState<number | null>(null);
   const shown = hovered ?? value ?? 0;
 
+  const clear = () => {
+    onChange(null);
+    // This button is about to go, and focus must not fall out of the panel with it.
+    group.current?.querySelector("input")?.focus();
+  };
+
   const half = (target: number) => (
     <input
       key={target}
@@ -370,18 +376,28 @@ export function RatingInput({
           );
         })}
       </div>
-      <button
-        type="button"
-        className={styles.clearRating}
-        style={value === null ? { visibility: "hidden" } : undefined}
-        onClick={() => {
-          onChange(null);
-          // This button is about to go, and focus must not fall out of the panel with it.
-          group.current?.querySelector("input")?.focus();
-        }}
-      >
-        {clearLabel}
-      </button>
+      {onPicture ? (
+        <button
+          type="button"
+          className={styles.clearRating}
+          style={value === null ? { visibility: "hidden" } : undefined}
+          onClick={clear}
+        >
+          {clearLabel}
+        </button>
+      ) : (
+        // Its place stays taken while hidden, so that the first rating doesn't resize the panel.
+        <button
+          type="button"
+          className={styles.clearRatingMark}
+          aria-label={clearLabel}
+          title={clearLabel}
+          style={value === null ? { visibility: "hidden" } : undefined}
+          onClick={clear}
+        >
+          <Xmark aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }
