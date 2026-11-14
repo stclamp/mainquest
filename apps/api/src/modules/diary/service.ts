@@ -5,7 +5,7 @@ import type {
   LibraryStatus,
   Playthrough,
 } from "@mainquest/contracts";
-import { FEED_FOLD_OVER, FEED_PAGE_DAYS } from "@mainquest/contracts";
+import { FEED_FOLD_OVER, FEED_PAGE_DAYS, STRIP_DAYS } from "@mainquest/contracts";
 import {
   addImportedCount,
   changeDiaryEntry,
@@ -13,6 +13,7 @@ import {
   findDiaryEntry,
   findEntryRef,
   findFeedStart,
+  findFirstSnapshotDay,
   findGame,
   findPlaythrough,
   getUserSetting,
@@ -24,6 +25,7 @@ import {
   listFeedNotes,
   listFeedPlaythroughs,
   listFeedSnapshots,
+  listCompletedSets,
   listGamesPlaythroughs,
   listPlaythroughs,
   removeDiaryEntry,
@@ -35,6 +37,7 @@ import type { Db, DiaryEntryRow, DiaryFields, GamePlatform, PlaythroughRow } fro
 import {
   dailyPlay,
   defaultPlatform,
+  groupDayByGame,
   localDate,
   orderPlaythroughs,
   planPlaythroughStep,
@@ -373,34 +376,64 @@ export function createDiary({
     }
     for (const { date, item } of played.values()) push(date, item, UNTIMED - 3);
 
-    const earned = listFeedEarned(db, userId, {
+    // Wide enough for every zone's day; `push` drops what falls outside the person's own.
+    const moments = {
       from: new Date(Date.parse(`${range.from}T00:00:00Z`) - DAY_MS),
       to: new Date(Date.parse(`${range.to}T00:00:00Z`) + 2 * DAY_MS),
       gameId: range.gameId,
-    });
+    };
+    const earned = listFeedEarned(db, userId, moments);
     const groups = new Map<
       string,
       { date: string; latest: number; item: Extract<FeedItem, { kind: "achievements" }> }
     >();
+    const achievementOf = (row: (typeof earned)[number], earnedAt: Date) => ({
+      id: row.achievementId,
+      name: language === "ru" && row.nameRu ? row.nameRu : row.nameEn,
+      detail: language === "ru" && row.detailRu ? row.detailRu : row.detailEn,
+      iconUrl: row.iconKey === null ? null : `/api/connections/trophy-icon/${row.iconKey}`,
+      type: row.type,
+      earnedRate: row.earnedRate,
+      earnedAt: earnedAt.toISOString(),
+    });
+    const platinums = new Map<string, Extract<FeedItem, { kind: "platinum" }>>();
+    // Rows come newest first, so the first one seen of a set is its latest.
+    const lastOfSet = new Map<
+      string,
+      {
+        row: (typeof earned)[number];
+        date: string;
+        game: NonNullable<ReturnType<typeof gameOf>>;
+        entry: ReturnType<typeof achievementOf>;
+      }
+    >();
+    // Newest first; a platinum often comes in the same second as the trophy it completes the
+    // set with, and it is the one that closed the set.
+    const platinumFirst = (row: (typeof earned)[number]) => (row.type === "platinum" ? 1 : 0);
     for (const row of earned.sort(
-      (a, b) => (b.earnedAt?.getTime() ?? 0) - (a.earnedAt?.getTime() ?? 0),
+      (a, b) =>
+        (b.earnedAt?.getTime() ?? 0) - (a.earnedAt?.getTime() ?? 0) ||
+        platinumFirst(b) - platinumFirst(a),
     )) {
       if (row.earnedAt === null) continue;
       const game = gameOf(row);
       if (!game) continue;
       const date = localDate(row.earnedAt, timeZone);
-      const entry = {
-        name: language === "ru" && row.nameRu ? row.nameRu : row.nameEn,
-        iconUrl: row.iconKey === null ? null : `/api/connections/trophy-icon/${row.iconKey}`,
-        type: row.type,
-        earnedRate: row.earnedRate,
-      };
+      const entry = achievementOf(row, row.earnedAt);
+      const setKey = `${row.connectionId}:${row.setId}`;
+      if (!lastOfSet.has(setKey)) lastOfSet.set(setKey, { row, date, game, entry });
       if (row.type === "platinum") {
-        push(
-          date,
-          { kind: "platinum", game, platform: row.setPlatform, item: entry },
-          row.earnedAt.getTime(),
-        );
+        const item: Extract<FeedItem, { kind: "platinum" }> = {
+          kind: "platinum",
+          game,
+          platform: row.setPlatform,
+          item: entry,
+          total: row.setTotal,
+          // Settled below: only a platinum that came last closed its set that day.
+          complete: false,
+        };
+        platinums.set(setKey, item);
+        push(date, item, row.earnedAt.getTime());
         continue;
       }
       const key = `${date}:${row.gameId}:${row.provider}:${row.setPlatform}`;
@@ -422,7 +455,42 @@ export function createDiary({
     }
     for (const { date, latest, item } of groups.values()) push(date, item, latest);
 
+    for (const set of listCompletedSets(db, userId, moments)) {
+      const key = `${set.connectionId}:${set.setId}`;
+      const last = lastOfSet.get(key);
+      if (!last) continue;
+      const platinum = platinums.get(key);
+      if (last.row.type === "platinum" && platinum) platinum.complete = true;
+      // A set with a platinum has that for its big day, even when add-ons close it later.
+      if (set.platinum || last.row.type === "platinum") continue;
+      push(
+        last.date,
+        {
+          kind: "complete",
+          game: last.game,
+          provider: last.row.provider,
+          platform: last.row.setPlatform,
+          earned: last.row.setEarned,
+          total: last.row.setTotal,
+          last: last.entry,
+          firstOn: localDate(set.first, timeZone),
+        },
+        (last.row.earnedAt?.getTime() ?? 0) + 1,
+      );
+    }
+
     return days;
+  }
+
+  /** The earliest day anything in the diary falls on, or none for an empty one. */
+  function earliestDay(userId: string, gameId: string | undefined): string | null {
+    const start = findFeedStart(db, userId, gameId);
+    const firstEarned =
+      start.earnedAt === null ? null : localDate(start.earnedAt, timeZoneOf(userId));
+    return [start.day, firstEarned].reduce<string | null>(
+      (low, day) => (day !== null && (low === null || day < low) ? day : low),
+      null,
+    );
   }
 
   function toDay(date: string, entries: { item: FeedItem; order: number }[]): FeedDay {
@@ -481,14 +549,8 @@ export function createDiary({
         language: AchievementLanguage;
       },
     ): { days: FeedDay[]; nextBefore: string | null } {
-      const timeZone = timeZoneOf(userId);
       const end = before === undefined ? today(userId) : shiftDay(before, -1);
-      const start = findFeedStart(db, userId, gameId);
-      const firstEarned = start.earnedAt === null ? null : localDate(start.earnedAt, timeZone);
-      const earliest = [start.day, firstEarned].reduce<string | null>(
-        (low, day) => (day !== null && (low === null || day < low) ? day : low),
-        null,
-      );
+      const earliest = earliestDay(userId, gameId);
       if (earliest === null || end < earliest) return { days: [], nextBefore: null };
 
       // Years can pass between two trophies, so the window widens until a page fills.
@@ -511,6 +573,48 @@ export function createDiary({
         days: page.map((date) => toDay(date, found.get(date) ?? [])),
         nextBefore: more && last !== undefined ? last : null,
       };
+    },
+
+    range(
+      userId: string,
+      { from, to, language }: { from: string; to: string; language: AchievementLanguage },
+    ): { days: FeedDay[]; start: string | null } {
+      const found = collect(userId, { from, to }, language);
+      return {
+        days: [...found.keys()]
+          .sort()
+          .reverse()
+          .map((date) => toDay(date, found.get(date) ?? [])),
+        start: earliestDay(userId, undefined),
+      };
+    },
+
+    strip(userId: string, { gameId }: { gameId?: string | undefined }) {
+      const hoursSince = findFirstSnapshotDay(db, userId, gameId);
+      let end = today(userId);
+      if (gameId !== undefined) {
+        // A game set aside long ago keeps its bars: its strip ends on its own last day.
+        const [last] = this.feed(userId, { gameId, language: "en" }).days;
+        if (last === undefined) return { days: [], hoursSince };
+        end = last.date;
+      }
+      const from = shiftDay(end, -(STRIP_DAYS - 1));
+      const found = collect(userId, { from, to: end, gameId }, "en");
+      const days = Array.from({ length: STRIP_DAYS }, (_, index) => {
+        const date = shiftDay(from, index);
+        const entries = found.get(date);
+        if (!entries) return { date, minutes: 0, game: null, events: false };
+        const day = toDay(date, entries);
+        const [lead] = groupDayByGame(day.items);
+        const game = lead?.events[0] && "game" in lead.events[0] ? lead.events[0].game : null;
+        return {
+          date,
+          minutes: day.minutes,
+          game: game ? { gameId: game.gameId, coverUrl: game.coverUrl } : null,
+          events: true,
+        };
+      });
+      return { days, hoursSince };
     },
 
     /** Answers `undefined` for a game outside the collection. */

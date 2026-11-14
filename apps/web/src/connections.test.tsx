@@ -38,7 +38,11 @@ async function open(
   prepare(api);
   const history = createMemoryHistory({ initialEntries: [path] });
   const queryClient = new QueryClient();
-  queryClient.setQueryData(["library", "view"], { view: "grid6", showNames: false });
+  queryClient.setQueryData(["library", "view"], {
+    view: "grid6",
+    showNames: false,
+    diaryView: "feed",
+  });
   const router = createAppRouter({ api, queryClient }, history);
   await act(() => router.load());
   render(

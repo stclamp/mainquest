@@ -1,7 +1,7 @@
 export { pickBackground, pickLogo, rankSearchResults } from "./catalog.js";
 export { groupPlatforms } from "./platforms.js";
 export type { PlatformFamily, PlatformGroups, PlatformSource } from "./platforms.js";
-export { coverTint } from "./tint.js";
+export { coverBarColor, coverTint } from "./tint.js";
 export type { Picture, RankedGame } from "./catalog.js";
 export { applyEntryChange } from "./library.js";
 export type { EntryChange, EntryState, LibraryStatus } from "./library.js";
@@ -67,3 +67,5 @@ export type {
   PlaythroughState,
   PlaythroughStep,
 } from "./diary.js";
+export { eventRank, groupDayByGame, RANK_TOP } from "./diary-day.js";
+export type { DayEvent, DayGame } from "./diary-day.js";

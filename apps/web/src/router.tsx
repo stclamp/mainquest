@@ -154,9 +154,27 @@ const gameRoute = createRoute({
   component: Game,
 });
 
+export interface DiarySearch {
+  view?: "feed" | "calendar" | undefined;
+  month?: string | undefined;
+  day?: string | undefined;
+}
+
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/u;
+const isDay = (value: unknown): value is string =>
+  typeof value === "string" &&
+  /^\d{4}-\d{2}-\d{2}$/u.test(value) &&
+  new Date(`${value}T00:00:00Z`).toISOString().startsWith(value);
+
 const diaryRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/diary",
+  // Anything unknown counts as missing; the screen then puts the address right.
+  validateSearch: ({ view, month, day }: Record<string, unknown>): DiarySearch => ({
+    view: view === "feed" || view === "calendar" ? view : undefined,
+    month: typeof month === "string" && MONTH.test(month) ? month : undefined,
+    day: isDay(day) ? day : undefined,
+  }),
   component: Diary,
 });
 

@@ -78,6 +78,13 @@
       "when": 1794586582960,
       "tag": "0010_cloudy_patch",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1794646254865,
+      "tag": "0011_burly_retro_girl",
+      "breakpoints": true
     }
   ]
 }

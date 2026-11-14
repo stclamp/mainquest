@@ -73,3 +73,81 @@ export function todayInBrowser(now = new Date()): string {
   const pad = (value: number) => String(value).padStart(2, "0");
   return `${String(now.getFullYear())}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
+
+/** A day's date and weekday apart, for the diary's two-line dates: "November 13" and "Friday". */
+export function formatDayParts(
+  language: string,
+  day: string,
+  now = new Date(),
+): { title: string; weekday: string } {
+  const date = parse(day);
+  const showYear = date.getUTCFullYear() !== now.getFullYear();
+  const title = new Intl.DateTimeFormat(language, {
+    day: "numeric",
+    month: "long",
+    ...(showYear ? { year: "numeric" } : {}),
+    timeZone: "UTC",
+  })
+    .format(date)
+    .replace(YEAR_MARK, "");
+  const weekday = new Intl.DateTimeFormat(language, { weekday: "long", timeZone: "UTC" }).format(
+    date,
+  );
+  return { title, weekday: language === "ru" ? weekday : capitalize(weekday) };
+}
+
+/** "August 2026", in the nominative case Russian needs for a month on its own. */
+export function formatMonth(language: string, month: string): string {
+  const [year = 0, number = 1] = month.split("-").map(Number);
+  const name = new Intl.DateTimeFormat(language, {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  })
+    .format(new Date(Date.UTC(year, number - 1, 1)))
+    .replace(YEAR_MARK, "");
+  return capitalize(name);
+}
+
+/** The month's name alone, as under the strip's bars: "August". */
+export function formatMonthName(language: string, month: string): string {
+  const [year = 0, number = 1] = month.split("-").map(Number);
+  return capitalize(
+    new Intl.DateTimeFormat(language, { month: "long", timeZone: "UTC" }).format(
+      new Date(Date.UTC(year, number - 1, 1)),
+    ),
+  );
+}
+
+/** "Mon".."Sun": a week from Monday in both languages. */
+export function weekdayNames(language: string): string[] {
+  // 5 January 2026 is a Monday.
+  return Array.from({ length: 7 }, (_, index) =>
+    capitalize(
+      new Intl.DateTimeFormat(language, { weekday: "short", timeZone: "UTC" })
+        .format(new Date(Date.UTC(2026, 0, 5 + index)))
+        .replace(/\.$/u, ""),
+    ),
+  );
+}
+
+/** "2 years 3 months", "5 months", "18 days": how long collecting a set took. */
+export function formatPeriod(t: TFunction, from: string, to: string): string {
+  const [fromYear = 0, fromMonth = 1, fromDay = 1] = from.split("-").map(Number);
+  const [toYear = 0, toMonth = 1, toDay = 1] = to.split("-").map(Number);
+  let months = (toYear - fromYear) * 12 + (toMonth - fromMonth);
+  if (toDay < fromDay) months -= 1;
+  if (months < 1) {
+    const days = Math.round((parse(to).getTime() - parse(from).getTime()) / 86_400_000) + 1;
+    return t("diary.period.days", { count: days });
+  }
+  const years = Math.floor(months / 12);
+  const rest = months % 12;
+  return [
+    ...(years > 0 ? [t("diary.period.years", { count: years })] : []),
+    ...(rest > 0 ? [t("diary.period.months", { count: rest })] : []),
+  ].join(" ");
+}
+
+export const shiftDay = (day: string, days: number) =>
+  new Date(parse(day).getTime() + days * 86_400_000).toISOString().slice(0, 10);

@@ -185,6 +185,9 @@ export const userSetting = sqliteTable("user_setting", {
     .notNull()
     .default("grid6"),
   showNames: integer("show_names", { mode: "boolean" }).notNull().default(false),
+  diaryView: text("diary_view", { enum: ["feed", "calendar"] })
+    .notNull()
+    .default("feed"),
   // IANA name, as the browser reports it. Empty until it has, and the server's own zone counts.
   timeZone: text("time_zone"),
 });

@@ -5,6 +5,14 @@ export const diaryRouter = {
     context.diary.feed(context.session.user.id, input),
   ),
 
+  range: signedIn.diary.range.handler(({ context, input }) =>
+    context.diary.range(context.session.user.id, input),
+  ),
+
+  strip: signedIn.diary.strip.handler(({ context, input }) =>
+    context.diary.strip(context.session.user.id, input),
+  ),
+
   options: signedIn.diary.options.handler(({ context, input, errors }) => {
     const options = context.diary.options(context.session.user.id, input.gameId);
     if (options === undefined) throw errors.ENTRY_NOT_FOUND();

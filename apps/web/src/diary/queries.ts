@@ -1,4 +1,9 @@
-import { infiniteQueryOptions, queryOptions, type QueryClient } from "@tanstack/react-query";
+import {
+  infiniteQueryOptions,
+  keepPreviousData,
+  queryOptions,
+  type QueryClient,
+} from "@tanstack/react-query";
 import type { ApiClient } from "../api.js";
 
 export type FeedPage = Awaited<ReturnType<ApiClient["diary"]["feed"]>>;
@@ -26,6 +31,26 @@ export function feedOptions(api: ApiClient, gameId: string | undefined, language
       }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: ({ nextBefore }) => nextBefore ?? undefined,
+    retry: false,
+  });
+}
+
+export type StripPage = Awaited<ReturnType<ApiClient["diary"]["strip"]>>;
+
+export function rangeOptions(api: ApiClient, from: string, to: string, language: "en" | "ru") {
+  return queryOptions({
+    queryKey: [...DIARY_KEY, "range", from, to, language],
+    queryFn: () => api.diary.range({ from, to, language }),
+    // The month before stays in view, and its start keeps the arrows, until the next one comes.
+    placeholderData: keepPreviousData,
+    retry: false,
+  });
+}
+
+export function stripOptions(api: ApiClient, gameId: string | undefined) {
+  return queryOptions({
+    queryKey: [...DIARY_KEY, "strip", gameId ?? "all"],
+    queryFn: () => api.diary.strip(gameId === undefined ? {} : { gameId }),
     retry: false,
   });
 }

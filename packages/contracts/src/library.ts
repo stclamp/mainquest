@@ -125,7 +125,15 @@ export const libraryBulkStatusInput = z.object({
 export const libraryViewSchema = z.enum(["grid6", "grid5", "list"]);
 export type LibraryView = z.infer<typeof libraryViewSchema>;
 
-const viewSettings = z.object({ view: libraryViewSchema, showNames: z.boolean() });
+/** How the diary opens: days one after another, or a month at a glance. */
+export const diaryViewSchema = z.enum(["feed", "calendar"]);
+export type DiaryView = z.infer<typeof diaryViewSchema>;
+
+const viewSettings = z.object({
+  view: libraryViewSchema,
+  showNames: z.boolean(),
+  diaryView: diaryViewSchema,
+});
 export type ViewSettings = z.infer<typeof viewSettings>;
 
 export const libraryContract = {

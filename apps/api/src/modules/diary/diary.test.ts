@@ -386,6 +386,7 @@ describe("the feed", () => {
     external: string,
     setId: string,
     trophies: { id: string; at: string | null; type?: string }[],
+    total = 50,
   ) {
     server.db
       .insert(achievementSummary)
@@ -396,7 +397,7 @@ describe("the feed", () => {
         name: "Set",
         platform: "PS5",
         earned: trophies.length,
-        total: 50,
+        total,
         progress: 10,
         platinum: false,
       })
@@ -414,7 +415,7 @@ describe("the feed", () => {
           nameEn: `Trophy ${id}`,
           // The Russian name, kept as escapes.
           nameRu: `\u0422\u0440\u043e\u0444\u0435\u0439 ${id}`,
-          detailEn: "",
+          detailEn: `Do ${id}`,
           detailRu: "",
           iconKey: "a".repeat(32),
         })
@@ -722,5 +723,254 @@ describe("the feed", () => {
 
   it("is empty for someone with nothing yet", async () => {
     expect(await feed()).toEqual({ days: [], nextBefore: null });
+  });
+
+  it("tells a trophy's description and moment, and a platinum's set", async () => {
+    const psn = addConnection("psn");
+    const gta = addGame("Grand Theft Auto V");
+    await setStatus(gta, "want");
+    earn(psn, importGame(psn, gta, 0), "NPWR4", [
+      { id: "1", at: "2026-07-12T10:00:00Z" },
+      { id: "2", at: "2026-08-10T12:00:00Z", type: "platinum" },
+    ]);
+
+    const { days } = await feed();
+    const platinum = days.find((day) => day.date === "2026-08-10")?.items[0];
+    expect(platinum).toMatchObject({
+      kind: "platinum",
+      total: 50,
+      complete: false,
+      item: { id: "2", detail: "Do 2", earnedAt: "2026-08-10T12:00:00.000Z" },
+    });
+    expect(kinds(days.find((day) => day.date === "2026-08-10"))).toEqual(["platinum"]);
+  });
+
+  it("marks the day a set is earned whole, with when its first trophy came", async () => {
+    const psn = addConnection("psn");
+    const dishonored = addGame("Dishonored");
+    await setStatus(dishonored, "want");
+    earn(
+      psn,
+      importGame(psn, dishonored, 0),
+      "NPWR5",
+      [
+        { id: "1", at: "2024-05-03T10:00:00Z" },
+        { id: "2", at: "2026-08-03T10:00:00Z" },
+        { id: "3", at: "2026-08-03T11:00:00Z" },
+      ],
+      3,
+    );
+
+    const { days } = await feed();
+    const august = days.find((day) => day.date === "2026-08-03");
+    expect(kinds(august)).toEqual(["complete", "achievements"]);
+    expect(august?.items[0]).toMatchObject({
+      kind: "complete",
+      earned: 3,
+      total: 3,
+      firstOn: "2024-05-03",
+      last: { id: "3", name: "Trophy 3" },
+    });
+    expect(kinds(days.find((day) => day.date === "2024-05-03"))).toEqual(["achievements"]);
+  });
+
+  it("gives a set with a platinum no second big day when add-ons close it later", async () => {
+    const psn = addConnection("psn");
+    const gta = addGame("Grand Theft Auto V");
+    await setStatus(gta, "want");
+    earn(
+      psn,
+      importGame(psn, gta, 0),
+      "NPWR7",
+      [
+        { id: "1", at: "2026-07-10T10:00:00Z", type: "platinum" },
+        { id: "2", at: "2026-09-01T10:00:00Z" },
+      ],
+      2,
+    );
+    server.db
+      .update(achievementSummary)
+      .set({ platinum: true })
+      .where(eq(achievementSummary.setId, "NPWR7"))
+      .run();
+
+    const { days } = await feed();
+    expect(kinds(days.find((day) => day.date === "2026-09-01"))).toEqual(["achievements"]);
+    expect(days.find((day) => day.date === "2026-07-10")?.items[0]).toMatchObject({
+      kind: "platinum",
+      complete: false,
+    });
+  });
+
+  it("takes a platinum in the same second as the last trophy for the one that closed the set", async () => {
+    const psn = addConnection("psn");
+    const gta = addGame("Grand Theft Auto V");
+    await setStatus(gta, "want");
+    earn(
+      psn,
+      importGame(psn, gta, 0),
+      "NPWR8",
+      [
+        { id: "1", at: "2026-08-10T12:00:00Z", type: "platinum" },
+        { id: "2", at: "2026-08-10T12:00:00Z" },
+      ],
+      2,
+    );
+
+    const august = (await feed()).days.find((day) => day.date === "2026-08-10");
+    expect(august?.items[0]).toMatchObject({ kind: "platinum", complete: true });
+    expect(kinds(august)).not.toContain("complete");
+  });
+
+  it("leaves the set to a platinum that closes it", async () => {
+    const psn = addConnection("psn");
+    const gta = addGame("Grand Theft Auto V");
+    await setStatus(gta, "want");
+    earn(
+      psn,
+      importGame(psn, gta, 0),
+      "NPWR6",
+      [
+        { id: "1", at: "2026-08-10T10:00:00Z" },
+        { id: "2", at: "2026-08-10T12:00:00Z", type: "platinum" },
+      ],
+      2,
+    );
+
+    const august = (await feed()).days.find((day) => day.date === "2026-08-10");
+    expect(kinds(august)).toEqual(["platinum", "achievements"]);
+    expect(august?.items[0]).toMatchObject({ total: 2, complete: true });
+  });
+});
+
+describe("the calendar and the strip", () => {
+  const range = (from: string, to: string) =>
+    ok<{ days: FeedDay[]; start: string | null }>(`diary/range?language=en&from=${from}&to=${to}`);
+  const strip = (query = "") =>
+    ok<{
+      days: { date: string; minutes: number; game: { gameId: string } | null; events: boolean }[];
+      hoursSince: string | null;
+    }>(`diary/strip${query}`);
+
+  it("gives the days of a stretch, and where the diary starts", async () => {
+    const dredge = addGame("Dredge");
+    await setStatus(dredge, "want");
+    await ok("diary/add", {
+      gameId: dredge,
+      date: "2026-08-10",
+      minutes: 90,
+      platform: null,
+      text: "",
+    });
+    await ok("diary/add", {
+      gameId: dredge,
+      date: "2026-07-02",
+      minutes: 30,
+      platform: null,
+      text: "",
+    });
+
+    const august = await range("2026-07-27", "2026-09-06");
+    expect(august.days.map(({ date }) => date)).toEqual(["2026-08-10"]);
+    expect(august.days[0]?.minutes).toBe(90);
+    expect(august.start).toBe("2026-07-02");
+  });
+
+  it("refuses a stretch longer than six weeks or turned around", async () => {
+    expect((await call("diary/range?language=en&from=2026-07-01&to=2026-08-12")).status).toBe(400);
+    expect((await call("diary/range?language=en&from=2026-08-02&to=2026-08-01")).status).toBe(400);
+  });
+
+  it("has a bar a day for ten weeks, led by the game played most", async () => {
+    const dredge = addGame("Dredge");
+    const hades = addGame("Hades");
+    await setStatus(dredge, "want");
+    await setStatus(hades, "want");
+    await ok("diary/add", {
+      gameId: dredge,
+      date: "2026-11-10",
+      minutes: 30,
+      platform: null,
+      text: "",
+    });
+    await ok("diary/add", {
+      gameId: hades,
+      date: "2026-11-10",
+      minutes: 90,
+      platform: null,
+      text: "",
+    });
+
+    const { days, hoursSince } = await strip();
+    expect(days).toHaveLength(70);
+    expect(days.at(-1)).toMatchObject({ date: TODAY, minutes: 0, events: true });
+    expect(days.find((day) => day.date === "2026-11-10")).toMatchObject({
+      minutes: 120,
+      game: { gameId: hades },
+      events: true,
+    });
+    expect(days[0]).toEqual({ date: "2026-09-05", minutes: 0, game: null, events: false });
+    expect(hoursSince).toBeNull();
+  });
+
+  it("tells since when hours are known only for a game that has them", async () => {
+    const steam = addConnection("steam");
+    const rdr = addGame("Red Dead Redemption 2");
+    const dredge = addGame("Dredge");
+    await setStatus(rdr, "playing");
+    await setStatus(dredge, "playing");
+    const external = importGame(steam, rdr, 100);
+    server.db
+      .insert(playtimeSnapshot)
+      .values({
+        connectionId: steam,
+        externalId: external,
+        date: "2026-11-01",
+        minutes: 100,
+        takenAt: new Date("2026-11-01T12:00:00Z"),
+      })
+      .run();
+
+    expect((await strip()).hoursSince).toBe("2026-11-01");
+    expect((await strip(`?gameId=${rdr}`)).hoursSince).toBe("2026-11-01");
+    expect((await strip(`?gameId=${dredge}`)).hoursSince).toBeNull();
+  });
+
+  it("shows nobody else's days", async () => {
+    const dredge = addGame("Dredge");
+    await setStatus(dredge, "playing");
+    const member = await server.createMember(cookie);
+
+    const theirs = await ok<{ days: FeedDay[] }>(
+      `diary/range?language=en&from=2026-11-01&to=2026-11-13`,
+      undefined,
+      member.cookie,
+    );
+    expect(theirs.days).toEqual([]);
+    const strip = await ok<{ days: { events: boolean }[] }>(
+      "diary/strip",
+      undefined,
+      member.cookie,
+    );
+    expect(strip.days.some((day) => day.events)).toBe(false);
+  });
+
+  it("ends a game's strip on its last day", async () => {
+    const dredge = addGame("Dredge");
+    await setStatus(dredge, "want");
+    clock = new Date("2026-11-14T12:00:00Z");
+    await ok("diary/add", {
+      gameId: dredge,
+      date: "2026-03-01",
+      minutes: 30,
+      platform: null,
+      text: "",
+    });
+    const other = addGame("Hades");
+    await setStatus(other, "playing");
+
+    const { days } = await strip(`?gameId=${dredge}`);
+    expect(days.at(-1)).toMatchObject({ date: "2026-11-13", events: true });
+    expect(days.some((day) => day.game?.gameId === other)).toBe(false);
   });
 });

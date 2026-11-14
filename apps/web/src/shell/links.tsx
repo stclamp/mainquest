@@ -1,6 +1,7 @@
 import {
   BottomNavLink,
   CoverLink,
+  DiaryCoverLink,
   Logo,
   PopoverLink,
   SearchMore,
@@ -22,6 +23,7 @@ export const BottomNavRouterLink = createLink(BottomNavLink);
 export const PopoverRouterLink = createLink(PopoverLink);
 export const TextRouterLink = createLink(TextLink);
 export const CoverRouterLink = createLink(CoverLink);
+export const DiaryCoverRouterLink = createLink(DiaryCoverLink);
 const PlainLink = (props: ComponentProps<"a">) => <a {...props} />;
 export const CoverNameRouterLink = createLink(PlainLink);
 export const SpotlightRouterLink = createLink(SpotlightLink);
