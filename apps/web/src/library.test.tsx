@@ -64,7 +64,7 @@ type Api = ReturnType<typeof createFakeApi>;
 async function open(
   path: string,
   prepare: (api: Api) => void,
-  view: object | null = { view: "list", showNames: false },
+  view: object | null = { view: "list", showNames: false, diaryView: "feed" },
 ) {
   const api = createFakeApi({ user: ADMIN });
   prepare(api);
@@ -347,7 +347,7 @@ describe("a status changed under a filter", () => {
   const unsorted = (api: Api) => {
     withGames([game(1, { status: "unsorted" })], counts({ all: 1, unsorted: 1 }))(api);
   };
-  const grid = { view: "grid6", showNames: false };
+  const grid = { view: "grid6", showNames: false, diaryView: "feed" };
   const coverCaption = (name: string) =>
     screen.getByRole("link", { name }).closest("li")?.textContent ?? "";
 
@@ -1608,7 +1608,7 @@ describe("search", () => {
 });
 
 describe("how the collection is shown", () => {
-  const grid = { view: "grid6", showNames: false };
+  const grid = { view: "grid6", showNames: false, diaryView: "feed" };
   const games = [game(1, { name: "Hades", rating: 7 }), game(2, { name: "Celeste" })];
 
   it("shows only the rating under a cover", async () => {
@@ -1624,7 +1624,7 @@ describe("how the collection is shown", () => {
     const { api, user } = await open("/", withGames(games), grid);
     await screen.findByRole("link", { name: "Hades" });
     expect(screen.queryByText("Celeste")).toBeNull();
-    api.library.setView.mockResolvedValue({ view: "grid6", showNames: true });
+    api.library.setView.mockResolvedValue({ view: "grid6", showNames: true, diaryView: "feed" });
 
     await user.click(screen.getByRole("button", { name: "Titles" }));
 
@@ -1673,7 +1673,11 @@ describe("how the collection is shown", () => {
   });
 
   it("keeps the row size from a computer when a phone goes back to the grid", async () => {
-    const { api, user } = await open("/", withGames(games), { view: "grid5", showNames: false });
+    const { api, user } = await open("/", withGames(games), {
+      view: "grid5",
+      showNames: false,
+      diaryView: "feed",
+    });
     await screen.findByRole("link", { name: "Hades" });
 
     await user.click(screen.getByRole("button", { name: "Grid" }));

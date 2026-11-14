@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { groupPlatforms } from "./platforms.js";
-import { coverTint } from "./tint.js";
+import { coverBarColor, coverTint } from "./tint.js";
 
 const solid = (r: number, g: number, b: number) => [r, g, b, 255, r, g, b, 255];
 
@@ -62,5 +62,40 @@ describe("groupPlatforms", () => {
 
     expect(words).toEqual(["C64", "ZXS"]);
     expect(moreWords).toEqual(["DOS", "GB"]);
+  });
+});
+
+describe("coverBarColor", () => {
+  const PAGE = luminance("#0f1012");
+  const contrast = (hex: string) => (luminance(hex) + 0.05) / (PAGE + 0.05);
+  const hsl = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map(
+      (start) => Number.parseInt(hex.slice(start, start + 2), 16) / 255,
+    ) as [number, number, number];
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const lightness = (max + min) / 2;
+    const saturation = max === min ? 0 : (max - min) / (1 - Math.abs(2 * lightness - 1));
+    return { saturation, lightness };
+  };
+
+  it.each([
+    ["blue", solid(10, 10, 200)],
+    ["dark red", solid(90, 5, 10)],
+    ["grey", solid(60, 60, 60)],
+    ["yellow", solid(247, 240, 4)],
+  ])("stands out from the page on %s, but not too bright", (_name, pixels) => {
+    const color = coverBarColor(pixels) ?? "";
+    const { saturation, lightness } = hsl(color);
+
+    expect(contrast(color)).toBeGreaterThanOrEqual(3);
+    expect(saturation).toBeLessThanOrEqual(0.51);
+    expect(lightness).toBeGreaterThanOrEqual(0.34);
+    expect(lightness).toBeLessThanOrEqual(0.56);
+  });
+
+  it("keeps the cover's hue", () => {
+    const blue = coverBarColor(solid(10, 10, 200)) ?? "";
+    expect(blue.slice(5, 7) > blue.slice(1, 3)).toBe(true);
   });
 });

@@ -5,7 +5,7 @@ import { useApi } from "../auth/session.js";
 import { viewOptions, VIEW_KEY } from "./queries.js";
 import { useReportSaveFailed } from "./SaveNotice.js";
 
-const DEFAULT: ViewSettings = { view: "grid6", showNames: false };
+const DEFAULT: ViewSettings = { view: "grid6", showNames: false, diaryView: "feed" };
 
 export function useViewSettings() {
   const { api, queryClient } = useApi();

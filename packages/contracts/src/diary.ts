@@ -11,6 +11,10 @@ export const DAY_MINUTES = 1440;
 export const FEED_FOLD_OVER = 5;
 /** Days with something in them, per page of the feed. */
 export const FEED_PAGE_DAYS = 20;
+/** The longest stretch the calendar asks for at once: six weeks of a month's grid. */
+export const RANGE_MAX_DAYS = 42;
+/** Days in the strip above the feed: ten weeks. */
+export const STRIP_DAYS = 70;
 
 const day = z.iso.date();
 const timestamp = z.iso.datetime();
@@ -27,11 +31,15 @@ const feedGame = z.object({
 });
 
 const feedAchievement = z.object({
+  id: z.string(),
   name: z.string(),
+  /** Shown even for a hidden one: it is earned, so there is nothing left to spoil. */
+  detail: z.string(),
   iconUrl: z.string().nullable(),
   /** Platinum, gold, silver or bronze on PlayStation; Steam has no kinds. */
   type: z.string().nullable(),
   earnedRate: z.number().nullable(),
+  earnedAt: timestamp,
 });
 
 /** One line of the feed. Every kind but an import is about one game. */
@@ -94,6 +102,21 @@ export const feedItemSchema = z.discriminatedUnion("kind", [
     game: feedGame,
     platform: z.string(),
     item: feedAchievement,
+    /** Trophies in the set, and whether this platinum was the last of them to be earned. */
+    total: z.number().int().nonnegative(),
+    complete: z.boolean(),
+  }),
+  /** The last trophy or achievement of a set came in: the set is earned whole. */
+  z.object({
+    kind: z.literal("complete"),
+    game: feedGame,
+    provider: connectionProviderSchema,
+    platform: z.string(),
+    earned: z.number().int().positive(),
+    total: z.number().int().positive(),
+    last: feedAchievement,
+    /** The day the first of the set was earned, for how long collecting it took. */
+    firstOn: day,
   }),
 ]);
 export type FeedItem = z.infer<typeof feedItemSchema>;
@@ -112,6 +135,23 @@ export const diaryFeedInput = z.object({
   before: day.optional(),
   language: achievementLanguageSchema,
 });
+
+export const diaryRangeInput = z
+  .object({ from: day, to: day, language: achievementLanguageSchema })
+  .refine(
+    ({ from, to }) =>
+      from <= to && (Date.parse(to) - Date.parse(from)) / 86_400_000 < RANGE_MAX_DAYS,
+  );
+
+const stripDay = z.object({
+  date: day,
+  minutes: z.number().int().nonnegative(),
+  /** The game that led the day, whose cover colours its bar. */
+  game: z.object({ gameId: z.string(), coverUrl: z.string().nullable() }).nullable(),
+  /** Something happened that day, played or not. */
+  events: z.boolean(),
+});
+export type StripDay = z.infer<typeof stripDay>;
 
 const noteFields = z.object({
   date: day,
@@ -162,6 +202,28 @@ export const diaryContract = {
     .route({ method: "GET", path: "/diary" })
     .input(diaryFeedInput)
     .output(z.object({ days: z.array(feedDay), nextBefore: day.nullable() })),
+  /** Every day with something in it between two days, for a month of the calendar. */
+  range: oc
+    .route({ method: "GET", path: "/diary/range" })
+    .input(diaryRangeInput)
+    .output(
+      z.object({
+        days: z.array(feedDay),
+        /** The first day anything happened, which the calendar goes no further back than. */
+        start: day.nullable(),
+      }),
+    ),
+  /** The last ten weeks, a bar a day: up to today, or up to a game's last day on its page. */
+  strip: oc
+    .route({ method: "GET", path: "/diary/strip" })
+    .input(z.object({ gameId: z.string().optional() }))
+    .output(
+      z.object({
+        days: z.array(stripDay),
+        /** Hours by day are known from the first snapshot of a connection on; none without one. */
+        hoursSince: day.nullable(),
+      }),
+    ),
   /** Platforms to choose from for a game, and the one a new note or playthrough starts with. */
   options: oc
     .route({ method: "GET", path: "/diary/options" })

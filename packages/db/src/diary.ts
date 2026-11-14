@@ -416,11 +416,15 @@ export function listFeedEarned(
       provider: connection.provider,
       setId: achievementEarned.setId,
       setPlatform: achievementSummary.platform,
+      setEarned: achievementSummary.earned,
+      setTotal: achievementSummary.total,
       achievementId: achievementEarned.achievementId,
       earnedAt: achievementEarned.earnedAt,
       type: achievement.type,
       nameEn: achievement.nameEn,
       nameRu: achievement.nameRu,
+      detailEn: achievement.detailEn,
+      detailRu: achievement.detailRu,
       iconKey: achievement.iconKey,
       earnedRate: achievement.earnedRate,
       ...gameColumns,
@@ -459,6 +463,80 @@ export function listFeedEarned(
       ),
     )
     .all();
+}
+
+/**
+ * Sets earned whole whose last trophy came between two moments, with when the first one did.
+ * The summary's counts are the service's own, so a set that later grows stops counting.
+ */
+export function listCompletedSets(
+  db: Db,
+  userId: string,
+  { from, to, gameId }: { from: Date; to: Date; gameId?: string | undefined },
+) {
+  const first = sql<number>`min(${achievementEarned.earnedAt})`.mapWith(Number);
+  const last = sql<number>`max(${achievementEarned.earnedAt})`;
+  return db
+    .select({
+      connectionId: achievementEarned.connectionId,
+      setId: achievementEarned.setId,
+      platinum: achievementSummary.platinum,
+      first,
+    })
+    .from(achievementEarned)
+    .innerJoin(
+      achievementSummary,
+      and(
+        eq(achievementSummary.connectionId, achievementEarned.connectionId),
+        eq(achievementSummary.setId, achievementEarned.setId),
+      ),
+    )
+    .innerJoin(connection, eq(connection.id, achievementEarned.connectionId))
+    .innerJoin(
+      importItem,
+      and(
+        eq(importItem.connectionId, achievementSummary.connectionId),
+        eq(importItem.externalId, achievementSummary.externalId),
+      ),
+    )
+    .innerJoin(libraryEntry, eq(libraryEntry.gameId, importItem.gameId))
+    .where(
+      and(
+        collectionItems(userId, gameId),
+        gt(achievementSummary.total, 0),
+        eq(achievementSummary.earned, achievementSummary.total),
+        isNotNull(achievementEarned.earnedAt),
+      ),
+    )
+    .groupBy(achievementEarned.connectionId, achievementEarned.setId)
+    .having(and(gte(last, from.getTime()), lte(last, to.getTime())))
+    .all()
+    .map((row) => ({ ...row, first: new Date(row.first) }));
+}
+
+/**
+ * The day of the person's first playtime snapshot, or of one game's: hours by day are known
+ * from then on.
+ */
+export function findFirstSnapshotDay(db: Db, userId: string, gameId?: string): string | null {
+  const query = db
+    .select({ day: sql<string | null>`min(${playtimeSnapshot.date})` })
+    .from(playtimeSnapshot)
+    .innerJoin(connection, eq(connection.id, playtimeSnapshot.connectionId));
+  if (gameId === undefined) return query.where(eq(connection.userId, userId)).get()?.day ?? null;
+  return (
+    query
+      .innerJoin(
+        importItem,
+        and(
+          eq(importItem.connectionId, playtimeSnapshot.connectionId),
+          eq(importItem.externalId, playtimeSnapshot.externalId),
+        ),
+      )
+      .innerJoin(libraryEntry, eq(libraryEntry.gameId, importItem.gameId))
+      .where(collectionItems(userId, gameId))
+      .get()?.day ?? null
+  );
 }
 
 /** The earliest day anything in the diary could fall on, so that paging knows where to stop. */

@@ -26,6 +26,7 @@ export type UserSetting = Omit<typeof userSetting.$inferSelect, "userId">;
 const DEFAULT_USER_SETTING: UserSetting = {
   libraryView: "grid6",
   showNames: false,
+  diaryView: "feed",
   timeZone: null,
 };
 
@@ -34,6 +35,7 @@ export function getUserSetting(db: Db, userId: string): UserSetting {
     .select({
       libraryView: userSetting.libraryView,
       showNames: userSetting.showNames,
+      diaryView: userSetting.diaryView,
       timeZone: userSetting.timeZone,
     })
     .from(userSetting)

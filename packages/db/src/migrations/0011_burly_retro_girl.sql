@@ -1,0 +1,1 @@
+ALTER TABLE `user_setting` ADD `diary_view` text DEFAULT 'feed' NOT NULL;

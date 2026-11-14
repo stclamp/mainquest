@@ -180,19 +180,20 @@ export function createLibrary(
     },
 
     view(userId: string): ViewSettings {
-      const { libraryView: view, showNames } = getUserSetting(db, userId);
-      return { view, showNames };
+      const { libraryView: view, showNames, diaryView } = getUserSetting(db, userId);
+      return { view, showNames, diaryView };
     },
 
     setView(
       userId: string,
-      { view, showNames }: { [K in keyof ViewSettings]?: ViewSettings[K] | undefined },
+      { view, showNames, diaryView }: { [K in keyof ViewSettings]?: ViewSettings[K] | undefined },
     ): ViewSettings {
       const saved = setUserSetting(db, userId, {
         ...(view === undefined ? {} : { libraryView: view }),
         ...(showNames === undefined ? {} : { showNames }),
+        ...(diaryView === undefined ? {} : { diaryView }),
       });
-      return { view: saved.libraryView, showNames: saved.showNames };
+      return { view: saved.libraryView, showNames: saved.showNames, diaryView: saved.diaryView };
     },
 
     entry(userId: string, gameId: string) {

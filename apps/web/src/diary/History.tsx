@@ -1,6 +1,5 @@
 import {
   DiaryAddButton,
-  DiaryColumn,
   DiarySkeleton,
   FormMessage,
   HistorySection,
@@ -141,16 +140,14 @@ function Chronicle({
         />
       }
     >
-      <DiaryColumn>
-        <Feed
-          gameId={gameId}
-          onEditNote={(note, button) => {
-            opener.current = button;
-            setWriting({ note });
-          }}
-          empty={<MutedText>{t("history.empty")}</MutedText>}
-        />
-      </DiaryColumn>
+      <Feed
+        gameId={gameId}
+        onEditNote={(note, button) => {
+          opener.current = button;
+          setWriting({ note });
+        }}
+        empty={<MutedText>{t("history.empty")}</MutedText>}
+      />
       <NoteDialog
         open={writing !== null}
         onOpenChange={(open) => {

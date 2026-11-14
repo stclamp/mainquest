@@ -34,6 +34,7 @@ export {
   librarySortSchema,
   libraryStatusSchema,
   libraryViewSchema,
+  diaryViewSchema,
   NOTE_MAX_LENGTH,
 } from "./library.js";
 export type {
@@ -43,6 +44,7 @@ export type {
   LibrarySort,
   LibraryStatus,
   LibraryView,
+  DiaryView,
   ViewSettings,
 } from "./library.js";
 
@@ -77,15 +79,25 @@ export {
   DIARY_TEXT_MAX_LENGTH,
   diaryAddInput,
   diaryFeedInput,
+  diaryRangeInput,
   diaryUpdateInput,
   FEED_FOLD_OVER,
   FEED_PAGE_DAYS,
+  RANGE_MAX_DAYS,
+  STRIP_DAYS,
   PLAYTHROUGH_NOTE_MAX_LENGTH,
   playthroughAddInput,
   playthroughResultSchema,
   playthroughUpdateInput,
 } from "./diary.js";
-export type { DiaryNote, FeedDay, FeedItem, Playthrough, PlaythroughResult } from "./diary.js";
+export type {
+  DiaryNote,
+  FeedDay,
+  FeedItem,
+  Playthrough,
+  PlaythroughResult,
+  StripDay,
+} from "./diary.js";
 
 export { FAILED_JOBS_LIMIT, jobPayloads, jobTypeSchema } from "./jobs.js";
 export type { FailedJobItem, JobPayload, JobType } from "./jobs.js";

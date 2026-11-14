@@ -353,26 +353,37 @@ describe("library.view", () => {
     server.request("/api/library/view", { body, cookie: as });
 
   it("starts at six in a row without titles", async () => {
-    expect(await view()).toEqual({ view: "grid6", showNames: false });
+    expect(await view()).toEqual({ view: "grid6", showNames: false, diaryView: "feed" });
   });
 
   it("keeps each choice without touching the other", async () => {
     await setView({ view: "list" });
     await setView({ showNames: true });
 
-    expect(await view()).toEqual({ view: "list", showNames: true });
+    expect(await view()).toEqual({ view: "list", showNames: true, diaryView: "feed" });
   });
 
   it("refuses a view that doesn't exist", async () => {
     expect((await setView({ view: "grid9" })).status).toBe(400);
+    expect((await setView({ diaryView: "year" })).status).toBe(400);
+  });
+
+  it("keeps the diary's view next to the collection's", async () => {
+    await setView({ diaryView: "calendar" });
+
+    expect(await view()).toEqual({ view: "grid6", showNames: false, diaryView: "calendar" });
   });
 
   it("keeps a separate choice for each person", async () => {
     const member = await server.createMember(cookie);
     await setView({ view: "grid5" }, member.cookie);
 
-    expect(await view()).toEqual({ view: "grid6", showNames: false });
-    expect(await view(member.cookie)).toEqual({ view: "grid5", showNames: false });
+    expect(await view()).toEqual({ view: "grid6", showNames: false, diaryView: "feed" });
+    expect(await view(member.cookie)).toEqual({
+      view: "grid5",
+      showNames: false,
+      diaryView: "feed",
+    });
   });
 });
 
