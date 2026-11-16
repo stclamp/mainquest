@@ -4,6 +4,8 @@ import {
   defaultPlatform,
   orderPlaythroughs,
   planPlaythroughStep,
+  playthroughStart,
+  startedSince,
   playDay,
   snapshotDay,
   playthroughDays,
@@ -145,6 +147,7 @@ describe("planPlaythroughStep", () => {
     startedOn: "2026-11-01",
     finishedOn: null,
     autoOn: "2026-11-01",
+    createdOn: "2026-11-01",
   };
 
   it("opens a playthrough when nothing runs", () => {
@@ -173,8 +176,14 @@ describe("planPlaythroughStep", () => {
   });
 
   it("takes back a playthrough opened today when the status goes to want", () => {
-    const openedToday = { ...running, startedOn: today, autoOn: today };
+    const openedToday = { ...running, startedOn: today, autoOn: today, createdOn: today };
     expect(planPlaythroughStep("want", [openedToday], today)).toEqual({ kind: "delete", id: "p1" });
+    // A status opens a playthrough from the first day of the week's play.
+    const fromYesterday = { ...openedToday, startedOn: "2026-11-12" };
+    expect(planPlaythroughStep("want", [fromYesterday], today)).toEqual({
+      kind: "delete",
+      id: "p1",
+    });
     expect(planPlaythroughStep("want", [running], today)).toEqual({ kind: "none" });
   });
 
@@ -185,6 +194,7 @@ describe("planPlaythroughStep", () => {
       startedOn: "2026-11-01",
       finishedOn: today,
       autoOn: today,
+      createdOn: "2026-11-01",
     };
     expect(planPlaythroughStep("playing", [closedToday], today)).toEqual({
       kind: "reopen",
@@ -201,8 +211,21 @@ describe("planPlaythroughStep", () => {
       startedOn: "2026-11-01",
       finishedOn: null,
       autoOn: today,
+      createdOn: "2026-11-01",
     };
     expect(planPlaythroughStep("want", [reopened], today)).toEqual({ kind: "none" });
+  });
+
+  it("keeps a playthrough the person entered today with an earlier start", () => {
+    const entered: PlaythroughState = {
+      id: "p1",
+      result: "playing",
+      startedOn: "2026-10-01",
+      finishedOn: null,
+      autoOn: today,
+      createdOn: today,
+    };
+    expect(planPlaythroughStep("want", [entered], today)).toEqual({ kind: "none" });
   });
 
   it("starts a new one once the person edited the closed playthrough", () => {
@@ -212,8 +235,58 @@ describe("planPlaythroughStep", () => {
       startedOn: "2026-11-01",
       finishedOn: today,
       autoOn: null,
+      createdOn: "2026-11-01",
     };
     expect(planPlaythroughStep("playing", [edited], today)).toEqual({ kind: "open" });
+  });
+});
+
+describe("playthroughStart", () => {
+  const today = "2026-11-16";
+
+  it("is today with no play before it", () => {
+    expect(playthroughStart(today, [], [])).toBe(today);
+  });
+
+  it("is the first day of play in the week up to today", () => {
+    expect(playthroughStart(today, ["2026-11-15", "2026-11-12", today], [])).toBe("2026-11-12");
+    expect(playthroughStart(today, ["2026-11-10"], [])).toBe("2026-11-10");
+  });
+
+  it("leaves out play from before the week", () => {
+    expect(playthroughStart(today, ["2026-11-09", "2026-11-14"], [])).toBe("2026-11-14");
+    expect(playthroughStart(today, ["2021-03-01"], [])).toBe(today);
+  });
+
+  it("leaves out play up to the day the last playthrough ended", () => {
+    expect(
+      playthroughStart(
+        today,
+        ["2026-11-12", "2026-11-14"],
+        [{ finishedOn: "2026-11-12" }, { finishedOn: null }],
+      ),
+    ).toBe("2026-11-14");
+    expect(playthroughStart(today, ["2026-11-12"], [{ finishedOn: "2026-11-13" }])).toBe(today);
+  });
+});
+
+describe("startedSince", () => {
+  const previousAt = new Date("2026-11-15T02:00:00Z");
+
+  it("holds for hours from a start after the sync before", () => {
+    expect(
+      startedSince({ minutes: 81, lastPlayedAt: new Date("2026-11-15T19:30:00Z") }, previousAt),
+    ).toBe(true);
+  });
+
+  it("does not hold with no hours, no start, or a start from before", () => {
+    expect(
+      startedSince({ minutes: 0, lastPlayedAt: new Date("2026-11-15T19:30:00Z") }, previousAt),
+    ).toBe(false);
+    expect(startedSince({ minutes: 81, lastPlayedAt: null }, previousAt)).toBe(false);
+    expect(
+      startedSince({ minutes: 81, lastPlayedAt: new Date("2026-11-01T19:30:00Z") }, previousAt),
+    ).toBe(false);
   });
 });
 

@@ -145,6 +145,62 @@ describe("playthroughs follow the status", () => {
     ]);
   });
 
+  /** A game from Steam with its hours at noon on each given day. */
+  function played(gameId: string, hours: [string, number][]) {
+    const steam = addConnection("steam");
+    const external = importGame(steam, gameId, hours.at(-1)?.[1] ?? 0);
+    for (const [date, minutes] of hours) {
+      server.db
+        .insert(playtimeSnapshot)
+        .values({
+          connectionId: steam,
+          externalId: external,
+          date,
+          minutes,
+          takenAt: new Date(`${date}T12:00:00Z`),
+        })
+        .run();
+    }
+  }
+
+  it("starts one on the first day of the week's play, not on the day of the status", async () => {
+    const factorio = addGame("Factorio");
+    // Play on the 2nd is from before the week and belongs to no playthrough.
+    played(factorio, [
+      ["2026-11-01", 0],
+      ["2026-11-02", 30],
+      ["2026-11-10", 30],
+      ["2026-11-11", 90],
+      ["2026-11-12", 150],
+    ]);
+    await setStatus(factorio, "playing");
+    expect(await playthroughs(factorio)).toMatchObject([
+      { startedOn: "2026-11-11", result: "playing" },
+    ]);
+
+    await setStatus(factorio, "want");
+    expect(await playthroughs(factorio)).toEqual([]);
+  });
+
+  it("leaves the play of the last playthrough to it", async () => {
+    const factorio = addGame("Factorio");
+    played(factorio, [
+      ["2026-11-10", 0],
+      ["2026-11-11", 60],
+      ["2026-11-12", 120],
+    ]);
+    clock = new Date("2026-11-11T12:00:00Z");
+    await setStatus(factorio, "playing");
+    clock = new Date("2026-11-12T12:00:00Z");
+    await setStatus(factorio, "completed");
+    clock = new Date(`${TODAY}T12:00:00Z`);
+    await setStatus(factorio, "playing");
+    expect(await playthroughs(factorio)).toMatchObject([
+      { startedOn: "2026-11-11", finishedOn: "2026-11-12" },
+      { startedOn: TODAY, result: "playing" },
+    ]);
+  });
+
   it("writes a completion without a running playthrough to the diary on its own", async () => {
     const hades = addGame("Hades");
     await setStatus(hades, "want");
@@ -431,6 +487,46 @@ describe("the feed", () => {
         .run();
     });
   }
+
+  it("starts a playthrough on the first day of the week's achievements or noted time", async () => {
+    // The trophy of the 6th is from before the week; half past ten in UTC is the 11th in Kyiv.
+    const astro = addGame("Astro Bot");
+    const psn = addConnection("psn");
+    earn(psn, importGame(psn, astro, 0), "NPWR1", [
+      { id: "1", at: "2026-11-06T10:00:00Z" },
+      { id: "2", at: "2026-11-10T22:30:00Z" },
+    ]);
+    await ok("connections/time-zone", { timeZone: "Europe/Kyiv" });
+    await setStatus(astro, "want");
+    await ok("diary/add", {
+      gameId: astro,
+      date: "2026-11-09",
+      minutes: null,
+      platform: null,
+      text: "Only thoughts",
+    });
+    await setStatus(astro, "playing");
+    expect(await playthroughs(astro)).toMatchObject([{ startedOn: "2026-11-11" }]);
+
+    const dredge = addGame("Dredge");
+    await setStatus(dredge, "want");
+    await ok("diary/add", {
+      gameId: dredge,
+      date: "2026-11-09",
+      minutes: 45,
+      platform: null,
+      text: "First catch",
+    });
+    await ok("diary/add", {
+      gameId: dredge,
+      date: "2026-11-08",
+      minutes: null,
+      platform: null,
+      text: "Bought it",
+    });
+    await setStatus(dredge, "playing");
+    expect(await playthroughs(dredge)).toMatchObject([{ startedOn: "2026-11-09" }]);
+  });
 
   it("brings the day's play, ratings, additions and an import together", async () => {
     const steam = addConnection("steam");

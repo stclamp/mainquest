@@ -1,5 +1,19 @@
 import { randomUUIDv7 } from "node:crypto";
-import { and, eq, gte, inArray, isNotNull, min, ne, notInArray, or, sql, sum } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  lt,
+  min,
+  ne,
+  notInArray,
+  or,
+  sql,
+  sum,
+} from "drizzle-orm";
 import type { AnyColumn } from "drizzle-orm";
 import type { Db } from "./client.js";
 import {
@@ -188,6 +202,8 @@ export function saveOwnedGames(
   games: OwnedGame[],
   date: string,
   takenAt: Date,
+  /** Whether a game got its hours after the sync at the given moment. */
+  startedSince: (game: OwnedGame, previousAt: Date) => boolean,
 ): string[] {
   return db.transaction((tx) => {
     // A late answer for a run that was replaced or disconnected meanwhile writes nothing.
@@ -204,6 +220,17 @@ export function saveOwnedGames(
       .get();
     if (!live) return [];
 
+    // The sync before this one, if there was one.
+    const previous = tx
+      .select({ date: playtimeSnapshot.date, takenAt: playtimeSnapshot.takenAt })
+      .from(playtimeSnapshot)
+      .where(
+        and(eq(playtimeSnapshot.connectionId, connectionId), lt(playtimeSnapshot.takenAt, takenAt)),
+      )
+      .orderBy(desc(playtimeSnapshot.takenAt))
+      .limit(1)
+      .get();
+
     for (const { hasPlaytime = true, ...owned } of games) {
       tx.insert(importItem)
         .values({ ...owned, id: randomUUIDv7(), connectionId, state: "pending" })
@@ -213,6 +240,26 @@ export function saveOwnedGames(
         })
         .run();
       if (!hasPlaytime) continue;
+      if (
+        previous &&
+        startedSince(owned, previous.takenAt) &&
+        isFirstSeen(tx, connectionId, owned.externalId, takenAt)
+      ) {
+        // Hours are the difference between two snapshots, and a game first seen with hours
+        // already on it has nothing to take them from. One that was started since the last sync
+        // was not in the library then, or was there with none: it had zero hours at that sync.
+        tx.insert(playtimeSnapshot)
+          .values({
+            connectionId,
+            externalId: owned.externalId,
+            date: previous.date,
+            minutes: 0,
+            takenAt: previous.takenAt,
+            lastPlayedAt: null,
+          })
+          .onConflictDoNothing()
+          .run();
+      }
       const snapshot = { minutes: owned.minutes, takenAt, lastPlayedAt: owned.lastPlayedAt };
       tx.insert(playtimeSnapshot)
         .values({ connectionId, externalId: owned.externalId, date, ...snapshot })
@@ -236,6 +283,28 @@ export function saveOwnedGames(
       .all()
       .map(({ id }) => id);
   });
+}
+
+/** Whether no sync before the one at `takenAt` has a snapshot of the game. */
+function isFirstSeen(
+  tx: Pick<Db, "select">,
+  connectionId: string,
+  externalId: string,
+  takenAt: Date,
+): boolean {
+  const earlier = tx
+    .select({ takenAt: playtimeSnapshot.takenAt })
+    .from(playtimeSnapshot)
+    .where(
+      and(
+        eq(playtimeSnapshot.connectionId, connectionId),
+        eq(playtimeSnapshot.externalId, externalId),
+        lt(playtimeSnapshot.takenAt, takenAt),
+      ),
+    )
+    .limit(1)
+    .get();
+  return earlier === undefined;
 }
 
 /** The given items that are still waiting, so that a repeated portion skips what it already did. */

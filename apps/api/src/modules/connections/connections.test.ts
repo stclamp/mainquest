@@ -805,6 +805,61 @@ describe("snapshots", () => {
   });
 });
 
+describe("a game started between syncs", () => {
+  const firstSync = new Date("2026-11-15T02:00:05Z");
+
+  async function syncAgain(games: ReturnType<typeof owned>[]) {
+    clock = new Date("2026-11-16T02:00:05Z");
+    steam.owned[STEAM_ID] = games;
+    await sync(await connectionId());
+    await runJobs();
+  }
+
+  beforeEach(async () => {
+    clock = firstSync;
+    steam.owned[STEAM_ID] = [owned(620, "Portal 2", 1900)];
+    await connect(STEAM_ID);
+    await runJobs();
+  });
+
+  const of = (externalId: string) =>
+    snapshots()
+      .filter((row) => row.externalId === externalId)
+      .map(({ date, minutes, takenAt }) => [date, minutes, takenAt]);
+
+  it("had zero hours at the sync before, so its first evening is not lost", async () => {
+    await syncAgain([
+      owned(620, "Portal 2", 1900),
+      owned(427520, "Factorio", 81, new Date("2026-11-15T19:30:00Z")),
+    ]);
+
+    expect(of("427520")).toEqual([
+      ["2026-11-14", 0, firstSync],
+      ["2026-11-15", 81, clock],
+    ]);
+  });
+
+  it("is left alone when its last start comes before the sync before", async () => {
+    await syncAgain([
+      owned(620, "Portal 2", 1900),
+      owned(400, "Portal", 300, new Date("2026-11-01T19:30:00Z")),
+      owned(500, "Left 4 Dead", 120),
+    ]);
+
+    expect(of("400")).toEqual([["2026-11-15", 300, clock]]);
+    expect(of("500")).toEqual([["2026-11-15", 120, clock]]);
+  });
+
+  it("is left alone when an earlier sync has it", async () => {
+    await syncAgain([owned(620, "Portal 2", 1960, new Date("2026-11-15T19:30:00Z"))]);
+
+    expect(of("620")).toEqual([
+      ["2026-11-14", 1900, firstSync],
+      ["2026-11-15", 1960, clock],
+    ]);
+  });
+});
+
 describe("covers", () => {
   const coverDownloads = () =>
     fetch.mock.calls
