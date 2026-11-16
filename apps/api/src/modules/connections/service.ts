@@ -59,6 +59,7 @@ import {
   PSN_SYNC_SLACK_MS,
   RECENT_PLAY_DAYS,
   snapshotDay,
+  startedSince,
 } from "@mainquest/domain";
 import {
   createPsnClient,
@@ -350,6 +351,7 @@ export function createConnections({
       owned.map(({ appId, ...game }) => ({ externalId: appId, ...game })),
       snapshotDay(now(), timeZoneOf(userId)),
       now(),
+      startedSince,
     );
     await saveAchievements(account, apiKey, owned, signal, runId);
     queuePortions(account, runId, pending);
@@ -508,6 +510,7 @@ export function createConnections({
       games.map((game): OwnedGame => game),
       snapshotDay(now(), timeZoneOf(userId)),
       now(),
+      startedSince,
     );
     saveTrophySummaries(db, userId, id, runId, trophies);
     if (isRunLive(db, userId, id, runId)) markAchievementsChecked(db, userId, id, checked, now());

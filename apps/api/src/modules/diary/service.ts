@@ -42,6 +42,8 @@ import {
   orderPlaythroughs,
   planPlaythroughStep,
   playthroughDays,
+  playthroughStart,
+  playWindowStart,
 } from "@mainquest/domain";
 import type { AchievementLanguage, PlaySnapshot, PlaySource } from "@mainquest/domain";
 import { imageUrl } from "../catalog/service.js";
@@ -50,6 +52,41 @@ import type { ImportRecords } from "../connections/imports.js";
 /** The farthest-ahead zone there is: a day there has begun everywhere it is going to. */
 const EARLIEST_ZONE = "Pacific/Kiritimati";
 const DAY_MS = 86_400_000;
+
+type SnapshotRow = ReturnType<typeof listFeedSnapshots>[number];
+
+/** The minutes each game's snapshots tell of, on the day they were played. */
+function trackPlay(snapshots: SnapshotRow[], timeZone: string) {
+  const tracks = new Map<string, { snapshots: PlaySnapshot[]; row: SnapshotRow }>();
+  for (const row of snapshots) {
+    const key = `${row.connectionId}:${row.externalId}`;
+    const track = tracks.get(key) ?? { snapshots: [], row };
+    track.snapshots.push({
+      date: row.date,
+      minutes: row.minutes,
+      takenAt: row.takenAt,
+      lastPlayedAt: row.lastPlayedAt,
+    });
+    track.row = row;
+    tracks.set(key, track);
+  }
+  // A snapshot from before starts were kept borrows the game's latest start, which can only
+  // belong to the latest gap.
+  for (const track of tracks.values()) {
+    const last = track.snapshots.at(-1);
+    if (last && !last.lastPlayedAt) last.lastPlayedAt = track.row.itemLastPlayedAt;
+  }
+  return [...tracks.values()].flatMap(({ snapshots: list, row }) =>
+    dailyPlay(list, timeZone).map((play) => ({ row, ...play })),
+  );
+}
+
+/** Moments wide enough for every zone's days of the range; the caller drops what falls outside. */
+const momentsOf = (range: { from: string; to: string; gameId?: string | undefined }) => ({
+  from: new Date(Date.parse(`${range.from}T00:00:00Z`) - DAY_MS),
+  to: new Date(Date.parse(`${range.to}T00:00:00Z`) + 2 * DAY_MS),
+  gameId: range.gameId,
+});
 
 /**
  * Names for the platforms a playthrough gets by default, for a game whose catalog entry happens
@@ -187,11 +224,32 @@ export function createDiary({
     }));
   }
 
+  /** Days from `from` to `to` with hours, achievements or noted time of the game. */
+  function playedDays(userId: string, gameId: string, from: string, to: string): string[] {
+    const timeZone = timeZoneOf(userId);
+    const range = { from, to, gameId };
+    const days = new Set<string>();
+    for (const { date } of trackPlay(listFeedSnapshots(db, userId, range), timeZone))
+      days.add(date);
+    for (const { earnedAt } of listFeedEarned(db, userId, momentsOf(range))) {
+      if (earnedAt !== null) days.add(localDate(earnedAt, timeZone));
+    }
+    for (const { row } of listFeedNotes(db, userId, range)) {
+      if ((row.minutes ?? 0) > 0) days.add(row.date);
+    }
+    return [...days].filter((date) => date >= from && date <= to);
+  }
+
   /** The playthroughs follow the status: see `planPlaythroughStep` for the rules. */
   function followStatus(userId: string, entryId: string, gameId: string, status: LibraryStatus) {
     const day = today(userId);
+    const timeZone = timeZoneOf(userId);
     const rows = listPlaythroughs(db, userId, entryId);
-    const step = planPlaythroughStep(status, rows, day);
+    const step = planPlaythroughStep(
+      status,
+      rows.map((row) => ({ ...row, createdOn: localDate(row.createdAt, timeZone) })),
+      day,
+    );
     switch (step.kind) {
       case "open":
         insertPlaythrough(
@@ -199,7 +257,11 @@ export function createDiary({
           entryId,
           {
             platform: defaultPlatformOf(userId, gameId),
-            startedOn: day,
+            startedOn: playthroughStart(
+              day,
+              playedDays(userId, gameId, playWindowStart(day), day),
+              rows,
+            ),
             finishedOn: null,
             result: "playing",
             note: "",
@@ -336,52 +398,25 @@ export function createDiary({
       else push(row.date, { kind: row.kind, game, status: row.value as LibraryStatus }, order);
     }
 
-    const tracks = new Map<
-      string,
-      { snapshots: PlaySnapshot[]; row: (typeof snapshots)[number] }
-    >();
-    const snapshots = listFeedSnapshots(db, userId, range);
-    for (const row of snapshots) {
-      const key = `${row.connectionId}:${row.externalId}`;
-      const track = tracks.get(key) ?? { snapshots: [], row };
-      track.snapshots.push({
-        date: row.date,
-        minutes: row.minutes,
-        takenAt: row.takenAt,
-        lastPlayedAt: row.lastPlayedAt,
-      });
-      track.row = row;
-      tracks.set(key, track);
-    }
-    // A snapshot from before starts were kept borrows the game's latest start, which can only
-    // belong to the latest gap.
-    for (const track of tracks.values()) {
-      const last = track.snapshots.at(-1);
-      if (last && !last.lastPlayedAt) last.lastPlayedAt = track.row.itemLastPlayedAt;
-    }
     const played = new Map<string, { item: Extract<FeedItem, { kind: "played" }>; date: string }>();
-    for (const { snapshots: list, row } of tracks.values()) {
+    for (const { row, date, minutes } of trackPlay(
+      listFeedSnapshots(db, userId, range),
+      timeZone,
+    )) {
       const game = gameOf(row);
       if (!game) continue;
-      for (const { date, minutes } of dailyPlay(list, timeZone)) {
-        const key = `${date}:${row.gameId}:${row.provider}`;
-        const seen = played.get(key);
-        if (seen) seen.item.minutes += minutes;
-        else
-          played.set(key, {
-            date,
-            item: { kind: "played", game, provider: row.provider, minutes },
-          });
-      }
+      const key = `${date}:${row.gameId}:${row.provider}`;
+      const seen = played.get(key);
+      if (seen) seen.item.minutes += minutes;
+      else
+        played.set(key, {
+          date,
+          item: { kind: "played", game, provider: row.provider, minutes },
+        });
     }
     for (const { date, item } of played.values()) push(date, item, UNTIMED - 3);
 
-    // Wide enough for every zone's day; `push` drops what falls outside the person's own.
-    const moments = {
-      from: new Date(Date.parse(`${range.from}T00:00:00Z`) - DAY_MS),
-      to: new Date(Date.parse(`${range.to}T00:00:00Z`) + 2 * DAY_MS),
-      gameId: range.gameId,
-    };
+    const moments = momentsOf(range);
     const earned = listFeedEarned(db, userId, moments);
     const groups = new Map<
       string,

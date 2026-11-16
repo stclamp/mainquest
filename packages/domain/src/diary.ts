@@ -108,6 +108,8 @@ export interface PlaythroughState {
   finishedOn: string | null;
   /** The day a status change opened or closed it; empty once the person edited it. */
   autoOn: string | null;
+  /** The person's day the playthrough was created on. */
+  createdOn: string;
 }
 
 /** What a status change does to the playthroughs, decided before anything is written. */
@@ -140,12 +142,60 @@ export function planPlaythroughStep(
   if (status === "completed" || status === "dropped") {
     return open ? { kind: "close", id: open.id, result: status } : { kind: "record" };
   }
-  // Only one that also started today: a playthrough of weeks that a status reopened today
-  // carries today's mark too, and it must survive.
-  if (open?.autoOn === today && open.startedOn === today) {
+  // Only one created today with a start a status could have given it: a playthrough of weeks
+  // that a status reopened today carries today's mark too, and so does one the person entered
+  // today with an earlier start, and both must survive.
+  if (
+    open?.autoOn === today &&
+    open.createdOn === today &&
+    open.startedOn !== null &&
+    open.startedOn >= playWindowStart(today)
+  ) {
     return { kind: "delete", id: open.id };
   }
   return { kind: "none" };
+}
+
+/** How far back play counts as part of a playthrough a status opens today. */
+const PLAY_BEFORE_STATUS_DAYS = 7;
+
+/** The first day whose play can belong to a playthrough a status opens today. */
+export function playWindowStart(today: string): string {
+  return new Date(Date.parse(`${today}T00:00:00Z`) - (PLAY_BEFORE_STATUS_DAYS - 1) * DAY_MS)
+    .toISOString()
+    .slice(0, 10);
+}
+
+/**
+ * The day a playthrough a status opens today starts on: the first day of play in the week up to
+ * today, as the person often marks a game as playing a day or two after starting it. Older play,
+ * and play up to the day the last playthrough ended, belongs to earlier playthroughs.
+ */
+export function playthroughStart(
+  today: string,
+  playedOn: string[],
+  playthroughs: { finishedOn: string | null }[],
+): string {
+  const after = playthroughs.reduce(
+    (last, { finishedOn }) => (finishedOn !== null && finishedOn > last ? finishedOn : last),
+    "",
+  );
+  const from = playWindowStart(today);
+  return playedOn.reduce(
+    (start, day) => (day >= from && day > after && day < start ? day : start),
+    today,
+  );
+}
+
+/**
+ * Whether a game got its hours after the sync at `previousAt`: it has some, and its last start
+ * comes after that sync. A start from before says the hours are older than the tracking.
+ */
+export function startedSince(
+  game: { minutes: number; lastPlayedAt: Date | null },
+  previousAt: Date,
+): boolean {
+  return game.minutes > 0 && game.lastPlayedAt !== null && game.lastPlayedAt > previousAt;
 }
 
 /** Platforms of a trophy set as PlayStation names them, against the catalog's own names. */

@@ -283,17 +283,17 @@ ALTER TABLE new_child RENAME TO child;`,
   });
 });
 
-describe("snapshots per sync", () => {
-  /** The real migrations up to, but not including, the one that keys snapshots by their moment. */
-  function migrationsBefore(tag: string): void {
-    cpSync(defaultMigrationsFolder, migrationsFolder, { recursive: true });
-    const journalFile = path.join(migrationsFolder, "meta", "_journal.json");
-    const journal = JSON.parse(readFileSync(journalFile, "utf8")) as { entries: { tag: string }[] };
-    const at = journal.entries.findIndex((entry) => entry.tag.endsWith(tag));
-    journal.entries = journal.entries.slice(0, at);
-    writeFileSync(journalFile, JSON.stringify(journal));
-  }
+/** The real migrations up to, but not including, the one with the given tag. */
+function migrationsBefore(tag: string): void {
+  cpSync(defaultMigrationsFolder, migrationsFolder, { recursive: true });
+  const journalFile = path.join(migrationsFolder, "meta", "_journal.json");
+  const journal = JSON.parse(readFileSync(journalFile, "utf8")) as { entries: { tag: string }[] };
+  const at = journal.entries.findIndex((entry) => entry.tag.endsWith(tag));
+  journal.entries = journal.entries.slice(0, at);
+  writeFileSync(journalFile, JSON.stringify(journal));
+}
 
+describe("snapshots per sync", () => {
   it("gives snapshots from before the morning of their day and keeps them all", () => {
     migrationsBefore("cloudy_patch");
     const sqlite = open();
@@ -327,6 +327,47 @@ describe("snapshots per sync", () => {
         taken_at: Date.parse("2026-11-13T03:00:00Z"),
         last_played_at: null,
       },
+    ]);
+  });
+});
+
+describe("games started between syncs", () => {
+  it("get zero hours at the sync before their first snapshot", () => {
+    migrationsBefore("newly_started_baseline");
+    const sqlite = open();
+    migrateTest(sqlite);
+    const first = Date.parse("2026-11-15T02:00:00Z");
+    const second = Date.parse("2026-11-16T02:00:00Z");
+    const evening = Date.parse("2026-11-15T19:00:00Z");
+    const longAgo = Date.parse("2026-10-01T19:00:00Z");
+    sqlite.exec(`
+      INSERT INTO user (id, name, email) VALUES ('u', 'Ada', 'ada@example.com');
+      INSERT INTO connection (id, user_id, provider, profile_input, status, created_at)
+        VALUES ('c', 'u', 'steam', 'ada', 'ok', 0);
+      INSERT INTO playtime_snapshot (connection_id, external_id, date, minutes, taken_at, last_played_at)
+        VALUES
+          ('c', 'old', '2026-11-14', 100, ${String(first)}, NULL),
+          ('c', 'old', '2026-11-15', 160, ${String(second)}, ${String(evening)}),
+          ('c', 'new', '2026-11-15', 81, ${String(second)}, ${String(evening)}),
+          ('c', 'stale', '2026-11-15', 300, ${String(second)}, ${String(longAgo)}),
+          ('c', 'unknown', '2026-11-15', 50, ${String(second)}, NULL);
+    `);
+
+    runMigrations(sqlite, { migrationsFolder: defaultMigrationsFolder, backupDir });
+
+    expect(
+      sqlite
+        .prepare(
+          "SELECT external_id, date, minutes, taken_at FROM playtime_snapshot ORDER BY external_id, taken_at",
+        )
+        .all(),
+    ).toEqual([
+      { external_id: "new", date: "2026-11-14", minutes: 0, taken_at: first },
+      { external_id: "new", date: "2026-11-15", minutes: 81, taken_at: second },
+      { external_id: "old", date: "2026-11-14", minutes: 100, taken_at: first },
+      { external_id: "old", date: "2026-11-15", minutes: 160, taken_at: second },
+      { external_id: "stale", date: "2026-11-15", minutes: 300, taken_at: second },
+      { external_id: "unknown", date: "2026-11-15", minutes: 50, taken_at: second },
     ]);
   });
 });
