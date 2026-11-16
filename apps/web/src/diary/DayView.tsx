@@ -18,11 +18,14 @@ import {
 import type { TrophyTip } from "@mainquest/ui";
 import { groupDayByGame, trophySetPlatforms } from "@mainquest/domain";
 import type { DayGame } from "@mainquest/domain";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { useApi } from "../auth/session.js";
+import { countsOptions } from "../library/queries.js";
 import { useCoverTint } from "../library/useCoverTint.js";
 import { DiaryCoverRouterLink, TextRouterLink } from "../shell/links.js";
 import {
@@ -211,6 +214,9 @@ export function DayTiles({ day, tips, onEditNote }: DayProps) {
   const groups = groupDayByGame(day.items);
   const many = day.items.filter((item): item is Of<"many"> => item.kind === "many");
   const imports = day.items.filter((item): item is Of<"imported"> => item.kind === "imported");
+  const { api } = useApi();
+  // Once everything is sorted the link would lead to an empty list.
+  const hasUnsorted = Boolean(useQuery(countsOptions(api)).data?.unsorted);
   const notes = day.items.filter((item): item is Of<"note"> => item.kind === "note" && !!item.text);
 
   const tiles: ReactNode[] = [
@@ -299,10 +305,14 @@ export function DayTiles({ day, tips, onEditNote }: DayProps) {
       {imports.map((item) => (
         <DiaryLine key={item.provider}>
           {t(`diary.imported_${item.provider}`, { count: item.count })}
-          {" · "}
-          <TextRouterLink to="/" search={{ status: "unsorted" }}>
-            {t("diary.sortThem")}
-          </TextRouterLink>
+          {hasUnsorted ? (
+            <>
+              {" · "}
+              <TextRouterLink to="/" search={{ status: "unsorted" }}>
+                {t("diary.sortThem")}
+              </TextRouterLink>
+            </>
+          ) : null}
         </DiaryLine>
       ))}
     </>
