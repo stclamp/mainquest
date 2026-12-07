@@ -633,3 +633,79 @@ describe("a year", () => {
     await setLanguage("en");
   });
 });
+
+describe("the menu", () => {
+  const menus = () => screen.getAllByRole("navigation", { name: "Main menu" });
+  const headerStats = () =>
+    within(screen.getAllByRole("navigation", { name: "Main menu" })[0] ?? document.body).getByRole(
+      "link",
+      { name: "Statistics" },
+    );
+  const statsLinks = () =>
+    menus().map((nav) => within(nav).getByRole("link", { name: "Statistics" }));
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("opens the current year from the header and the bottom bar", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-07T12:00:00Z") });
+    const { router, user } = await open("/", withYear({ ...YEAR, year: 2026, years: [2026] }));
+
+    expect(statsLinks().map((link) => link.getAttribute("href"))).toEqual([
+      "/stats/2026",
+      "/stats/2026",
+    ]);
+    await user.click(headerStats());
+    expect(await screen.findByText("483 hours in 21 games, 8 completed")).toBeTruthy();
+    expect(router.history.location.pathname).toBe("/stats/2026");
+  });
+
+  it("falls back to all time when the current year is empty, and Back skips it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-02T12:00:00Z") });
+    const { router, user } = await open("/", (api) => {
+      withStats(OVERVIEW)(api);
+      withYear({ ...NO_YEAR, year: 2027, years: [2026] })(api);
+    });
+
+    await user.click(headerStats());
+    expect(await screen.findByRole("heading", { name: "Statistics" })).toBeTruthy();
+    expect(router.history.location.pathname).toBe("/stats");
+
+    await act(async () => {
+      router.history.back();
+      await Promise.resolve();
+    });
+    await screen.findByRole("heading", { name: "My games" });
+    expect(router.history.location.pathname).toBe("/");
+  });
+
+  it("falls back to all time for an empty collection", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-07T12:00:00Z") });
+    const { router } = await open("/stats/2026");
+
+    expect(await screen.findByRole("link", { name: "Connect Steam or PlayStation" })).toBeTruthy();
+    expect(router.history.location.pathname).toBe("/stats");
+  });
+
+  it("keeps the empty page of a past year", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-07T12:00:00Z") });
+    const { router } = await open(
+      "/stats/2019",
+      withYear({ ...NO_YEAR, year: 2019, years: [2026] }),
+    );
+
+    expect(await screen.findByText("No data for 2019.")).toBeTruthy();
+    expect(router.history.location.pathname).toBe("/stats/2019");
+  });
+
+  it.each(["/stats", "/stats/2025", "/stats/2026"])("marks Statistics on %s", async (path) => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-07T12:00:00Z") });
+    await open(path, (api) => {
+      withStats(OVERVIEW)(api);
+      withYear(YEAR)(api);
+    });
+
+    expect(statsLinks().map((link) => link.getAttribute("aria-current"))).toEqual(["page", "page"]);
+  });
+});

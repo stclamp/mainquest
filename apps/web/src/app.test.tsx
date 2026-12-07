@@ -128,7 +128,8 @@ describe("addresses", () => {
   it("keeps the shell when a screen fails and recovers on retry", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
     failure.active = true;
-    const { user } = await open("/stats/2026");
+    // A past year: an empty current year would leave for all time instead.
+    const { user } = await open("/stats/2020");
 
     const alert = await screen.findByRole("alert");
     expect(
@@ -140,7 +141,7 @@ describe("addresses", () => {
     failure.active = false;
     await user.click(within(alert).getByRole("button", { name: "Try again" }));
 
-    expect(await screen.findByRole("heading", { name: "2026 in review" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "2020 in review" })).toBeTruthy();
     consoleError.mockRestore();
   });
 });

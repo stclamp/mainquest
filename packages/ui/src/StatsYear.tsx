@@ -211,7 +211,9 @@ export function HighlightLink({ cover, name, caption, ...props }: HighlightLinkP
       <a {...props} className={styles.highlight}>
         <MiniCover src={cover} name="" size="medium" />
         <span className={styles.highlightText}>
-          <span className={styles.highlightName}>{name}</span>
+          <span className={styles.highlightName} title={name}>
+            {name}
+          </span>
           <span className={styles.highlightCaption}>{caption}</span>
         </span>
       </a>

@@ -34,6 +34,7 @@ import {
   YearSkeleton,
 } from "@mainquest/ui";
 import { useQuery } from "@tanstack/react-query";
+import { Navigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { useState } from "react";
 import type { ReactNode } from "react";
@@ -195,6 +196,9 @@ export function StatsYear({ year }: { year: number }) {
   const tabs = <PeriodTabs years={data.years ?? []} current={year} />;
 
   if (isEmpty(data)) {
+    // The menu opens the current year; early in January, or in a new collection, there is nothing
+    // in it yet, so all time stands in rather than an empty page. Replacing keeps Back off it.
+    if (year === new Date().getFullYear()) return <Navigate to="/stats" replace />;
     return (
       <Page title={title}>
         <StatsPage>
