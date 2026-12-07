@@ -10,6 +10,7 @@ import type { Connections } from "./modules/connections/service.js";
 import type { Diary } from "./modules/diary/service.js";
 import type { Jobs } from "./modules/jobs/index.js";
 import type { Library } from "./modules/library/service.js";
+import type { Stats } from "./modules/stats/service.js";
 
 export interface RequestContext {
   db: Db;
@@ -20,6 +21,7 @@ export interface RequestContext {
   connections: Connections;
   library: Library;
   diary: Diary;
+  stats: Stats;
   jobs: Jobs;
   appUrl: string;
   /** Replaced in tests, so that they never reach the real services. */

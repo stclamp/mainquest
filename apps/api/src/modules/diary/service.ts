@@ -35,7 +35,6 @@ import {
 } from "@mainquest/db";
 import type { Db, DiaryEntryRow, DiaryFields, GamePlatform, PlaythroughRow } from "@mainquest/db";
 import {
-  dailyPlay,
   defaultPlatform,
   groupDayByGame,
   localDate,
@@ -44,8 +43,9 @@ import {
   playthroughDays,
   playthroughStart,
   playWindowStart,
+  trackPlay,
 } from "@mainquest/domain";
-import type { AchievementLanguage, PlaySnapshot, PlaySource } from "@mainquest/domain";
+import type { AchievementLanguage, PlaySource } from "@mainquest/domain";
 import { imageUrl } from "../catalog/service.js";
 import type { ImportRecords } from "../connections/imports.js";
 
@@ -55,31 +55,7 @@ const DAY_MS = 86_400_000;
 
 type SnapshotRow = ReturnType<typeof listFeedSnapshots>[number];
 
-/** The minutes each game's snapshots tell of, on the day they were played. */
-function trackPlay(snapshots: SnapshotRow[], timeZone: string) {
-  const tracks = new Map<string, { snapshots: PlaySnapshot[]; row: SnapshotRow }>();
-  for (const row of snapshots) {
-    const key = `${row.connectionId}:${row.externalId}`;
-    const track = tracks.get(key) ?? { snapshots: [], row };
-    track.snapshots.push({
-      date: row.date,
-      minutes: row.minutes,
-      takenAt: row.takenAt,
-      lastPlayedAt: row.lastPlayedAt,
-    });
-    track.row = row;
-    tracks.set(key, track);
-  }
-  // A snapshot from before starts were kept borrows the game's latest start, which can only
-  // belong to the latest gap.
-  for (const track of tracks.values()) {
-    const last = track.snapshots.at(-1);
-    if (last && !last.lastPlayedAt) last.lastPlayedAt = track.row.itemLastPlayedAt;
-  }
-  return [...tracks.values()].flatMap(({ snapshots: list, row }) =>
-    dailyPlay(list, timeZone).map((play) => ({ row, ...play })),
-  );
-}
+const trackOf = (row: SnapshotRow) => `${row.connectionId}:${row.externalId}`;
 
 /** Moments wide enough for every zone's days of the range; the caller drops what falls outside. */
 const momentsOf = (range: { from: string; to: string; gameId?: string | undefined }) => ({
@@ -229,7 +205,7 @@ export function createDiary({
     const timeZone = timeZoneOf(userId);
     const range = { from, to, gameId };
     const days = new Set<string>();
-    for (const { date } of trackPlay(listFeedSnapshots(db, userId, range), timeZone))
+    for (const { date } of trackPlay(listFeedSnapshots(db, userId, range), trackOf, timeZone))
       days.add(date);
     for (const { earnedAt } of listFeedEarned(db, userId, momentsOf(range))) {
       if (earnedAt !== null) days.add(localDate(earnedAt, timeZone));
@@ -401,6 +377,7 @@ export function createDiary({
     const played = new Map<string, { item: Extract<FeedItem, { kind: "played" }>; date: string }>();
     for (const { row, date, minutes } of trackPlay(
       listFeedSnapshots(db, userId, range),
+      trackOf,
       timeZone,
     )) {
       const game = gameOf(row);

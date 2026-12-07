@@ -9,6 +9,7 @@ import {
   importItem,
   job,
   libraryEntry,
+  playtimeChange,
   playtimeSnapshot,
 } from "@mainquest/db";
 import { and, eq } from "drizzle-orm";
@@ -857,6 +858,38 @@ describe("a game started between syncs", () => {
       ["2026-11-14", 1900, firstSync],
       ["2026-11-15", 1960, clock],
     ]);
+  });
+
+  const changes = () =>
+    server.db
+      .select()
+      .from(playtimeChange)
+      .all()
+      .map(({ externalId, minutes, takenAt, startedAt }) => ({
+        externalId,
+        minutes,
+        takenAt,
+        startedAt,
+      }));
+
+  it("keeps the play between snapshots for hours by day, once however often it syncs", async () => {
+    const start = new Date("2026-11-15T19:30:00Z");
+    await syncAgain([owned(620, "Portal 2", 1960, start), owned(427520, "Factorio", 81, start)]);
+    const expected = [
+      { externalId: "620", minutes: 60, takenAt: clock, startedAt: start },
+      { externalId: "427520", minutes: 81, takenAt: clock, startedAt: start },
+    ];
+    expect(changes()).toEqual(expect.arrayContaining(expected));
+    expect(changes()).toHaveLength(2);
+
+    // The same sync again, then one with nothing played.
+    await sync(await connectionId());
+    await runJobs();
+    clock = new Date("2026-11-17T02:00:05Z");
+    await sync(await connectionId());
+    await runJobs();
+    expect(changes()).toEqual(expect.arrayContaining(expected));
+    expect(changes()).toHaveLength(2);
   });
 });
 

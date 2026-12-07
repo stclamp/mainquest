@@ -70,7 +70,7 @@ describe("addresses", () => {
     await open("/stats");
 
     expect(await screen.findByRole("heading", { level: 1, name: "Statistics" })).toBeTruthy();
-    expect(screen.getByText("This section is empty for now.")).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "Connect Steam or PlayStation" })).toBeTruthy();
     expect(document.title).toBe("Statistics — MainQuest");
   });
 
@@ -128,7 +128,7 @@ describe("addresses", () => {
   it("keeps the shell when a screen fails and recovers on retry", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
     failure.active = true;
-    const { user } = await open("/stats");
+    const { user } = await open("/stats/2026");
 
     const alert = await screen.findByRole("alert");
     expect(
@@ -140,7 +140,7 @@ describe("addresses", () => {
     failure.active = false;
     await user.click(within(alert).getByRole("button", { name: "Try again" }));
 
-    expect(await screen.findByRole("heading", { name: "Statistics" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "2026" })).toBeTruthy();
     consoleError.mockRestore();
   });
 });
@@ -421,7 +421,7 @@ describe("language", () => {
     await open("/stats");
 
     expect(screen.getByRole("heading", { name: ru.nav.stats })).toBeTruthy();
-    expect(screen.getByText(ru.section.empty)).toBeTruthy();
+    expect(await screen.findByText(ru.stats.empty)).toBeTruthy();
     expect(document.documentElement.lang).toBe("ru");
   });
 });

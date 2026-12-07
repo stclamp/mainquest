@@ -1,0 +1,546 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: var(--space-48);
+  font-variant-numeric: tabular-nums;
+}
+
+.phrase {
+  max-width: 980px;
+  margin: var(--space-48) 0 0;
+  color: var(--text-2);
+  font-size: var(--font-22);
+  line-height: 1.5;
+  letter-spacing: -0.01em;
+}
+
+.figure {
+  color: var(--text-strong);
+  font-size: var(--font-36);
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.02em;
+}
+
+.note {
+  margin: var(--space-12) 0 0;
+  color: var(--text-3);
+  font-size: var(--font-13);
+  line-height: 1.45;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  min-width: 0;
+  margin-top: var(--space-48);
+}
+
+.ruled {
+  padding-top: var(--space-32);
+  border-top: 1px solid var(--border);
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: var(--font-15);
+  font-weight: var(--weight-semibold);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-48);
+  margin-top: var(--space-48);
+}
+
+.columns > .section {
+  margin-top: 0;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-32);
+  min-width: 0;
+}
+
+.column > .section {
+  margin-top: 0;
+}
+
+/* —— Parts of a whole —— */
+
+.shareBar {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+}
+
+.share {
+  min-width: 3px;
+  flex-basis: 0;
+  border-radius: var(--radius-2);
+}
+
+.share[data-shade="0"],
+.swatch[data-shade="0"] {
+  background: var(--text);
+}
+
+.share[data-shade="1"],
+.swatch[data-shade="1"] {
+  background: var(--text-mid);
+}
+
+.share[data-shade="2"],
+.swatch[data-shade="2"] {
+  background: var(--text-2);
+}
+
+.share[data-shade="3"],
+.swatch[data-shade="3"] {
+  background: var(--text-3);
+}
+
+.share[data-shade="4"],
+.swatch[data-shade="4"] {
+  background: var(--control);
+  box-shadow: inset 0 0 0 1px var(--border-2);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-24);
+}
+
+.legendLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 32px;
+  color: var(--text);
+  font-size: var(--font-14);
+}
+
+.legendLink:hover {
+  color: var(--text-strong);
+}
+
+.swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-2);
+}
+
+.count {
+  color: var(--text-3);
+}
+
+/* —— Small pieces —— */
+
+.miniCover {
+  display: block;
+  flex: none;
+  width: 24px;
+  aspect-ratio: 3 / 4;
+  border-radius: var(--radius-2);
+  background: var(--surface-2);
+  object-fit: cover;
+}
+
+.medium {
+  width: 30px;
+}
+
+.meter {
+  display: block;
+  flex: 1;
+  height: 3px;
+  min-width: 24px;
+  border-radius: var(--radius-2);
+  background: var(--border);
+}
+
+.meterFill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-2);
+  background: var(--text-mid);
+}
+
+.value {
+  color: var(--text-mid);
+  font-size: var(--font-14);
+  white-space: nowrap;
+}
+
+.end {
+  text-align: right;
+}
+
+/* —— Years —— */
+
+.years {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.yearCol {
+  width: 120px;
+}
+
+.completedCol {
+  width: 46%;
+}
+
+.platinumCol {
+  width: 90px;
+}
+
+.years th,
+.years td {
+  padding: var(--space-12) var(--space-24) var(--space-12) 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.years th:last-child,
+.years td:last-child {
+  padding-right: 0;
+  text-align: right;
+}
+
+.years thead th {
+  padding-top: 0;
+  color: var(--text-3);
+  font-size: var(--font-13);
+  font-weight: 400;
+}
+
+.yearCell {
+  font-size: var(--font-15);
+  font-weight: var(--weight-semibold);
+}
+
+.yearLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  color: var(--text);
+}
+
+.yearLink:hover {
+  color: var(--text-strong);
+}
+
+.hours {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.hours .value {
+  min-width: 56px;
+  text-align: right;
+}
+
+.noData {
+  color: var(--text-3);
+  font-size: var(--font-13);
+}
+
+.coverRun {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.runCount {
+  min-width: 24px;
+  font-size: var(--font-14);
+}
+
+.more {
+  margin-left: var(--space-4);
+  color: var(--text-3);
+  font-size: var(--font-13);
+}
+
+.yearCards {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.yearCards > li {
+  border-bottom: 1px solid var(--border);
+}
+
+.yearCard {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: var(--space-12);
+  min-height: 44px;
+  padding: var(--space-12) 0;
+  color: var(--text);
+}
+
+.cardYear {
+  font-size: var(--font-15);
+  font-weight: var(--weight-semibold);
+}
+
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.cardSummary {
+  color: var(--text-2);
+  font-size: var(--font-13);
+}
+
+.chevron {
+  color: var(--text-3);
+}
+
+.narrowOnly {
+  display: none;
+}
+
+/* —— Lists —— */
+
+.rankList,
+.meterRows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rankList {
+  gap: var(--space-12);
+}
+
+.rankRow {
+  display: grid;
+  grid-template-columns: 20px 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 14px;
+}
+
+.rank {
+  grid-row: span 2;
+  color: var(--text-3);
+  font-size: var(--font-13);
+  text-align: right;
+}
+
+.rankCover {
+  grid-row: span 2;
+}
+
+.rankName {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--font-14);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rankMeter {
+  display: flex;
+  grid-column: 3 / -1;
+}
+
+/* Taller than its text, so a finger finds it on a phone. */
+.nameLink {
+  display: block;
+  overflow: hidden;
+  padding-block: var(--space-4);
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nameLink:hover {
+  color: var(--text-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.meterRow {
+  display: grid;
+  grid-template-columns: minmax(0, 150px) minmax(0, 1fr) 72px 40px;
+  align-items: center;
+  gap: 14px;
+  padding: 9px 0;
+}
+
+.meterLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--font-14);
+}
+
+/* A list with marks keeps a place for one on every row, so the names line up. */
+.iconSlot {
+  display: inline-flex;
+  flex: none;
+  width: 20px;
+}
+
+/* A long genre wraps rather than losing its end. */
+.labelText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.shareText {
+  color: var(--text-3);
+  font-size: var(--font-13);
+  text-align: right;
+}
+
+/* —— States —— */
+
+.failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-16);
+}
+
+.failedText {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--font-14);
+}
+
+.retry {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-14);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.retry:hover {
+  color: var(--text-strong);
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-16);
+}
+
+/* A link inside a grey sentence has to show it is one. */
+.empty p a {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.mainLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 52px;
+  padding: 0 var(--space-24);
+  border-radius: var(--radius-10);
+  background: var(--text);
+  color: var(--bg);
+  font-size: var(--font-15);
+  font-weight: var(--weight-semibold);
+  transition: opacity var(--transition);
+}
+
+.mainLink:hover {
+  opacity: 0.9;
+}
+
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  margin-top: var(--space-48);
+  opacity: 0;
+  animation: appear 1ms 200ms forwards;
+}
+
+@keyframes appear {
+  to {
+    opacity: 1;
+  }
+}
+
+.skeletonPhrase {
+  width: min(560px, 100%);
+  height: 44px;
+  margin-bottom: var(--space-32);
+  border-radius: var(--radius-4);
+  background: var(--surface);
+}
+
+.skeletonBar {
+  height: 10px;
+  margin-bottom: var(--space-32);
+  border-radius: var(--radius-2);
+  background: var(--surface);
+}
+
+.skeletonRow {
+  height: 36px;
+  border-radius: var(--radius-4);
+  background: var(--surface);
+}
+
+@media (max-width: 767px) {
+  .phrase {
+    margin-top: var(--space-32);
+    font-size: var(--font-18);
+  }
+
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-32);
+  }
+
+  .wideOnly,
+  .wideRow {
+    display: none;
+  }
+
+  .narrowOnly {
+    display: block;
+  }
+
+  .meterRow {
+    grid-template-columns: minmax(0, 120px) minmax(0, 1fr) 64px 36px;
+    gap: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mainLink {
+    transition: none;
+  }
+}

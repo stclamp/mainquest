@@ -3,15 +3,20 @@ import {
   CoverLink,
   DiaryCoverLink,
   Logo,
+  MainLink,
   PopoverLink,
+  RankNameLink,
   SearchMore,
   SearchRow,
   SettingsNavLink,
+  ShareLegendLink,
   SpotlightFill,
   SpotlightLink,
   Tab,
   TextLink,
   TopBarLink,
+  YearCardLink,
+  YearLink,
 } from "@mainquest/ui";
 import { createLink } from "@tanstack/react-router";
 import type { ComponentProps } from "react";
@@ -32,3 +37,8 @@ export const TabRouterLink = createLink(Tab);
 export const SearchRowRouterLink = createLink(SearchRow);
 export const SearchMoreRouterLink = createLink(SearchMore);
 export const SettingsRouterLink = createLink(SettingsNavLink);
+export const MainRouterLink = createLink(MainLink);
+export const RankNameRouterLink = createLink(RankNameLink);
+export const ShareLegendRouterLink = createLink(ShareLegendLink);
+export const YearRouterLink = createLink(YearLink);
+export const YearCardRouterLink = createLink(YearCardLink);

@@ -21,9 +21,12 @@ import {
   connection,
   game,
   importItem,
+  instanceSetting,
   libraryEntry,
+  playtimeChange,
   playtimeSnapshot,
 } from "./schema.js";
+import { getSetting } from "./settings.js";
 
 export type ConnectionRow = typeof connection.$inferSelect;
 export type ConnectionStatus = ConnectionRow["status"];
@@ -204,6 +207,8 @@ export function saveOwnedGames(
   takenAt: Date,
   /** Whether a game got its hours after the sync at the given moment. */
   startedSince: (game: OwnedGame, previousAt: Date) => boolean,
+  /** The play between a game's snapshots, kept for reading its hours by day. */
+  changesOf: ChangesOf,
 ): string[] {
   return db.transaction((tx) => {
     // A late answer for a run that was replaced or disconnected meanwhile writes nothing.
@@ -240,6 +245,19 @@ export function saveOwnedGames(
         })
         .run();
       if (!hasPlaytime) continue;
+      const before = tx
+        .select({ minutes: playtimeSnapshot.minutes })
+        .from(playtimeSnapshot)
+        .where(
+          and(
+            eq(playtimeSnapshot.connectionId, connectionId),
+            eq(playtimeSnapshot.externalId, owned.externalId),
+            lt(playtimeSnapshot.takenAt, takenAt),
+          ),
+        )
+        .orderBy(desc(playtimeSnapshot.takenAt))
+        .limit(1)
+        .get();
       if (
         previous &&
         startedSince(owned, previous.takenAt) &&
@@ -273,6 +291,10 @@ export function saveOwnedGames(
           set: snapshot,
         })
         .run();
+      // Only a game played since the last sync has new play to keep.
+      if (before?.minutes !== owned.minutes) {
+        replaceTrackChanges(tx, connectionId, owned.externalId, owned.lastPlayedAt, changesOf);
+      }
     }
 
     return tx
@@ -282,6 +304,100 @@ export function saveOwnedGames(
       .orderBy(importItem.id)
       .all()
       .map(({ id }) => id);
+  });
+}
+
+export interface StoredSnapshot {
+  date: string;
+  minutes: number;
+  takenAt: Date;
+  lastPlayedAt: Date | null;
+}
+
+export interface StoredChange {
+  takenAt: Date;
+  minutes: number;
+  startedAt: Date | null;
+}
+
+/** The rule that turns a game's snapshots into its play, with the game's latest start. */
+export type ChangesOf = (
+  snapshots: StoredSnapshot[],
+  itemLastPlayedAt: Date | null,
+) => StoredChange[];
+
+/** Works out one game's play again from all its snapshots. */
+function replaceTrackChanges(
+  tx: Pick<Db, "select" | "delete" | "insert">,
+  connectionId: string,
+  externalId: string,
+  itemLastPlayedAt: Date | null,
+  changesOf: ChangesOf,
+): void {
+  const track = and(
+    eq(playtimeSnapshot.connectionId, connectionId),
+    eq(playtimeSnapshot.externalId, externalId),
+  );
+  const snapshots = tx
+    .select({
+      date: playtimeSnapshot.date,
+      minutes: playtimeSnapshot.minutes,
+      takenAt: playtimeSnapshot.takenAt,
+      lastPlayedAt: playtimeSnapshot.lastPlayedAt,
+    })
+    .from(playtimeSnapshot)
+    .where(track)
+    .all();
+  tx.delete(playtimeChange)
+    .where(
+      and(eq(playtimeChange.connectionId, connectionId), eq(playtimeChange.externalId, externalId)),
+    )
+    .run();
+  const changes = changesOf(snapshots, itemLastPlayedAt);
+  if (changes.length > 0) {
+    tx.insert(playtimeChange)
+      .values(changes.map((change) => ({ connectionId, externalId, ...change })))
+      .run();
+  }
+}
+
+const CHANGES_PENDING = "playtime_changes_pending";
+
+/**
+ * Works out the play of every game from its snapshots, once, after the table for it was added:
+ * the snapshots kept before then have none yet. Read one game at a time, so that years of
+ * snapshots never sit in memory at once.
+ */
+export function buildPendingChanges(db: Db, changesOf: ChangesOf): void {
+  if (getSetting(db, CHANGES_PENDING) === undefined) return;
+  db.transaction((tx) => {
+    tx.delete(playtimeChange).run();
+    const tracks = tx
+      .select({
+        connectionId: playtimeSnapshot.connectionId,
+        externalId: playtimeSnapshot.externalId,
+        itemLastPlayedAt: sql<number | null>`max(${importItem.lastPlayedAt})`,
+      })
+      .from(playtimeSnapshot)
+      .leftJoin(
+        importItem,
+        and(
+          eq(importItem.connectionId, playtimeSnapshot.connectionId),
+          eq(importItem.externalId, playtimeSnapshot.externalId),
+        ),
+      )
+      .groupBy(playtimeSnapshot.connectionId, playtimeSnapshot.externalId)
+      .all();
+    for (const { connectionId, externalId, itemLastPlayedAt } of tracks) {
+      replaceTrackChanges(
+        tx,
+        connectionId,
+        externalId,
+        itemLastPlayedAt === null ? null : new Date(itemLastPlayedAt),
+        changesOf,
+      );
+    }
+    tx.delete(instanceSetting).where(eq(instanceSetting.key, CHANGES_PENDING)).run();
   });
 }
 

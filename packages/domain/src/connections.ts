@@ -63,15 +63,24 @@ export function pickExactTitle<T extends { name: string }>(
   return same.length === 1 ? same[0] : undefined;
 }
 
+// Making a formatter costs far more than using one, and a year of statistics asks for a day
+// tens of thousands of times in a handful of zones.
+const dayFormats = new Map<string, Intl.DateTimeFormat>();
+
 /** The calendar day `instant` falls on for someone in `timeZone`, as `YYYY-MM-DD`. */
 export function localDate(instant: Date, timeZone: string): string {
-  // Canadian English writes dates in the ISO order.
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(instant);
+  let format = dayFormats.get(timeZone);
+  if (format === undefined) {
+    // Canadian English writes dates in the ISO order.
+    format = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    dayFormats.set(timeZone, format);
+  }
+  return format.format(instant);
 }
 
 export function isTimeZone(value: string): boolean {

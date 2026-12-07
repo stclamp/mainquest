@@ -29,10 +29,15 @@ const SNAPSHOT_TELLS_OF_TODAY_FROM = 12;
 const sessionDay = (moment: Date, timeZone: string) =>
   localDate(new Date(moment.getTime() - SESSION_DAY_ENDS), timeZone);
 
+const hourFormats = new Map<string, Intl.DateTimeFormat>();
+
 function hourIn(moment: Date, timeZone: string): number {
-  const hour = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", hourCycle: "h23" })
-    .formatToParts(moment)
-    .find((part) => part.type === "hour")?.value;
+  let format = hourFormats.get(timeZone);
+  if (format === undefined) {
+    format = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", hourCycle: "h23" });
+    hourFormats.set(timeZone, format);
+  }
+  const hour = format.formatToParts(moment).find((part) => part.type === "hour")?.value;
   return Number(hour);
 }
 
@@ -49,34 +54,113 @@ export function snapshotDay(takenAt: Date, timeZone: string): string {
 }
 
 /**
- * The day the play between two snapshots belongs to. The service gives only totals, so it is the
- * gaming day the game was last started, when that start falls between the two snapshots;
- * otherwise the day the later snapshot tells of. A gap of several days is never split.
+ * Play between two neighbouring snapshots of one game, told without a time zone: the minutes
+ * added, the moment of the later snapshot, and the game's start when it falls between the two.
  */
-export function playDay(before: PlaySnapshot, after: PlaySnapshot, timeZone: string): string {
+export interface PlayChange {
+  takenAt: Date;
+  minutes: number;
+  startedAt: Date | null;
+}
+
+/** The game's last start, if it came between the two snapshots. */
+function startedBetween(before: PlaySnapshot, after: PlaySnapshot): Date | null {
   const started = after.lastPlayedAt;
-  if (started && started > before.takenAt && started <= after.takenAt) {
-    return sessionDay(started, timeZone);
-  }
-  return snapshotDay(after.takenAt, timeZone);
+  return started && started > before.takenAt && started <= after.takenAt ? started : null;
 }
 
 /**
- * The minutes between neighbouring snapshots of one game, each on the day it was played. The first
- * snapshot has nothing before it and gives nothing.
+ * The day play belongs to. The service gives only totals, so it is the gaming day the game was
+ * last started, when that start falls between the two snapshots; otherwise the day the later
+ * snapshot tells of. A gap of several days is never split.
  */
-export function dailyPlay(snapshots: PlaySnapshot[], timeZone = "UTC"): DailyPlay[] {
+export function changeDay(
+  change: Pick<PlayChange, "takenAt" | "startedAt">,
+  timeZone: string,
+): string {
+  return change.startedAt
+    ? sessionDay(change.startedAt, timeZone)
+    : snapshotDay(change.takenAt, timeZone);
+}
+
+/** The day the play between two snapshots belongs to: see `changeDay`. */
+export function playDay(before: PlaySnapshot, after: PlaySnapshot, timeZone: string): string {
+  return changeDay({ takenAt: after.takenAt, startedAt: startedBetween(before, after) }, timeZone);
+}
+
+/**
+ * The play between neighbouring snapshots of one game. The first snapshot has nothing before it
+ * and gives nothing; a total that went down (a refund, a reset) is not play.
+ */
+export function playChanges(snapshots: readonly PlaySnapshot[]): PlayChange[] {
   const sorted = [...snapshots].sort((a, b) => a.takenAt.getTime() - b.takenAt.getTime());
-  const days: DailyPlay[] = [];
+  const changes: PlayChange[] = [];
   for (let i = 1; i < sorted.length; i++) {
     const before = sorted[i - 1];
     const after = sorted[i];
     if (!before || !after) continue;
     const minutes = after.minutes - before.minutes;
-    // A total that went down (a refund, a reset) is not play.
-    if (minutes > 0) days.push({ date: playDay(before, after, timeZone), minutes });
+    if (minutes > 0) {
+      changes.push({ takenAt: after.takenAt, minutes, startedAt: startedBetween(before, after) });
+    }
   }
-  return days;
+  return changes;
+}
+
+/** The minutes between neighbouring snapshots of one game, each on the day it was played. */
+export function dailyPlay(snapshots: PlaySnapshot[], timeZone = "UTC"): DailyPlay[] {
+  return playChanges(snapshots).map((change) => ({
+    date: changeDay(change, timeZone),
+    minutes: change.minutes,
+  }));
+}
+
+/** A snapshot of one game's total from one service, as stored. */
+export interface TrackSnapshot extends PlaySnapshot {
+  /** The game's latest start as the service says now, for snapshots from before each kept one. */
+  itemLastPlayedAt?: Date | null | undefined;
+}
+
+/**
+ * The play of one game from one service. A snapshot from before starts were kept borrows the
+ * game's latest start, which can only belong to the latest gap.
+ */
+export function trackChanges(
+  snapshots: readonly PlaySnapshot[],
+  itemLastPlayedAt: Date | null | undefined,
+): PlayChange[] {
+  const sorted = snapshots
+    .map((snapshot) => ({ ...snapshot }))
+    .sort((a, b) => a.takenAt.getTime() - b.takenAt.getTime());
+  const last = sorted.at(-1);
+  if (last && !last.lastPlayedAt) last.lastPlayedAt = itemLastPlayedAt;
+  return playChanges(sorted);
+}
+
+/**
+ * The minutes each game's snapshots tell of, on the day they were played. `trackOf` names the
+ * game as one service knows it: snapshots of two services or two accounts are never neighbours.
+ */
+export function trackPlay<T extends TrackSnapshot>(
+  rows: readonly T[],
+  trackOf: (row: T) => string,
+  timeZone: string,
+): (DailyPlay & { row: T })[] {
+  const tracks = new Map<string, { snapshots: PlaySnapshot[]; row: T }>();
+  for (const row of rows) {
+    const key = trackOf(row);
+    const track = tracks.get(key) ?? { snapshots: [], row };
+    track.snapshots.push(row);
+    track.row = row;
+    tracks.set(key, track);
+  }
+  return [...tracks.values()].flatMap(({ snapshots, row }) =>
+    trackChanges(snapshots, row.itemLastPlayedAt).map((change) => ({
+      row,
+      date: changeDay(change, timeZone),
+      minutes: change.minutes,
+    })),
+  );
 }
 
 export interface PlaythroughOrderRow {

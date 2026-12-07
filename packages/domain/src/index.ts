@@ -1,5 +1,5 @@
 export { pickBackground, pickLogo, rankSearchResults } from "./catalog.js";
-export { groupPlatforms } from "./platforms.js";
+export { groupPlatforms, platformFamily } from "./platforms.js";
 export type { PlatformFamily, PlatformGroups, PlatformSource } from "./platforms.js";
 export { coverBarColor, coverTint } from "./tint.js";
 export type { Picture, RankedGame } from "./catalog.js";
@@ -50,6 +50,7 @@ export {
 } from "./achievements.js";
 export type { AchievementLanguage, ListCandidate } from "./achievements.js";
 export {
+  changeDay,
   dailyPlay,
   defaultPlatform,
   orderPlaythroughs,
@@ -60,15 +61,30 @@ export {
   playDay,
   snapshotDay,
   playthroughDays,
+  playChanges,
+  trackChanges,
+  trackPlay,
 } from "./diary.js";
 export type {
   DailyPlay,
+  PlayChange,
   PlaySnapshot,
   PlaySource,
   PlaythroughOrderRow,
   PlaythroughResult,
   PlaythroughState,
   PlaythroughStep,
+  TrackSnapshot,
 } from "./diary.js";
 export { eventRank, groupDayByGame, RANK_TOP } from "./diary-day.js";
 export type { DayEvent, DayGame } from "./diary-day.js";
+export {
+  countedPlay,
+  gameMinutes,
+  GENRES_SHOWN,
+  sourcePlatform,
+  splitGenres,
+  wholeShares,
+  yearOf,
+} from "./stats.js";
+export type { DayPlay, GameMinutes, GenreShare } from "./stats.js";

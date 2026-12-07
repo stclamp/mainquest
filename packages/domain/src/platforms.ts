@@ -19,6 +19,9 @@ const FAMILIES: Record<string, PlatformFamily> = {
   android: "phone",
 };
 
+/** The mark a catalog platform is shown with, or none for a platform without one. */
+export const platformFamily = (slug: string): PlatformFamily | undefined => FAMILIES[slug];
+
 const FAMILY_ORDER: PlatformFamily[] = ["pc", "playstation", "xbox", "mac", "linux", "phone"];
 const SWITCH_SLUGS = new Set(["switch", "switch-2"]);
 const WORDS_SHOWN = 2;
