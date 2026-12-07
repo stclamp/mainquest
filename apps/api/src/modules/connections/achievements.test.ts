@@ -11,6 +11,9 @@ const IGDB_KEYS = { igdbClientId: "client", igdbClientSecret: "secret" };
 const REDIRECT = "com.scee.psxandroid.scecompcall://redirect";
 const ICON_HOST = "https://psnobj.prod.dl.playstation.net/psnobj";
 const GOW = "NPWR22392_00";
+// A low ceiling, so a few dozen sets are enough to outrun the day.
+const DAILY_REQUESTS = 60;
+const MANY = 40;
 
 interface SonyGame {
   titleId: string;
@@ -368,6 +371,8 @@ beforeEach(async () => {
     fetch,
     environmentKeys: { psnNpsso: NPSSO, ...IGDB_KEYS },
     psnPace: () => Promise.resolve(),
+    igdbPace: () => Promise.resolve(),
+    psnDailyRequests: DAILY_REQUESTS,
     now: () => clock,
     serverTimeZone: "UTC",
   });
@@ -463,8 +468,8 @@ describe("the trophy list of a game", () => {
   });
 
   it("stays within the day's ceiling and loads the most recently played first", async () => {
-    // 300 sets: far more than one day's requests allow.
-    sony.games = Array.from({ length: 300 }, (_, index) =>
+    // Far more sets than one day's requests allow.
+    sony.games = Array.from({ length: MANY }, (_, index) =>
       game(index + 10, {
         updatedAt: new Date(Date.UTC(2026, 0, 1) + index * 60_000).toISOString(),
       }),
@@ -474,16 +479,16 @@ describe("the trophy list of a game", () => {
 
     const today = server.db.select().from(providerUsage).all();
     expect(today.map(({ provider, date }) => [provider, date])).toEqual([["psn", "2026-11-11"]]);
-    expect(today[0]?.requests).toBeLessThanOrEqual(500);
+    expect(today[0]?.requests).toBeLessThanOrEqual(DAILY_REQUESTS);
     expect(calls(SONY)).toBe(today[0]?.requests);
 
     const lists = server.db.select().from(achievementList).all();
     const ready = lists.filter(({ state }) => state === "ready").map(({ setId }) => setId);
     const waiting = lists.filter(({ state }) => state === "waiting").map(({ setId }) => setId);
-    expect(ready.length).toBeGreaterThan(100);
-    expect(waiting.length).toBe(300 - ready.length);
-    // The newest set (index 309) loaded, the oldest (index 10) waits for the next night.
-    expect(ready).toContain("NPWR00309_00");
+    expect(ready.length).toBeGreaterThan(MANY / 4);
+    expect(waiting.length).toBe(MANY - ready.length);
+    // The newest set (index 49) loaded, the oldest (index 10) waits for the next night.
+    expect(ready).toContain("NPWR00049_00");
     expect(waiting).toContain("NPWR00010_00");
 
     const waitingGame = await gameIdOf(cookie, "Game 10");
@@ -491,7 +496,7 @@ describe("the trophy list of a game", () => {
   });
 
   it("goes on with the rest on the next night, and the sync itself is never held back", async () => {
-    sony.games = Array.from({ length: 300 }, (_, index) => game(index + 10));
+    sony.games = Array.from({ length: MANY }, (_, index) => game(index + 10));
     const id = await connect(cookie, "Kratos_77");
     await runJobs();
     const before = server.db.select().from(achievementList).all();
@@ -502,7 +507,7 @@ describe("the trophy list of a game", () => {
     const after = server.db.select().from(achievementList).all();
     expect(after.filter(({ state }) => state === "ready").length).toBeGreaterThan(readyBefore);
     const days = server.db.select().from(providerUsage).all();
-    expect(days.every(({ requests }) => requests <= 500)).toBe(true);
+    expect(days.every(({ requests }) => requests <= DAILY_REQUESTS)).toBe(true);
   });
 
   it("loads a game's list as soon as its page asks, when the day's requests allow", async () => {
@@ -518,7 +523,7 @@ describe("the trophy list of a game", () => {
   });
 
   it("puts the page's own list before the rest of a big first import", async () => {
-    sony.games = Array.from({ length: 300 }, (_, index) =>
+    sony.games = Array.from({ length: MANY }, (_, index) =>
       game(index + 10, {
         updatedAt: new Date(Date.UTC(2026, 0, 1) + index * 60_000).toISOString(),
       }),
@@ -568,7 +573,10 @@ describe("the trophy list of a game", () => {
     await connect(cookie, "Kratos_77");
     await runJobs();
     server.db.delete(achievementList).run();
-    server.db.update(providerUsage).set({ requests: 499 }).run();
+    server.db
+      .update(providerUsage)
+      .set({ requests: DAILY_REQUESTS - 1 })
+      .run();
     const gameId = await gameIdOf(cookie, "God of War Ragnarök");
     const before = calls(SONY);
 

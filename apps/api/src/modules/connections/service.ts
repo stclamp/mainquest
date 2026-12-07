@@ -121,6 +121,7 @@ interface ConnectionsOptions {
   serverTimeZone?: string;
   steamPace?: Pace | undefined;
   psnPace?: Pace | undefined;
+  psnDailyRequests?: number | undefined;
 }
 
 const PROVIDERS: ConnectionProvider[] = ["steam", "psn"];
@@ -152,6 +153,7 @@ export function createConnections({
   serverTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone,
   steamPace,
   psnPace,
+  psnDailyRequests,
 }: ConnectionsOptions) {
   const steam = createSteamClient(fetch, steamPace);
   // Every request to Sony counts towards the server's daily ceiling, whichever job makes it.
@@ -163,7 +165,16 @@ export function createConnections({
       addUsage(db, "psn", localDate(now(), serverTimeZone));
     },
   );
-  const achievements = createAchievements({ db, psn, steam, keys, jobs, now, serverTimeZone });
+  const achievements = createAchievements({
+    db,
+    psn,
+    steam,
+    keys,
+    jobs,
+    now,
+    serverTimeZone,
+    dailyRequests: psnDailyRequests,
+  });
 
   const isAvailable = (provider: ConnectionProvider) =>
     (provider === "steam" ? keys.steam() : keys.psn()) !== undefined;

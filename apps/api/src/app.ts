@@ -80,9 +80,12 @@ export interface AppOptions {
   environmentKeys?: EnvironmentKeys;
   /** How the server reaches outside services. */
   fetch?: Fetch;
-  /** Replaced in tests, which shouldn't sit out Valve's or Sony's rate limits. */
+  /** Replaced in tests, which shouldn't sit out Valve's, Sony's or IGDB's rate limits. */
   steamPace?: Pace;
   psnPace?: Pace;
+  igdbPace?: Pace;
+  /** Lowered in tests, so a few sets are enough to use up Sony's day. */
+  psnDailyRequests?: number;
   now?: () => Date;
   /** The zone of people whose browser hasn't reported one yet. */
   serverTimeZone?: string;
@@ -108,6 +111,8 @@ export function createServer({
   fetch = globalThis.fetch.bind(globalThis),
   steamPace,
   psnPace,
+  igdbPace,
+  psnDailyRequests,
   now,
   serverTimeZone,
 }: AppOptions): Server {
@@ -115,7 +120,7 @@ export function createServer({
   const auth = createAuthService({ db, secret: appSecret, baseUrl: appUrl });
   const limits = createLimits();
   const keys = createKeyStore({ db, appSecret, environment: environmentKeys });
-  const catalog = createCatalog({ db, keys, fetch });
+  const catalog = createCatalog({ db, keys, fetch, igdbPace });
   const imports = createImportRecords(db);
   const diary = createDiary({
     db,
@@ -137,6 +142,7 @@ export function createServer({
     fetch,
     steamPace,
     psnPace,
+    psnDailyRequests,
     ...(now ? { now } : {}),
     ...(serverTimeZone === undefined ? {} : { serverTimeZone }),
   });

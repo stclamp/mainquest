@@ -1,6 +1,7 @@
 import type { Picture } from "@mainquest/domain";
 import { checkKey, type Fetch, type KeyCheck } from "./key-check.js";
 import { createPacer } from "./pacer.js";
+import type { Pace } from "./steam.js";
 
 const TOKEN_URL = "https://id.twitch.tv/oauth2/token";
 const GAMES_URL = "https://api.igdb.com/v4/games";
@@ -167,11 +168,11 @@ function requestToken(
   });
 }
 
-export function createIgdbClient(fetch: Fetch, timeoutMs = SEARCH_TIMEOUT_MS) {
+export function createIgdbClient(fetch: Fetch, timeoutMs = SEARCH_TIMEOUT_MS, wait: Pace = pace) {
   let tokenEntry: TokenEntry | undefined;
 
   async function fetchToken(keys: IgdbKeys, signal: AbortSignal) {
-    await pace(signal);
+    await wait(signal);
     const response = await requestToken(keys, fetch, signal);
     if (!response.ok) throw new IgdbError(`token ${String(response.status)}`);
     const body = (await response.json()) as { access_token: string; expires_in: number };
@@ -208,7 +209,7 @@ export function createIgdbClient(fetch: Fetch, timeoutMs = SEARCH_TIMEOUT_MS) {
     signal: AbortSignal,
     url = GAMES_URL,
   ) {
-    await pace(signal);
+    await wait(signal);
     return fetch(url, {
       method: "POST",
       headers: { "Client-ID": keys.clientId, Authorization: `Bearer ${token}` },

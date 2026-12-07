@@ -78,6 +78,7 @@ interface AchievementsOptions {
   jobs: Pick<Jobs, "enqueue">;
   now: () => Date;
   serverTimeZone: string;
+  dailyRequests?: number | undefined;
 }
 
 // Steam refusing the key or the profile: asking again won't change the answer.
@@ -99,9 +100,10 @@ export function createAchievements({
   jobs,
   now,
   serverTimeZone,
+  dailyRequests = PSN_DAILY_REQUESTS,
 }: AchievementsOptions) {
   const today = () => localDate(now(), serverTimeZone);
-  const requestsLeft = () => PSN_DAILY_REQUESTS - countUsage(db, "psn", today());
+  const requestsLeft = () => dailyRequests - countUsage(db, "psn", today());
   const isRefused = () => keys.psnToken(now())?.refused ?? false;
   /** The admin's side is missing, so no list of the provider can load. */
   const isUnavailable = (provider: AchievementProvider) =>
