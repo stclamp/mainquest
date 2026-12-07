@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { trackPlay } from "./diary.js";
 import {
+  monthOf,
+  pickHero,
+  setHighlights,
   countedPlay,
   gameMinutes,
   sourcePlatform,
@@ -140,6 +143,81 @@ describe("trackPlay", () => {
     ];
     expect(trackPlay(rows, (row) => row.track, "UTC").map(({ date }) => date)).toEqual([
       "2026-03-03",
+    ]);
+  });
+});
+
+describe("monthOf", () => {
+  it("counts months from zero", () => {
+    expect(monthOf("2026-01-31")).toBe(0);
+    expect(monthOf("2026-12-01")).toBe(11);
+  });
+});
+
+describe("pickHero", () => {
+  const game = (id: string, backgroundUrl: string | null) => ({ id, backgroundUrl });
+
+  it("takes the first game with a picture, list by list", () => {
+    expect(
+      pickHero(
+        () => [game("a", null), game("b", "/b")],
+        () => [game("c", "/c")],
+      )?.id,
+    ).toBe("b");
+    expect(
+      pickHero(
+        () => [game("a", null)],
+        () => [],
+        () => [game("p", "/p")],
+      )?.id,
+    ).toBe("p");
+  });
+
+  it("does not read a later list once an earlier one gives a game", () => {
+    const unreadable = () => {
+      throw new Error("not read");
+    };
+    expect(pickHero(() => [game("a", "/a")], unreadable)?.id).toBe("a");
+  });
+
+  it("gives none when nothing has a picture", () => {
+    expect(
+      pickHero(
+        () => [game("a", null)],
+        () => [],
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("setHighlights", () => {
+  const at = (day: string) => new Date(`${day}T10:00:00Z`);
+  const moment = (
+    setKey: string,
+    day: string,
+    extra: Partial<Parameters<typeof setHighlights>[0][number]> = {},
+  ) => ({
+    setKey,
+    gameId: `game-${setKey}`,
+    earnedAt: at(day),
+    platinum: false,
+    setHasPlatinum: false,
+    setComplete: false,
+    ...extra,
+  });
+
+  it("marks a platinum on its day, and a whole set without one on its last trophy", () => {
+    expect(
+      setHighlights([
+        moment("ps", "2026-05-24", { platinum: true, setHasPlatinum: true, setComplete: true }),
+        moment("ps", "2026-07-01", { setHasPlatinum: true, setComplete: true }),
+        moment("steam", "2026-03-01", { setComplete: true }),
+        moment("steam", "2026-03-09", { setComplete: true }),
+        moment("open", "2026-04-01"),
+      ]),
+    ).toEqual([
+      { setKey: "steam", gameId: "game-steam", kind: "complete", at: at("2026-03-09") },
+      { setKey: "ps", gameId: "game-ps", kind: "platinum", at: at("2026-05-24") },
     ]);
   });
 });

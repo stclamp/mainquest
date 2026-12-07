@@ -82,9 +82,12 @@ export {
   countedPlay,
   gameMinutes,
   GENRES_SHOWN,
+  monthOf,
+  pickHero,
+  setHighlights,
   sourcePlatform,
   splitGenres,
   wholeShares,
   yearOf,
 } from "./stats.js";
-export type { DayPlay, GameMinutes, GenreShare } from "./stats.js";
+export type { DayPlay, EarnedMoment, GameMinutes, GenreShare, SetHighlight } from "./stats.js";

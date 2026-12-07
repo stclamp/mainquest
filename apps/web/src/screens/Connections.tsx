@@ -25,6 +25,7 @@ import {
   TextButton,
 } from "@mainquest/ui";
 import { ORPCError } from "@orpc/client";
+import type { TFunction } from "i18next";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type SubmitEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -164,11 +165,7 @@ function DisconnectDialog({
   );
 }
 
-function gamesText(
-  t: ReturnType<typeof useTranslation>["t"],
-  provider: ConnectionProvider,
-  connection: ConnectionItem,
-) {
+function gamesText(t: TFunction, provider: ConnectionProvider, connection: ConnectionItem) {
   const { status, progress, gameCount, unmatchedCount } = connection;
   const context = { context: provider };
   if (status === "private") return t("connections.private", context);

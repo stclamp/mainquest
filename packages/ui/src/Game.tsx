@@ -17,7 +17,7 @@ interface HeroProps {
   /** A frame from the game. Without one, the strip is filled with the tint. */
   src: string | null;
   tint?: string | undefined;
-  size: "page" | "home";
+  size: "page" | "home" | "year";
   /** Laid over the picture. */
   fill?: ReactNode;
   children: ReactNode;
@@ -34,7 +34,9 @@ export function Hero({ src, tint, size, fill, children }: HeroProps) {
 
   return (
     <div
-      className={size === "home" ? styles.heroHome : styles.hero}
+      className={
+        size === "home" ? styles.heroHome : size === "year" ? styles.heroYear : styles.hero
+      }
       style={
         tint
           ? ({

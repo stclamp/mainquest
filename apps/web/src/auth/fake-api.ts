@@ -62,6 +62,20 @@ export const NO_STATS = {
   failed: [],
 };
 
+export const NO_YEAR = {
+  year: 2026,
+  hero: null,
+  totals: { minutes: 0, games: 0, completed: 0, platinums: 0, earned: 0 },
+  months: Array.from({ length: 12 }, () => ({ minutes: 0, game: null, runs: [] })),
+  topGames: [],
+  genres: [],
+  platforms: [],
+  achievements: { highlights: [], trophies: 0, steam: 0 },
+  years: [],
+  hoursSince: { day: null, providers: [], notedBefore: false },
+  failed: [],
+};
+
 export function createFakeApi(state: Partial<AuthState> = {}) {
   return {
     auth: {
@@ -143,6 +157,7 @@ export function createFakeApi(state: Partial<AuthState> = {}) {
     },
     stats: {
       overview: vi.fn(() => Promise.resolve(NO_STATS)),
+      year: vi.fn(() => Promise.resolve(NO_YEAR)),
     },
     library: {
       list: vi.fn(() => Promise.resolve({ items: [] as unknown[], nextCursor: null })),

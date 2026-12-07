@@ -29,11 +29,10 @@ import {
   YearsTable,
 } from "@mainquest/ui";
 import { useQuery } from "@tanstack/react-query";
-import type { TFunction } from "i18next";
+import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "../auth/session.js";
-import { formatShortDay } from "../diary/format.js";
 import {
   MainRouterLink,
   RankNameRouterLink,
@@ -43,45 +42,19 @@ import {
   YearCardRouterLink,
   YearRouterLink,
 } from "../shell/links.js";
+import { formatHours, servicesOf, sourceLine } from "../stats/format.js";
 import { overviewOptions } from "../stats/queries.js";
 import type { Overview } from "../stats/queries.js";
 import { Page } from "./Page.js";
 
 /** Covers in a row of years on a phone, where eight do not fit. */
 const NARROW_COVERS = 5;
+/** The width of the faded edge of the tabs on a phone, which a tab must clear to be read. */
+const TAB_FADE = 24;
 /** Games by hours on a phone. */
 const NARROW_TOP = 6;
-const SERVICE_NAMES = { steam: "Steam", psn: "PlayStation" } as const;
 
 type Years = NonNullable<Overview["years"]>;
-
-/** Hours as the screen writes them: whole hours, or minutes under one. */
-function formatHours(t: TFunction, language: string, minutes: number): string {
-  if (minutes < 60) return t("hours.minutes", { count: minutes });
-  const hours = Math.round(minutes / 60);
-  return t("stats.hoursShort", { value: new Intl.NumberFormat(language).format(hours) });
-}
-
-function servicesOf(t: TFunction, providers: ("steam" | "psn")[]): string {
-  // Steam first, whatever order the services were connected in.
-  const names = (["steam", "psn"] as const)
-    .filter((provider) => providers.includes(provider))
-    .map((provider) => SERVICE_NAMES[provider]);
-  const [first, second] = names;
-  if (first === undefined) return "";
-  return second === undefined ? first : t("stats.and", { first, second });
-}
-
-/** Where the hours of years come from, under the table. */
-function sourceLine(t: TFunction, language: string, since: Overview["hoursSince"]): string {
-  if (since.day === null || since.providers.length === 0) return t("stats.fromNotes");
-  const line = t("stats.since", {
-    count: since.providers.length,
-    services: servicesOf(t, since.providers),
-    date: formatShortDay(language, since.day),
-  });
-  return since.notedBefore ? `${line}${t("stats.sinceBefore")}` : line;
-}
 
 export function Stats() {
   const { t, i18n } = useTranslation();
@@ -136,7 +109,9 @@ export function Stats() {
   return (
     <Page title={title}>
       <StatsPage>
-        {data.years && data.years.length > 0 ? <PeriodTabs years={data.years} /> : null}
+        {data.years && data.years.length > 0 ? (
+          <PeriodTabs years={data.years.map(({ year }) => year)} current={null} />
+        ) : null}
         {data.totals ? <Totals data={data} /> : failedBlock("totals")}
         <Collection collection={data.collection} failed={failedBlock("collection")} />
         <YearsBlock data={data} failed={failedBlock("years")} />
@@ -146,15 +121,33 @@ export function Stats() {
   );
 }
 
-function PeriodTabs({ years }: { years: Years }) {
+/** "All time" and every year with anything in it; empty current means "All time". */
+export function PeriodTabs({ years, current }: { years: number[]; current: number | null }) {
   const { t } = useTranslation();
+  const ref = useRef<HTMLElement>(null);
+
+  // On a phone the tabs scroll sideways: the current one is in view when the page opens.
+  useEffect(() => {
+    const nav = ref.current;
+    const tab = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !tab) return;
+    // Past the right edge by this much, with room for the faded edge.
+    const overflow = tab.getBoundingClientRect().right - nav.getBoundingClientRect().right;
+    if (overflow > 0) nav.scrollLeft += overflow + TAB_FADE;
+  }, [current]);
+
   return (
-    <Tabs aria-label={t("stats.periods")}>
-      <TabRouterLink to="/stats" current>
+    <Tabs ref={ref} aria-label={t("stats.periods")}>
+      <TabRouterLink to="/stats" current={current === null}>
         {t("stats.allTime")}
       </TabRouterLink>
-      {years.map(({ year }) => (
-        <TabRouterLink key={year} to="/stats/$year" params={{ year: String(year) }} current={false}>
+      {years.map((year) => (
+        <TabRouterLink
+          key={year}
+          to="/stats/$year"
+          params={{ year: String(year) }}
+          current={year === current}
+        >
           {year}
         </TabRouterLink>
       ))}

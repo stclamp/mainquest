@@ -2,8 +2,11 @@ import {
   BottomNavLink,
   CoverLink,
   DiaryCoverLink,
+  EndCoverLink,
+  HighlightLink,
   Logo,
   MainLink,
+  MonthMoreLink,
   PopoverLink,
   RankNameLink,
   SearchMore,
@@ -15,6 +18,7 @@ import {
   Tab,
   TextLink,
   TopBarLink,
+  YearAsideLink,
   YearCardLink,
   YearLink,
 } from "@mainquest/ui";
@@ -41,4 +45,8 @@ export const MainRouterLink = createLink(MainLink);
 export const RankNameRouterLink = createLink(RankNameLink);
 export const ShareLegendRouterLink = createLink(ShareLegendLink);
 export const YearRouterLink = createLink(YearLink);
+export const YearAsideRouterLink = createLink(YearAsideLink);
+export const EndCoverRouterLink = createLink(EndCoverLink);
+export const MonthMoreRouterLink = createLink(MonthMoreLink);
+export const HighlightRouterLink = createLink(HighlightLink);
 export const YearCardRouterLink = createLink(YearCardLink);

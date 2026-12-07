@@ -1,0 +1,449 @@
+/* —— The frame —— */
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-32);
+}
+
+.headText {
+  display: flex;
+  flex: 1 1 520px;
+  flex-direction: column;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+.title {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  margin: 0;
+  font-weight: normal;
+}
+
+.caption {
+  color: var(--on-picture);
+  font-size: var(--font-15);
+  font-weight: var(--weight-semibold);
+}
+
+.year {
+  color: var(--text-strong);
+  font-size: var(--font-64);
+  font-weight: var(--weight-bold);
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.line {
+  margin: var(--space-4) 0 0;
+  color: var(--on-picture);
+  font-size: var(--font-22);
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+
+.aside {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-width: 0;
+  color: var(--on-picture);
+  font-size: var(--font-13);
+}
+
+.asideText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.asideTitle {
+  overflow: hidden;
+  color: var(--text-strong);
+  font-size: var(--font-14);
+  font-weight: var(--weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aside:hover .asideTitle {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* —— Blocks —— */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  min-width: 0;
+  margin-top: var(--space-32);
+}
+
+.sectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-12);
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: var(--font-15);
+  font-weight: var(--weight-semibold);
+}
+
+.hint {
+  color: var(--text-3);
+  font-size: var(--font-13);
+}
+
+/* —— Months —— */
+
+.bars,
+.columns {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: var(--space-12);
+}
+
+.bars {
+  align-items: end;
+  height: 184px;
+}
+
+.barCell {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+  height: 100%;
+}
+
+.barValue {
+  color: var(--text-3);
+  font-size: var(--font-13);
+  white-space: nowrap;
+}
+
+.barShort {
+  display: none;
+}
+
+.barTop {
+  color: var(--text);
+  font-weight: var(--weight-semibold);
+}
+
+.bar {
+  display: block;
+  /* A month with any hours at all keeps a sliver, so that it reads as played. */
+  height: max(2px, calc(var(--bar) * 160px));
+  border-radius: var(--radius-2);
+  background: var(--bar-color, var(--text-mid));
+}
+
+.barCurrent {
+  opacity: 0.55;
+}
+
+.columns {
+  align-items: start;
+  margin: var(--space-8) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  min-width: 0;
+  padding-bottom: var(--space-4);
+}
+
+.month {
+  padding: 10px 0 2px;
+  border-top: 1px solid var(--scrollbar-thumb);
+  color: var(--text-mid);
+  font-size: var(--font-13);
+  font-weight: var(--weight-medium);
+}
+
+.monthLetter {
+  display: none;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.end {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-2);
+  font-size: var(--font-13);
+}
+
+.endCover {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  border-radius: var(--radius-8);
+  background: var(--surface-2);
+  object-fit: cover;
+  box-shadow: var(--shadow-cover);
+}
+
+.faint {
+  color: var(--text-3);
+}
+
+.faint .endCover {
+  opacity: 0.4;
+}
+
+.end:hover .endCaption {
+  color: var(--text-strong);
+}
+
+.more {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  color: var(--text-2);
+  font-size: var(--font-13);
+}
+
+.more:hover {
+  color: var(--text-strong);
+}
+
+.strip {
+  display: none;
+}
+
+/* —— Lists —— */
+
+.showAll {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--font-13);
+  cursor: pointer;
+}
+
+.showAll:hover {
+  color: var(--text-strong);
+}
+
+.highlights {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-12) var(--space-32);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.highlight {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-height: 44px;
+}
+
+.highlightText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.highlightName {
+  font-size: var(--font-14);
+}
+
+.highlight:hover .highlightName {
+  color: var(--text-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.highlightCaption {
+  color: var(--text-3);
+  font-size: var(--font-13);
+}
+
+.earned {
+  margin: 0;
+  color: var(--text-mid);
+  font-size: var(--font-14);
+  line-height: 1.5;
+}
+
+/* —— States —— */
+
+.skeleton,
+.skeletonFrame {
+  opacity: 0;
+  animation: appear 1ms 200ms forwards;
+}
+
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  margin-top: var(--space-32);
+}
+
+.skeletonFrame {
+  position: absolute;
+  inset: 0;
+  background: var(--surface-2);
+}
+
+.skeletonBars {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--space-12);
+  align-items: end;
+  height: 176px;
+  margin-bottom: var(--space-32);
+}
+
+.skeletonBar {
+  border-radius: var(--radius-2);
+  background: var(--surface);
+}
+
+.skeletonRow {
+  height: 36px;
+  border-radius: var(--radius-4);
+  background: var(--surface);
+}
+
+@keyframes appear {
+  to {
+    opacity: 1;
+  }
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-12);
+  margin-top: var(--space-32);
+  color: var(--text-2);
+  font-size: var(--font-15);
+}
+
+.empty p {
+  margin: 0;
+}
+
+@media (max-width: 767px) {
+  .year {
+    font-size: var(--font-36);
+    line-height: 1.05;
+  }
+
+  .line {
+    font-size: 16px;
+  }
+
+  .head {
+    gap: var(--space-12);
+  }
+
+  .bars,
+  .columns {
+    column-gap: 6px;
+  }
+
+  .bars {
+    height: 132px;
+  }
+
+  .bar {
+    height: max(2px, calc(var(--bar) * 110px));
+  }
+
+  .barValue {
+    align-self: center;
+    font-size: 11px;
+  }
+
+  .barLong {
+    display: none;
+  }
+
+  .barShort {
+    display: inline;
+  }
+
+  .month {
+    padding-top: 6px;
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: normal;
+    text-align: center;
+  }
+
+  .monthShort {
+    display: none;
+  }
+
+  .monthLetter {
+    display: inline;
+  }
+
+  /* The covers don't fit a twelfth of a phone: the strip below shows them instead. */
+  .column > :not(.month) {
+    display: none;
+  }
+
+  .strip {
+    display: flex;
+    gap: var(--space-12);
+    margin: 0 calc(-1 * var(--page-gutter));
+    padding: 0 var(--page-gutter);
+    overflow-x: auto;
+    list-style: none;
+    scrollbar-width: none;
+    mask-image: linear-gradient(to right, black calc(100% - 40px), transparent);
+  }
+
+  .strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .stripItem {
+    flex: none;
+    width: 104px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton,
+  .skeletonFrame {
+    animation-duration: 0s;
+  }
+}

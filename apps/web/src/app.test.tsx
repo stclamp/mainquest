@@ -11,13 +11,13 @@ import { createAppRouter } from "./router.js";
 
 const failure = vi.hoisted(() => ({ active: false }));
 
-vi.mock("./screens/Section.js", async (importActual) => {
-  const actual = await importActual<typeof import("./screens/Section.js")>();
+vi.mock("./screens/StatsYear.js", async (importActual) => {
+  const actual = await importActual<typeof import("./screens/StatsYear.js")>();
   return {
     ...actual,
-    Section: (props: { title: string }) => {
+    StatsYear: (props: { year: number }) => {
       if (failure.active) throw new Error("Screen failed");
-      return actual.Section(props);
+      return actual.StatsYear(props);
     },
   };
 });
@@ -140,7 +140,7 @@ describe("addresses", () => {
     failure.active = false;
     await user.click(within(alert).getByRole("button", { name: "Try again" }));
 
-    expect(await screen.findByRole("heading", { name: "2026" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "2026 in review" })).toBeTruthy();
     consoleError.mockRestore();
   });
 });

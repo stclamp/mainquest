@@ -55,23 +55,28 @@ export function StatsColumn({ children }: { children: ReactNode }) {
   return <div className={styles.column}>{children}</div>;
 }
 
-/** Shades of grey for the parts of a whole, lightest first: colour here would mean nothing. */
-const SHADES = 5;
+/**
+ * Shades of grey for the parts of a whole, lightest first: colour here would mean nothing. The
+ * fifth is the darkest, kept for what is left; the sixth sits between the fourth and it.
+ */
+const SHADES = 6;
 
 interface ShareBarProps {
   /** Every part with its number, for those who cannot see the bar. */
   label: string;
   parts: number[];
+  /** The shade of each part; by default they go in order. */
+  shades?: number[];
 }
 
-export function ShareBar({ label, parts }: ShareBarProps) {
+export function ShareBar({ label, parts, shades }: ShareBarProps) {
   return (
     <div role="img" aria-label={label} className={styles.shareBar}>
       {parts.map((value, index) => (
         <span
           key={index}
           className={styles.share}
-          data-shade={index % SHADES}
+          data-shade={(shades?.[index] ?? index) % SHADES}
           style={{ flexGrow: value }}
         />
       ))}
@@ -96,6 +101,30 @@ export function ShareLegendLink({ shade, count, children, ...props }: ShareLegen
       <span className={styles.count}>{count}</span>
     </a>
   );
+}
+
+interface ShareKeyProps {
+  shade: number;
+  label: string;
+  /** Hours and share, under the label. */
+  value: string;
+}
+
+/** A part of a whole named under its bar, as plain text. */
+export function ShareKey({ shade, label, value }: ShareKeyProps) {
+  return (
+    <div className={styles.shareKey}>
+      <dt className={styles.shareKeyLabel}>
+        <span aria-hidden="true" className={styles.swatch} data-shade={shade % SHADES} />
+        <span className={styles.labelText}>{label}</span>
+      </dt>
+      <dd className={styles.shareKeyValue}>{value}</dd>
+    </div>
+  );
+}
+
+export function ShareKeys({ children }: { children: ReactNode }) {
+  return <dl className={styles.shareKeys}>{children}</dl>;
 }
 
 interface MiniCoverProps {
@@ -259,8 +288,12 @@ export function NarrowOnly({ children }: { children: ReactNode }) {
 
 // —— Lists ——
 
-export function RankList({ children }: { children: ReactNode }) {
-  return <ol className={styles.rankList}>{children}</ol>;
+export function RankList({ start, children }: { start?: number; children: ReactNode }) {
+  return (
+    <ol className={styles.rankList} start={start}>
+      {children}
+    </ol>
+  );
 }
 
 interface RankRowProps {

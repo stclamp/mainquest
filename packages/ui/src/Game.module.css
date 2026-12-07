@@ -7,7 +7,8 @@
 }
 
 .hero,
-.heroHome {
+.heroHome,
+.heroYear {
   --hero-height: max(520px, min(760px, 85vh));
 
   display: flex;
@@ -17,6 +18,10 @@
 
 .heroHome {
   --hero-height: min(520px, 60vh);
+}
+
+.heroYear {
+  --hero-height: max(480px, min(620px, 70vh));
 }
 
 .heroFill,
@@ -562,6 +567,10 @@
 
   .heroHome {
     --hero-height: 320px;
+  }
+
+  .heroYear {
+    --hero-height: 440px;
   }
 
   .heroImage {

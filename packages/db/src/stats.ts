@@ -31,6 +31,7 @@ export function listStatsGames(db: Db, userId: string) {
       gameId: game.id,
       name: game.name,
       coverImageId: game.coverImageId,
+      backgroundImageId: game.backgroundImageId,
       genres: game.genres,
       platforms: game.platforms,
       status: libraryEntry.status,
@@ -159,10 +160,20 @@ export function listFinishedPlaythroughs(db: Db, userId: string) {
     .all();
 }
 
-/** When each trophy and achievement of the collection's games was earned, and which are platinum. */
+/**
+ * When each trophy and achievement of the collection's games was earned, and which are platinum,
+ * with the set it belongs to and how far along that set is.
+ */
 export function listEarnedMoments(db: Db, userId: string) {
   return db
     .select({
+      gameId: sql<string>`${importItem.gameId}`,
+      provider: connection.provider,
+      connectionId: achievementEarned.connectionId,
+      setId: achievementEarned.setId,
+      setEarned: achievementSummary.earned,
+      setTotal: achievementSummary.total,
+      setPlatinum: achievementSummary.platinum,
       earnedAt: sql<number>`${achievementEarned.earnedAt}`.mapWith(
         (value: number) => new Date(value),
       ),
