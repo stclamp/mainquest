@@ -32,11 +32,11 @@ import { NotFound } from "./screens/NotFound.js";
 import { Reset } from "./screens/Reset.js";
 import { Search } from "./screens/Search.js";
 import { ScreenError } from "./screens/ScreenError.js";
-import { Section } from "./screens/Section.js";
 import { ServerDown } from "./screens/ServerDown.js";
 import { Settings, SettingsIndex } from "./screens/Settings.js";
 import { Setup } from "./screens/Setup.js";
 import { Stats } from "./screens/Stats.js";
+import { StatsYear } from "./screens/StatsYear.js";
 import { Unmatched } from "./screens/Unmatched.js";
 import { Devices } from "./settings/Devices.js";
 import { Profile } from "./settings/Profile.js";
@@ -282,12 +282,12 @@ const statsYearRoute = createRoute({
   beforeLoad: ({ params }) => {
     if (!YEAR.test(params.year)) notFound({ throw: true });
   },
-  component: StatsYear,
+  component: StatsYearScreen,
 });
 
-function StatsYear() {
+function StatsYearScreen() {
   const { year } = statsYearRoute.useParams();
-  return <Section title={year} />;
+  return <StatsYear key={year} year={Number(year)} />;
 }
 
 const adminRoute = createRoute({

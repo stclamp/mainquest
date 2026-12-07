@@ -105,8 +105,10 @@ export {
   STATS_YEAR_COVERS,
   statsBlockSchema,
   statsOverviewSchema,
+  statsYearBlockSchema,
+  statsYearSchema,
 } from "./stats.js";
-export type { StatsBlock, StatsOverview } from "./stats.js";
+export type { StatsBlock, StatsOverview, StatsYear, StatsYearBlock } from "./stats.js";
 
 export { FAILED_JOBS_LIMIT, jobPayloads, jobTypeSchema } from "./jobs.js";
 export type { FailedJobItem, JobPayload, JobType } from "./jobs.js";

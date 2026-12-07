@@ -112,3 +112,71 @@ export function sourcePlatform(provider: "steam" | "psn", trophyPlatforms: reado
   if (provider === "steam") return "win";
   return defaultPlatform(trophyPlatforms.map((platform) => ({ provider, platform })));
 }
+
+/** The month of a day, YYYY-MM-DD, from 0 for January. */
+export const monthOf = (date: string) => Number(date.slice(5, 7)) - 1;
+
+/**
+ * The game a year's frame shows: the one with the most hours, else the last one completed, else
+ * the last platinum or full set. A game without a picture gives way to the next in that order.
+ * Each list comes in its own order of preference and is read only when the ones before it give
+ * nothing, so that a later one that cannot be read does not cost the frame. Nothing with a
+ * picture gives none.
+ */
+export function pickHero<T extends { backgroundUrl: string | null }>(
+  ...lists: readonly (() => readonly T[])[]
+): (T & { backgroundUrl: string }) | null {
+  for (const list of lists) {
+    for (const item of list()) {
+      if (item.backgroundUrl !== null) return item as T & { backgroundUrl: string };
+    }
+  }
+  return null;
+}
+
+export interface EarnedMoment {
+  /** One trophy set or achievement list of one connection. */
+  setKey: string;
+  gameId: string;
+  earnedAt: Date;
+  /** Whether this one is the set's platinum. */
+  platinum: boolean;
+  /** Whether the set has a platinum at all. */
+  setHasPlatinum: boolean;
+  /** Whether every trophy of the set is earned. */
+  setComplete: boolean;
+}
+
+export interface SetHighlight {
+  setKey: string;
+  gameId: string;
+  kind: "platinum" | "complete";
+  at: Date;
+}
+
+/**
+ * The big days of trophy sets: a platinum when it came, and for a set with no platinum to stand
+ * for it, the last trophy that made it whole. A set with a platinum keeps that for its big day,
+ * even when add-ons close it later.
+ */
+export function setHighlights(moments: readonly EarnedMoment[]): SetHighlight[] {
+  const highlights: SetHighlight[] = [];
+  const lastOfSet = new Map<string, EarnedMoment>();
+  for (const moment of moments) {
+    if (moment.platinum) {
+      highlights.push({
+        setKey: moment.setKey,
+        gameId: moment.gameId,
+        kind: "platinum",
+        at: moment.earnedAt,
+      });
+    }
+    if (!moment.setComplete || moment.setHasPlatinum) continue;
+    const last = lastOfSet.get(moment.setKey);
+    if (!last || moment.earnedAt > last.earnedAt) lastOfSet.set(moment.setKey, moment);
+  }
+  for (const { setKey, gameId, earnedAt } of lastOfSet.values()) {
+    highlights.push({ setKey, gameId, kind: "complete", at: earnedAt });
+  }
+  return highlights.sort((a, b) => a.at.getTime() - b.at.getTime());
+}

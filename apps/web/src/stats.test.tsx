@@ -3,9 +3,10 @@ import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ADMIN, createFakeApi, NO_STATS } from "./auth/fake-api.js";
+import { ADMIN, createFakeApi, NO_STATS, NO_YEAR } from "./auth/fake-api.js";
 import { setLanguage } from "./i18n.js";
 import i18n from "i18next";
+import { ru } from "./locales/ru.js";
 import { createAppRouter } from "./router.js";
 
 type Api = ReturnType<typeof createFakeApi>;
@@ -307,5 +308,328 @@ describe("statistics for all time", () => {
   it("opens a year by its address and turns away one that is not a year", async () => {
     await open("/stats/abc");
     expect(await screen.findByRole("heading", { name: "Page not found" })).toBeTruthy();
+  });
+});
+
+const months = (fill: Record<number, object>) =>
+  Array.from({ length: 12 }, (_, index) => ({
+    minutes: 0,
+    game: null,
+    runs: [],
+    ...fill[index],
+  }));
+
+const run = (id: string, name: string, date: string, result = "completed") => ({
+  game: game(id, name),
+  date,
+  result,
+});
+
+const topOf = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({
+    game: game(`t${String(index)}`, `Top ${String(index + 1)}`),
+    minutes: (100 - index) * 60,
+  }));
+
+const YEAR = {
+  ...NO_YEAR,
+  year: 2025,
+  hero: {
+    game: game("rdr", "Red Dead Redemption 2"),
+    backgroundUrl: "/api/images/backgrounds/rdr",
+    minutes: 92 * 60,
+  },
+  totals: { minutes: 483 * 60, games: 21, completed: 8, platinums: 1, earned: 603 },
+  months: months({
+    0: {
+      minutes: 14 * 60,
+      game: game("disco", "Disco Elysium"),
+      runs: [run("disco", "Disco Elysium", "2025-01-11")],
+    },
+    3: {
+      minutes: 71 * 60,
+      game: game("elden", "Elden Ring"),
+      runs: [
+        run("elden", "Elden Ring", "2025-04-12"),
+        run("a", "A", "2025-04-13"),
+        run("b", "B", "2025-04-14"),
+        run("c", "C", "2025-04-15"),
+        run("d", "D", "2025-04-16"),
+      ],
+    },
+    8: {
+      minutes: 28 * 60,
+      game: game("w3", "The Witcher 3"),
+      runs: [run("w3", "The Witcher 3", "2025-09-20", "dropped")],
+    },
+  }),
+  topGames: [{ game: game("rdr", "Red Dead Redemption 2"), minutes: 92 * 60 }, ...topOf(20)],
+  platforms: [{ platform: "win", name: "PC (Microsoft Windows)", minutes: 483 * 60, share: 100 }],
+  genres: [
+    { genre: "role-playing-rpg", minutes: 300 * 60, share: 62 },
+    { genre: null, minutes: 183 * 60, share: 38 },
+  ],
+  achievements: {
+    highlights: [{ game: game("hades", "Hades"), kind: "platinum", date: "2025-05-24" }],
+    trophies: 214,
+    steam: 389,
+  },
+  years: [2026, 2025, 2019],
+  hoursSince: { day: "2025-03-14", providers: ["steam"], notedBefore: true },
+};
+
+/** A Russian string by key, including plural forms English doesn't have. */
+const ruText = (key: string) => {
+  const text = (ru.stats as unknown as Record<string, unknown>)[key];
+  return typeof text === "string" ? text : "";
+};
+/** A string with its values put in, as i18next would. */
+const fill = (text: string, values: Record<string, string>) =>
+  text.replace(/\{\{(\w+)\}\}/gu, (_, key: string) => values[key] ?? "");
+
+const withYear = (year: object) => (api: Api) => {
+  api.stats.year.mockResolvedValue(year);
+};
+
+describe("a year", () => {
+  it("frames the year with its game, its line and the game with the most time", async () => {
+    const { api } = await open("/stats/2025", withYear(YEAR));
+
+    expect(await screen.findByText("483 hours in 21 games, 8 completed")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Year in review 2025");
+    const aside = screen.getByRole("link", { name: /Most time/u });
+    expect(aside.textContent).toContain("Red Dead Redemption 2 · 92 h");
+    expect(aside.getAttribute("href")).toBe("/games/rdr");
+    expect(document.title).toBe("2025 in review — MainQuest");
+    expect(api.stats.year).toHaveBeenCalledWith({ year: 2025, language: "en" });
+
+    const tabs = screen.getByRole("navigation", { name: "Period" });
+    expect(
+      within(tabs)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["All time", "2026", "2025", "2019"]);
+    expect(within(tabs).getByRole("link", { name: "2025" }).getAttribute("aria-current")).toBe(
+      "page",
+    );
+  });
+
+  it("starts with a plain heading when there is no frame", async () => {
+    await open("/stats/2025", withYear({ ...YEAR, hero: null }));
+    expect(await screen.findByRole("heading", { level: 1, name: "2025 in review" })).toBeTruthy();
+  });
+
+  it("reads the months out as one picture and puts what ended under its month", async () => {
+    await open("/stats/2025", withYear(YEAR));
+
+    const section = await screen.findByRole("region", { name: "Year by month" });
+    expect(
+      within(section).getByRole("img", {
+        name: "Hours by month in 2025: January 14, February 0, March 0, April 71, May 0, June 0, July 0, August 0, September 28, October 0, November 0, December 0",
+      }),
+    ).toBeTruthy();
+    const elden = within(section).getByRole("link", { name: "Elden Ring: completed April 12" });
+    expect(elden.textContent).toBe("Apr 12");
+    const witcher = within(section).getByRole("link", {
+      name: "The Witcher 3: dropped September 20",
+    });
+    expect(witcher.textContent).toBe("Sep 20 · dropped");
+    expect(within(section).queryByRole("link", { name: /^C:/u })).toBeNull();
+    const more = within(section).getByRole("link", { name: "2 more" });
+    expect(more.getAttribute("href")).toBe("/diary?view=calendar&month=2025-04");
+    expect(
+      within(section).getByText(
+        "Steam counts hours by day since March 14, 2025. Before that, from your diary notes.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("shows the rest of the games right after the button, which keeps focus", async () => {
+    const { user } = await open("/stats/2025", withYear(YEAR));
+
+    const top = await screen.findByRole("region", { name: "Most hours" });
+    expect(within(top).getAllByRole("listitem")).toHaveLength(6);
+    const button = within(top).getByRole("button", { name: "Show all 21" });
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    await user.click(button);
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(button);
+    const lists = within(top).getAllByRole("list");
+    expect(lists).toHaveLength(2);
+    expect(lists[1]?.getAttribute("start")).toBe("7");
+    expect(within(top).getAllByRole("listitem")).toHaveLength(21);
+  });
+
+  it("has no button for six games", async () => {
+    await open("/stats/2025", withYear({ ...YEAR, topGames: topOf(6) }));
+    const top = await screen.findByRole("region", { name: "Most hours" });
+    expect(within(top).queryByRole("button")).toBeNull();
+  });
+
+  it("lists platinums with their day and counts what was earned", async () => {
+    await open("/stats/2025", withYear(YEAR));
+
+    const trophies = await screen.findByRole("region", { name: "Trophies and achievements" });
+    expect(within(trophies).getByRole("link", { name: /Hades/u }).textContent).toBe(
+      "Hadesplatinum, May 24",
+    );
+    expect(
+      within(trophies).getByText("214 PlayStation trophies and 389 Steam achievements this year."),
+    ).toBeTruthy();
+  });
+
+  it("says what was completed in a year without hours", async () => {
+    await open(
+      "/stats/2025",
+      withYear({
+        ...YEAR,
+        totals: { minutes: 0, games: 0, completed: 5, platinums: 1, earned: 30 },
+        months: months({ 5: { runs: [run("elden", "Elden Ring", "2025-06-01")] } }),
+        topGames: [],
+        platforms: [],
+        genres: [],
+        hoursSince: { day: "2026-03-14", providers: ["steam", "psn"], notedBefore: false },
+      }),
+    );
+
+    expect(await screen.findByText("5 completed, 1 platinum")).toBeTruthy();
+    const section = screen.getByRole("region", { name: "Year by month" });
+    expect(within(section).queryByRole("img")).toBeNull();
+    expect(within(section).getByText("what was completed")).toBeTruthy();
+    expect(
+      within(section).getByText(
+        "No hours for 2025: Steam and PlayStation were connected on March 14, 2026 and don't give the past.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Most hours" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Genres" })).toBeNull();
+  });
+
+  it("says hours come from notes in a year before the first snapshot that has notes", async () => {
+    await open(
+      "/stats/2025",
+      withYear({
+        ...YEAR,
+        hoursSince: { day: "2026-03-14", providers: ["steam"], notedBefore: true },
+      }),
+    );
+    const section = await screen.findByRole("region", { name: "Year by month" });
+    expect(within(section).getByText("Hours come from your diary notes.")).toBeTruthy();
+  });
+
+  it("puts platinums under the months of a year with only trophies", async () => {
+    await open(
+      "/stats/2019",
+      withYear({
+        ...NO_YEAR,
+        year: 2019,
+        hero: { game: game("gta", "GTA V"), backgroundUrl: "/bg", minutes: null },
+        totals: { minutes: 0, games: 0, completed: 0, platinums: 3, earned: 214 },
+        achievements: {
+          highlights: [
+            { game: game("gta", "GTA V"), kind: "platinum", date: "2019-05-02" },
+            { game: game("celeste", "Celeste"), kind: "complete", date: "2019-08-09" },
+          ],
+          trophies: 214,
+          steam: 0,
+        },
+        years: [2019],
+      }),
+    );
+
+    expect(await screen.findByText("3 platinums, 214 trophies")).toBeTruthy();
+    // On a phone the columns hide their covers, and this row shows them instead.
+    const strip = screen.getByRole("region", { name: "Platinums and full sets" });
+    expect(within(strip).getAllByRole("link")).toHaveLength(2);
+    const section = screen.getByRole("region", { name: "Year by month" });
+    expect(within(section).getByRole("link", { name: "GTA V: platinum May 2" }).textContent).toBe(
+      "May 2 · platinum",
+    );
+    expect(
+      within(section).getByRole("link", { name: "Celeste: all achievements August 9" }).textContent,
+    ).toBe("Aug 9 · all achievements");
+  });
+
+  it("says a year without data has none, keeping the tabs", async () => {
+    await open("/stats/1990", withYear({ ...NO_YEAR, year: 1990, years: [2026] }));
+
+    const empty = await screen.findByText("No data for 1990.");
+    const link = within(empty.parentElement ?? document.body).getByRole("link", {
+      name: "All time",
+    });
+    expect(link.getAttribute("href")).toBe("/stats");
+    expect(screen.getByRole("navigation", { name: "Period" })).toBeTruthy();
+  });
+
+  it("keeps the other blocks when one fails, and tries again", async () => {
+    const { api, user } = await open(
+      "/stats/2025",
+      withYear({ ...YEAR, achievements: null, failed: ["achievements"] }),
+    );
+
+    expect(await screen.findByText("Trophies and achievements did not load")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Most hours" })).toBeTruthy();
+    api.stats.year.mockResolvedValue(YEAR);
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText(/389 Steam achievements/u)).toBeTruthy();
+  });
+
+  it("offers to try again when nothing loads", async () => {
+    await open("/stats/2025", (api) => {
+      api.stats.year.mockRejectedValue(new Error("down"));
+    });
+    expect(await screen.findByText("Could not load the statistics")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "2025 in review" })).toBeTruthy();
+  });
+
+  it("writes Russian word forms and months", async () => {
+    await setLanguage("ru");
+    await open("/stats/2025", withYear(YEAR));
+
+    // Explicit plural forms: 483 takes "few", 21 takes "one".
+    const line = [
+      fill(ruText("lineInGames_one"), {
+        value: "21",
+        hours: fill(ruText("lineHours_few"), { value: "483" }),
+      }),
+      fill(ruText("lineToEnd"), { value: "8" }),
+    ].join(", ");
+    expect(await screen.findByText(line)).toBeTruthy();
+    const april = new Date(Date.UTC(2025, 3, 12));
+    const short = new Intl.DateTimeFormat("ru", { month: "short", timeZone: "UTC" })
+      .format(april)
+      .slice(0, 3);
+    const long = new Intl.DateTimeFormat("ru", {
+      day: "numeric",
+      month: "long",
+      timeZone: "UTC",
+    }).format(april);
+    const section = screen.getByRole("region", { name: i18n.t("stats.months") });
+    const elden = within(section).getByRole("link", {
+      name: i18n.t("stats.runCompleted", { name: "Elden Ring", date: long }),
+    });
+    expect(elden.textContent).toBe(`12 ${short}`);
+    expect(within(section).getByText(short)).toBeTruthy();
+    await setLanguage("en");
+  });
+
+  it("writes the Russian line of a year without hours", async () => {
+    await setLanguage("ru");
+    await open(
+      "/stats/2025",
+      withYear({
+        ...YEAR,
+        totals: { minutes: 0, games: 0, completed: 5, platinums: 1, earned: 0 },
+        months: months({ 5: { runs: [run("elden", "Elden Ring", "2025-06-01")] } }),
+        topGames: [],
+      }),
+    );
+
+    const line = [
+      fill(ruText("lineCompleted_many"), { value: "5" }),
+      fill(ruText("linePlatinums_one"), { value: "1" }),
+    ].join(", ");
+    expect(await screen.findByText(line)).toBeTruthy();
+    await setLanguage("en");
   });
 });

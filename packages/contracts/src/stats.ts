@@ -90,9 +90,103 @@ export const statsOverviewSchema = z.object({
 });
 export type StatsOverview = z.infer<typeof statsOverviewSchema>;
 
+/** One part of a year's page, worked out on its own like the overview's. */
+export const statsYearBlockSchema = z.enum([
+  "hero",
+  "totals",
+  "months",
+  "topGames",
+  "genres",
+  "platforms",
+  "achievements",
+  "years",
+]);
+export type StatsYearBlock = z.infer<typeof statsYearBlockSchema>;
+
+const share = z.number().int().min(0).max(100);
+const finishedRun = z.object({
+  game: statsGame,
+  /** The person's day it ended on. */
+  date: day,
+  result: z.enum(["completed", "dropped"]),
+});
+/** A platinum, or a set with every trophy or achievement and no platinum to stand for it. */
+const highlight = z.object({
+  game: statsGame,
+  kind: z.enum(["platinum", "complete"]),
+  date: day,
+});
+
+export const statsYearSchema = z.object({
+  year: z.number().int(),
+  /** The frame at the top: the game the year is most about that has a picture. */
+  hero: z
+    .object({ game: statsGame, backgroundUrl: z.string(), minutes: minutes.nullable() })
+    .nullable(),
+  totals: z
+    .object({
+      minutes,
+      /** Games played in the year, by hours. */
+      games: z.number().int().nonnegative(),
+      /** Playthroughs completed in the year. */
+      completed: z.number().int().nonnegative(),
+      platinums: z.number().int().nonnegative(),
+      /** Trophies and achievements earned in the year. */
+      earned: z.number().int().nonnegative(),
+    })
+    .nullable(),
+  /** January to December. */
+  months: z
+    .array(
+      z.object({
+        minutes,
+        /** The game with the most hours in the month. */
+        game: statsGame.nullable(),
+        /** Playthroughs that ended in the month, in order. */
+        runs: z.array(finishedRun),
+      }),
+    )
+    .nullable(),
+  /** Every game of the year with hours, the most first. */
+  topGames: z.array(z.object({ game: statsGame, minutes })).nullable(),
+  genres: z.array(z.object({ genre: z.string().nullable(), minutes, share })).nullable(),
+  platforms: z
+    .array(
+      z.object({ platform: z.string().nullable(), name: z.string().nullable(), minutes, share }),
+    )
+    .nullable(),
+  achievements: z
+    .object({
+      /** In the order they came. */
+      highlights: z.array(highlight),
+      trophies: z.number().int().nonnegative(),
+      steam: z.number().int().nonnegative(),
+    })
+    .nullable(),
+  /** Every year with anything in it, the latest first, for the tabs. */
+  years: z.array(z.number().int()).nullable(),
+  hoursSince: z.object({
+    day: day.nullable(),
+    providers: z.array(connectionProviderSchema),
+    /** Whether hours from notes come before that day in this year. */
+    notedBefore: z.boolean(),
+  }),
+  failed: z.array(statsYearBlockSchema),
+});
+export type StatsYear = z.infer<typeof statsYearSchema>;
+
 export const statsContract = {
   overview: oc
     .route({ method: "GET", path: "/stats" })
     .input(z.object({ language: achievementLanguageSchema }))
     .output(statsOverviewSchema),
+  year: oc
+    .route({ method: "GET", path: "/stats/year" })
+    .input(
+      z.object({
+        year: z.coerce.number().int().min(1000).max(9999),
+        language: achievementLanguageSchema,
+      }),
+    )
+    .output(statsYearSchema),
 };

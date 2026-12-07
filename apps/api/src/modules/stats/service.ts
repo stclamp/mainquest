@@ -1,5 +1,11 @@
 import { STATS_TOP_GAMES, STATS_YEAR_COVERS } from "@mainquest/contracts";
-import type { LibraryStatus, StatsBlock, StatsOverview } from "@mainquest/contracts";
+import type {
+  LibraryStatus,
+  StatsBlock,
+  StatsOverview,
+  StatsYear,
+  StatsYearBlock,
+} from "@mainquest/contracts";
 import {
   findHoursSince,
   getUserSetting,
@@ -16,6 +22,9 @@ import {
   countedPlay,
   gameMinutes,
   localDate,
+  monthOf,
+  pickHero,
+  setHighlights,
   sourcePlatform,
   splitGenres,
   wholeShares,
@@ -63,27 +72,90 @@ const gameOf = (row: { gameId: string; name: string; coverImageId: string | null
   coverUrl: imageUrl("covers", row.coverImageId),
 });
 
+type StatsGameRow = ReturnType<typeof listStatsGames>[number];
+
+/** Hours by genre with whole percents, the rest last. */
+function genreLines(games: readonly { minutes: number; genres: readonly string[] }[]) {
+  const lines = splitGenres(games);
+  const shares = wholeShares(lines.map(({ minutes }) => minutes));
+  return lines.map((line, index) => ({ ...line, share: shares[index] ?? 0 }));
+}
+
+/** Hours by platform with names and whole percents; hours with no platform known come last. */
+function platformLines(totals: ReadonlyMap<string | null, number>, games: readonly StatsGameRow[]) {
+  const names = new Map<string, string>(Object.entries(KNOWN_PLATFORMS));
+  for (const { platforms: list } of games) {
+    for (const { slug, name } of list) names.set(slug, name);
+  }
+  const lines = [...totals]
+    .filter(([, minutes]) => minutes > 0)
+    .sort((a, b) => Number(a[0] === null) - Number(b[0] === null) || b[1] - a[1])
+    .map(([platform, minutes]) => ({
+      platform,
+      name: platform === null ? null : (names.get(platform) ?? platform),
+      minutes,
+    }));
+  const shares = wholeShares(lines.map(({ minutes }) => minutes));
+  return lines.map((line, index) => ({ ...line, share: shares[index] ?? 0 }));
+}
+
+/** Collects the parts of a screen that failed, leaving the rest to be shown. */
+function blocks<Name extends string>() {
+  const failed: Name[] = [];
+  function block<T>(name: Name, work: () => T): T | null {
+    try {
+      return work();
+    } catch (error) {
+      console.error(`Statistics block ${name} failed`, error);
+      failed.push(name);
+      return null;
+    }
+  }
+  return { failed, block };
+}
+
 export function createStats({
   db,
   serverTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone,
 }: StatsOptions) {
   const timeZoneOf = (userId: string) => getUserSetting(db, userId).timeZone ?? serverTimeZone;
 
+  /** What both screens read, each part read once and only when asked for. */
+  function readings(userId: string, timeZone: string) {
+    const games = once(() => listStatsGames(db, userId));
+    const imported = once(() => listImportedMinutes(db, userId));
+    const noted = once(() => listNotedMinutes(db, userId));
+    /** Minutes per game the services report, for the games they report any for. */
+    const importedByGame = once(() => {
+      const totals = new Map<string, number>();
+      for (const { gameId, minutes } of imported().minutes) {
+        totals.set(gameId, (totals.get(gameId) ?? 0) + minutes);
+      }
+      return new Map([...totals].filter(([, minutes]) => minutes > 0));
+    });
+    const hoursSince = once(() => findHoursSince(db, userId));
+    /** Play by the person's day that counts, from snapshots or notes, never both for a game. */
+    const played = once(() => {
+      const { trophyPlatforms } = imported();
+      const tracked: DayPlay[] = listPlayChanges(db, userId).map((change) => ({
+        gameId: change.gameId,
+        date: changeDay(change, timeZone),
+        minutes: change.minutes,
+        platform: sourcePlatform(change.provider, trophyPlatforms.get(change.gameId) ?? []),
+      }));
+      return countedPlay(tracked, noted(), new Set(importedByGame().keys()));
+    });
+    const finished = once(() => listFinishedPlaythroughs(db, userId));
+    const earned = once(() => listEarnedMoments(db, userId));
+    return { games, imported, noted, importedByGame, hoursSince, played, finished, earned };
+  }
+
   return {
     overview(userId: string): StatsOverview {
       const timeZone = timeZoneOf(userId);
 
-      const games = once(() => listStatsGames(db, userId));
-      const imported = once(() => listImportedMinutes(db, userId));
-      const noted = once(() => listNotedMinutes(db, userId));
-      /** Minutes per game the services report, for the games they report any for. */
-      const importedByGame = once(() => {
-        const totals = new Map<string, number>();
-        for (const { gameId, minutes } of imported().minutes) {
-          totals.set(gameId, (totals.get(gameId) ?? 0) + minutes);
-        }
-        return new Map([...totals].filter(([, minutes]) => minutes > 0));
-      });
+      const { games, imported, noted, importedByGame, hoursSince, played, finished, earned } =
+        readings(userId, timeZone);
       /** Each game's hours, as on its page. */
       const hours = once(() => {
         const notes = new Map<string, number>();
@@ -96,19 +168,7 @@ export function createStats({
         }));
       });
 
-      /** Where the hours of years come from: the line under the table is part of that block. */
-      const hoursSince = once(() => findHoursSince(db, userId));
-
-      const failed: StatsBlock[] = [];
-      function block<T>(name: StatsBlock, work: () => T): T | null {
-        try {
-          return work();
-        } catch (error) {
-          console.error(`Statistics block ${name} failed`, error);
-          failed.push(name);
-          return null;
-        }
-      }
+      const { failed, block } = blocks<StatsBlock>();
 
       const totals = block("totals", () => ({
         minutes: hours().reduce((sum, { minutes }) => sum + minutes, 0),
@@ -126,21 +186,14 @@ export function createStats({
       });
 
       const years = block("years", () => {
+        // The line under the table, on where hours come from, is part of this block.
         hoursSince();
-        const { trophyPlatforms } = imported();
-        const tracked: DayPlay[] = listPlayChanges(db, userId).map((change) => ({
-          gameId: change.gameId,
-          date: changeDay(change, timeZone),
-          minutes: change.minutes,
-          platform: sourcePlatform(change.provider, trophyPlatforms.get(change.gameId) ?? []),
-        }));
-        const played = countedPlay(tracked, noted(), new Set(importedByGame().keys()));
 
         const byYear = new Map<
           number,
           { minutes: number; finished: boolean; completed: GameRow[]; platinums: number }
         >();
-        type GameRow = ReturnType<typeof listFinishedPlaythroughs>[number];
+        type GameRow = ReturnType<typeof finished>[number];
         const yearRow = (year: number) => {
           const known = byYear.get(year);
           if (known) return known;
@@ -148,13 +201,13 @@ export function createStats({
           byYear.set(year, fresh);
           return fresh;
         };
-        for (const { date, minutes } of played) yearRow(yearOf(date)).minutes += minutes;
-        for (const run of listFinishedPlaythroughs(db, userId)) {
+        for (const { date, minutes } of played()) yearRow(yearOf(date)).minutes += minutes;
+        for (const run of finished()) {
           const row = yearRow(yearOf(run.finishedOn));
           row.finished = true;
           if (run.result === "completed") row.completed.push(run);
         }
-        for (const { earnedAt, platinum } of listEarnedMoments(db, userId)) {
+        for (const { earnedAt, platinum } of earned()) {
           const row = yearRow(yearOf(localDate(earnedAt, timeZone)));
           if (platinum) row.platinums += 1;
         }
@@ -183,20 +236,16 @@ export function createStats({
           .map(({ row, minutes }) => ({ game: gameOf(row), minutes })),
       );
 
-      const genres = block("genres", () => {
-        const lines = splitGenres(
-          hours().map(({ row, minutes }) => ({ minutes, genres: row.genres })),
-        );
-        const shares = wholeShares(lines.map(({ minutes }) => minutes));
-        return lines.map((line, index) => ({ ...line, share: shares[index] ?? 0 }));
-      });
+      const genres = block("genres", () =>
+        genreLines(hours().map(({ row, minutes }) => ({ minutes, genres: row.genres }))),
+      );
 
       const platforms = block("platforms", () => {
         const { minutes: bySource, trophyPlatforms } = imported();
         const imports = importedByGame();
         const totals = new Map<string | null, number>();
         const add = (platform: string | null, minutes: number) => {
-          if (minutes > 0) totals.set(platform, (totals.get(platform) ?? 0) + minutes);
+          totals.set(platform, (totals.get(platform) ?? 0) + minutes);
         };
         for (const { gameId, provider, minutes } of bySource) {
           add(sourcePlatform(provider, trophyPlatforms.get(gameId) ?? []), minutes);
@@ -205,19 +254,7 @@ export function createStats({
         for (const { gameId, minutes, platform } of noted()) {
           if (!imports.has(gameId)) add(platform, minutes);
         }
-        const names = new Map<string, string>(Object.entries(KNOWN_PLATFORMS));
-        for (const { platforms: list } of games()) {
-          for (const { slug, name } of list) names.set(slug, name);
-        }
-        const lines = [...totals]
-          .sort((a, b) => Number(a[0] === null) - Number(b[0] === null) || b[1] - a[1])
-          .map(([platform, minutes]) => ({
-            platform,
-            name: platform === null ? null : (names.get(platform) ?? platform),
-            minutes,
-          }));
-        const shares = wholeShares(lines.map(({ minutes }) => minutes));
-        return lines.map((line, index) => ({ ...line, share: shares[index] ?? 0 }));
+        return platformLines(totals, games());
       });
 
       let since: ReturnType<typeof findHoursSince> = {
@@ -242,6 +279,195 @@ export function createStats({
         topGames,
         genres,
         platforms,
+        hoursSince: { ...since, notedBefore },
+        failed,
+      };
+    },
+
+    year(userId: string, year: number): StatsYear {
+      const timeZone = timeZoneOf(userId);
+      const { games, noted, importedByGame, hoursSince, played, finished, earned } = readings(
+        userId,
+        timeZone,
+      );
+      const { failed, block } = blocks<StatsYearBlock>();
+      const inYear = (date: string) => yearOf(date) === year;
+
+      const gameRows = once(() => new Map(games().map((row) => [row.gameId, row])));
+      const playedInYear = once(() => played().filter(({ date }) => inYear(date)));
+      /** Each game's hours in the year, the most first. */
+      const byGame = once(() => {
+        const totals = new Map<string, number>();
+        for (const { gameId, minutes } of playedInYear()) {
+          totals.set(gameId, (totals.get(gameId) ?? 0) + minutes);
+        }
+        return [...totals]
+          .flatMap(([gameId, minutes]) => {
+            const row = gameRows().get(gameId);
+            return row && minutes > 0 ? [{ row, minutes }] : [];
+          })
+          .sort((a, b) => b.minutes - a.minutes || a.row.name.localeCompare(b.row.name));
+      });
+      /** Playthroughs that ended in the year, in order. */
+      const runs = once(() =>
+        finished()
+          .filter(({ finishedOn }) => inYear(finishedOn))
+          .sort((a, b) => a.finishedOn.localeCompare(b.finishedOn) || a.name.localeCompare(b.name)),
+      );
+      const moments = once(() =>
+        earned().map((row) => ({
+          ...row,
+          date: localDate(row.earnedAt, timeZone),
+        })),
+      );
+      /** Platinums and whole sets of the year, in the order they came. */
+      const highlights = once(() =>
+        setHighlights(
+          moments().map((row) => ({
+            setKey: `${row.connectionId}:${row.setId}`,
+            gameId: row.gameId,
+            earnedAt: row.earnedAt,
+            platinum: row.platinum,
+            setHasPlatinum: row.setPlatinum,
+            setComplete: row.setTotal > 0 && row.setEarned >= row.setTotal,
+          })),
+        ).flatMap((highlight) => {
+          const date = localDate(highlight.at, timeZone);
+          const row = gameRows().get(highlight.gameId);
+          return row && inYear(date) ? [{ row, kind: highlight.kind, date }] : [];
+        }),
+      );
+
+      const hero = block("hero", () => {
+        const withPicture = (row: StatsGameRow) => ({
+          row,
+          backgroundUrl: imageUrl("backgrounds", row.backgroundImageId),
+        });
+        const latestFirst = <T>(list: readonly T[]) => [...list].reverse();
+        const picked = pickHero(
+          () => byGame().map(({ row }) => withPicture(row)),
+          () =>
+            latestFirst(runs().filter(({ result }) => result === "completed")).flatMap((run) => {
+              const row = gameRows().get(run.gameId);
+              return row ? [withPicture(row)] : [];
+            }),
+          () => latestFirst(highlights()).map(({ row }) => withPicture(row)),
+        );
+        if (picked === null) return null;
+        const minutes = byGame().find(({ row }) => row.gameId === picked.row.gameId)?.minutes;
+        return {
+          game: gameOf(picked.row),
+          backgroundUrl: picked.backgroundUrl,
+          minutes: minutes ?? null,
+        };
+      });
+
+      const totals = block("totals", () => ({
+        minutes: byGame().reduce((sum, { minutes }) => sum + minutes, 0),
+        games: byGame().length,
+        completed: runs().filter(({ result }) => result === "completed").length,
+        platinums: highlights().filter(({ kind }) => kind === "platinum").length,
+        earned: moments().filter(({ date }) => inYear(date)).length,
+      }));
+
+      const months = block("months", () => {
+        const list = Array.from({ length: 12 }, () => ({
+          minutes: 0,
+          byGame: new Map<string, number>(),
+          runs: [] as NonNullable<StatsYear["months"]>[number]["runs"],
+        }));
+        for (const { gameId, date, minutes } of playedInYear()) {
+          const month = list[monthOf(date)];
+          if (!month) continue;
+          month.minutes += minutes;
+          month.byGame.set(gameId, (month.byGame.get(gameId) ?? 0) + minutes);
+        }
+        for (const run of runs()) {
+          list[monthOf(run.finishedOn)]?.runs.push({
+            game: gameOf(run),
+            date: run.finishedOn,
+            result: run.result === "completed" ? "completed" : "dropped",
+          });
+        }
+        return list.map(({ minutes, byGame: played, runs: ended }) => {
+          const [top] = [...played]
+            .flatMap(([gameId, gameMinutes]) => {
+              const row = gameRows().get(gameId);
+              return row && gameMinutes > 0 ? [{ row, minutes: gameMinutes }] : [];
+            })
+            .sort((a, b) => b.minutes - a.minutes || a.row.name.localeCompare(b.row.name));
+          return { minutes, game: top ? gameOf(top.row) : null, runs: ended };
+        });
+      });
+
+      const topGames = block("topGames", () =>
+        byGame().map(({ row, minutes }) => ({ game: gameOf(row), minutes })),
+      );
+
+      const genres = block("genres", () =>
+        genreLines(byGame().map(({ row, minutes }) => ({ minutes, genres: row.genres }))),
+      );
+
+      const platforms = block("platforms", () => {
+        const totals = new Map<string | null, number>();
+        for (const { platform, minutes } of playedInYear()) {
+          totals.set(platform, (totals.get(platform) ?? 0) + minutes);
+        }
+        return platformLines(totals, games());
+      });
+
+      const achievements = block("achievements", () => {
+        let trophies = 0;
+        let steam = 0;
+        for (const { date, provider } of moments()) {
+          if (!inYear(date)) continue;
+          if (provider === "psn") trophies += 1;
+          else steam += 1;
+        }
+        return {
+          highlights: highlights().map(({ row, kind, date }) => ({
+            game: gameOf(row),
+            kind,
+            date,
+          })),
+          trophies,
+          steam,
+        };
+      });
+
+      // The same years as the overview's table, so that the tabs agree on both screens.
+      const years = block("years", () => {
+        const found = new Set<number>();
+        for (const { date, minutes } of played()) if (minutes > 0) found.add(yearOf(date));
+        for (const { finishedOn } of finished()) found.add(yearOf(finishedOn));
+        for (const { date } of moments()) found.add(yearOf(date));
+        return [...found].sort((a, b) => b - a);
+      });
+
+      let since: ReturnType<typeof findHoursSince> = { day: null, providers: [] };
+      let notedBefore = false;
+      try {
+        since = hoursSince();
+        const { day } = since;
+        notedBefore =
+          day !== null &&
+          noted().some(
+            ({ gameId, date }) => date < day && inYear(date) && !importedByGame().has(gameId),
+          );
+      } catch {
+        // Only the line under the months depends on it; without it, it names no services.
+      }
+
+      return {
+        year,
+        hero,
+        totals,
+        months,
+        topGames,
+        genres,
+        platforms,
+        achievements,
+        years,
         hoursSince: { ...since, notedBefore },
         failed,
       };
