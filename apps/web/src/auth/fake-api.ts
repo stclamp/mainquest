@@ -51,6 +51,17 @@ const GAME = {
 };
 
 /** Stands in for the server. Tests replace single methods to make them refuse. */
+export const NO_STATS = {
+  totals: { minutes: 0, games: 0, completed: 0 },
+  collection: [],
+  years: [],
+  topGames: [],
+  genres: [],
+  platforms: [],
+  hoursSince: { day: null, providers: [], notedBefore: false },
+  failed: [],
+};
+
 export function createFakeApi(state: Partial<AuthState> = {}) {
   return {
     auth: {
@@ -130,6 +141,9 @@ export function createFakeApi(state: Partial<AuthState> = {}) {
       update: vi.fn(() => Promise.resolve({})),
       remove: vi.fn(() => Promise.resolve({})),
     },
+    stats: {
+      overview: vi.fn(() => Promise.resolve(NO_STATS)),
+    },
     library: {
       list: vi.fn(() => Promise.resolve({ items: [] as unknown[], nextCursor: null })),
       counts: vi.fn(() => Promise.resolve(NO_GAMES)),
@@ -157,5 +171,6 @@ export function createFakeApi(state: Partial<AuthState> = {}) {
     playthrough: {
       [K in keyof ApiClient["playthrough"]]: Mock<(input?: never) => Promise<unknown>>;
     };
+    stats: { [K in keyof ApiClient["stats"]]: Mock<(input?: never) => Promise<unknown>> };
   };
 }

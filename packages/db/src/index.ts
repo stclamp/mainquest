@@ -34,6 +34,7 @@ export {
   job,
   libraryEntry,
   playthrough,
+  playtimeChange,
   playtimeSnapshot,
   providerUsage,
   session,
@@ -94,6 +95,7 @@ export {
 export type { FailedJob, JobRow, JobStatus, NewJob } from "./jobs.js";
 export {
   bindItem,
+  buildPendingChanges,
   countItemsByState,
   countMatchedGames,
   countMatchedPortion,
@@ -136,7 +138,10 @@ export type {
   ItemPosition,
   MatchedBy,
   NewConnection,
+  ChangesOf,
   OwnedGame,
+  StoredChange,
+  StoredSnapshot,
   TrophySummary,
 } from "./connections.js";
 export { findUserIdByEmail, hasUsers, listUsers } from "./users.js";
@@ -229,3 +234,12 @@ export type {
   PlaythroughResultValue,
   PlaythroughRow,
 } from "./diary.js";
+export {
+  findHoursSince,
+  listEarnedMoments,
+  listFinishedPlaythroughs,
+  listImportedMinutes,
+  listNotedMinutes,
+  listPlayChanges,
+  listStatsGames,
+} from "./stats.js";

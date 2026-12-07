@@ -1,6 +1,13 @@
 import { contract, imageIdSchema, imageKindSchema } from "@mainquest/contracts";
-import { isBackgroundKnown, isCoverKnown, isLogoKnown, listCoverIds } from "@mainquest/db";
+import {
+  buildPendingChanges,
+  isBackgroundKnown,
+  isCoverKnown,
+  isLogoKnown,
+  listCoverIds,
+} from "@mainquest/db";
 import type { Db } from "@mainquest/db";
+import { trackChanges } from "@mainquest/domain";
 import { OpenAPIGenerator } from "@orpc/openapi";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
 import { onError, ORPCError } from "@orpc/server";
@@ -28,6 +35,8 @@ import { diaryRouter, playthroughRouter } from "./modules/diary/router.js";
 import { createDiary } from "./modules/diary/service.js";
 import { libraryRouter } from "./modules/library/router.js";
 import { createLibrary } from "./modules/library/service.js";
+import { statsRouter } from "./modules/stats/router.js";
+import { createStats } from "./modules/stats/service.js";
 import { systemRouter } from "./modules/system/router.js";
 import type { RequestContext } from "./orpc.js";
 import type { Fetch } from "./providers/key-check.js";
@@ -47,6 +56,7 @@ const router = {
   connections: connectionsRouter,
   diary: diaryRouter,
   library: libraryRouter,
+  stats: statsRouter,
   playthrough: playthroughRouter,
   system: systemRouter,
 };
@@ -117,6 +127,8 @@ export function createServer({
   serverTimeZone,
 }: AppOptions): Server {
   const app = new Hono();
+  // The play of snapshots kept before hours by day had a table of their own.
+  buildPendingChanges(db, trackChanges);
   const auth = createAuthService({ db, secret: appSecret, baseUrl: appUrl });
   const limits = createLimits();
   const keys = createKeyStore({ db, appSecret, environment: environmentKeys });
@@ -129,6 +141,10 @@ export function createServer({
     ...(serverTimeZone === undefined ? {} : { serverTimeZone }),
   });
   const library = createLibrary(db, catalog, imports, diary);
+  const stats = createStats({
+    db,
+    ...(serverTimeZone === undefined ? {} : { serverTimeZone }),
+  });
   const images = createImageStore({ dataDir, fetch });
   const trophyIcons = createTrophyIconStore(db, dataDir, fetch);
   const jobs = createJobs({ db, secrets: () => keys.secrets(), ...(now ? { now } : {}) });
@@ -244,6 +260,7 @@ export function createServer({
         connections,
         library,
         diary,
+        stats,
         jobs,
         appUrl,
         fetch,

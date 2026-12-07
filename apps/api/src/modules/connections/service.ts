@@ -60,6 +60,7 @@ import {
   RECENT_PLAY_DAYS,
   snapshotDay,
   startedSince,
+  trackChanges,
 } from "@mainquest/domain";
 import {
   createPsnClient,
@@ -363,6 +364,7 @@ export function createConnections({
       snapshotDay(now(), timeZoneOf(userId)),
       now(),
       startedSince,
+      trackChanges,
     );
     await saveAchievements(account, apiKey, owned, signal, runId);
     queuePortions(account, runId, pending);
@@ -522,6 +524,7 @@ export function createConnections({
       snapshotDay(now(), timeZoneOf(userId)),
       now(),
       startedSince,
+      trackChanges,
     );
     saveTrophySummaries(db, userId, id, runId, trophies);
     if (isRunLive(db, userId, id, runId)) markAchievementsChecked(db, userId, id, checked, now());

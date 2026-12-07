@@ -322,6 +322,26 @@ export const playtimeSnapshot = sqliteTable(
   ],
 );
 
+// The play between neighbouring snapshots of a game, kept so that years of hours read quickly:
+// the snapshots of hundreds of games, synced twice a day, run into the hundreds of thousands. Worked
+// out from `playtime_snapshot` whenever a game's hours change, without a time zone: the day is
+// found at reading time, by the same rule the diary uses on the snapshots.
+export const playtimeChange = sqliteTable(
+  "playtime_change",
+  {
+    connectionId: text("connection_id")
+      .notNull()
+      .references(() => connection.id, { onDelete: "cascade" }),
+    externalId: text("external_id").notNull(),
+    // The later of the two snapshots.
+    takenAt: integer("taken_at", { mode: "timestamp_ms" }).notNull(),
+    minutes: integer().notNull(),
+    // The game's last start, when it came between the two snapshots.
+    startedAt: integer("started_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [primaryKey({ columns: [table.connectionId, table.externalId, table.takenAt] })],
+);
+
 // What the service says about one set of trophies, rewritten on every sync. Keyed by the set,
 // since one game can hold several (a collection) and the set comes before any match.
 export const achievementSummary = sqliteTable(

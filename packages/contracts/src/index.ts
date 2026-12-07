@@ -3,6 +3,7 @@ import { catalogContract } from "./catalog.js";
 import { connectionsContract } from "./connections.js";
 import { diaryContract, playthroughContract } from "./diary.js";
 import { libraryContract } from "./library.js";
+import { statsContract } from "./stats.js";
 import { systemContract } from "./system.js";
 
 export {
@@ -99,6 +100,14 @@ export type {
   StripDay,
 } from "./diary.js";
 
+export {
+  STATS_TOP_GAMES,
+  STATS_YEAR_COVERS,
+  statsBlockSchema,
+  statsOverviewSchema,
+} from "./stats.js";
+export type { StatsBlock, StatsOverview } from "./stats.js";
+
 export { FAILED_JOBS_LIMIT, jobPayloads, jobTypeSchema } from "./jobs.js";
 export type { FailedJobItem, JobPayload, JobType } from "./jobs.js";
 
@@ -110,5 +119,6 @@ export const contract = {
   diary: diaryContract,
   library: libraryContract,
   playthrough: playthroughContract,
+  stats: statsContract,
   system: systemContract,
 };

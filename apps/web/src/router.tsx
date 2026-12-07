@@ -6,6 +6,7 @@ import {
   createRootRouteWithContext,
   createRoute,
   createRouter,
+  notFound,
   Outlet,
   parseSearchWith,
   redirect,
@@ -13,12 +14,10 @@ import {
   useRouterState,
   type RouterHistory,
 } from "@tanstack/react-router";
-import { useTranslation } from "react-i18next";
 import type { ApiClient } from "./api.js";
 import { normalizePath, safeNext } from "./auth/redirect.js";
 import { authStateOptions } from "./auth/session.js";
 import { spotlightOptions, viewOptions } from "./library/queries.js";
-import type { en } from "./locales/en.js";
 import { Jobs } from "./admin/Jobs.js";
 import { ApiKeys } from "./admin/ApiKeys.js";
 import { People } from "./admin/People.js";
@@ -37,6 +36,7 @@ import { Section } from "./screens/Section.js";
 import { ServerDown } from "./screens/ServerDown.js";
 import { Settings, SettingsIndex } from "./screens/Settings.js";
 import { Setup } from "./screens/Setup.js";
+import { Stats } from "./screens/Stats.js";
 import { Unmatched } from "./screens/Unmatched.js";
 import { Devices } from "./settings/Devices.js";
 import { Profile } from "./settings/Profile.js";
@@ -104,15 +104,6 @@ const rootRoute = createRootRouteWithContext<RouterContext>()({
   pendingMs: PENDING_DELAY_MS,
   pendingMinMs: 0,
 });
-
-function sectionRoute<TPath extends string>(path: TPath, title: keyof typeof en.nav) {
-  function Screen() {
-    const { t } = useTranslation();
-    return <Section title={t(`nav.${title}`)} />;
-  }
-
-  return createRoute({ getParentRoute: () => rootRoute, path, component: Screen });
-}
 
 export interface HomeSearch {
   status?: LibraryStatus | undefined;
@@ -277,6 +268,28 @@ const jobsRoute = createRoute({
   component: Jobs,
 });
 
+const statsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/stats",
+  component: Stats,
+});
+
+const YEAR = /^\d{4}$/u;
+
+const statsYearRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/stats/$year",
+  beforeLoad: ({ params }) => {
+    if (!YEAR.test(params.year)) notFound({ throw: true });
+  },
+  component: StatsYear,
+});
+
+function StatsYear() {
+  const { year } = statsYearRoute.useParams();
+  return <Section title={year} />;
+}
+
 const adminRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin",
@@ -303,7 +316,8 @@ const routeTree = rootRoute.addChildren([
   ]),
   adminRoute,
   diaryRoute,
-  sectionRoute("/stats", "stats"),
+  statsRoute,
+  statsYearRoute,
 ]);
 
 export function createAppRouter(context: RouterContext, history?: RouterHistory) {
