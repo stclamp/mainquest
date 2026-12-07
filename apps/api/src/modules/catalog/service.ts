@@ -22,6 +22,7 @@ import type { AchievementLanguage } from "@mainquest/domain";
 import { createIgdbClient, IgdbError } from "../../providers/igdb.js";
 import type { ExternalSource, IgdbGame } from "../../providers/igdb.js";
 import type { Fetch } from "../../providers/key-check.js";
+import type { Pace } from "../../providers/steam.js";
 import { createSteamStore, SteamStoreError } from "../../providers/steam-store.js";
 import type { KeyStore } from "../admin/keys.js";
 import { createSearchCache } from "./search-cache.js";
@@ -30,6 +31,7 @@ interface CatalogOptions {
   db: Db;
   keys: KeyStore;
   fetch: Fetch;
+  igdbPace?: Pace | undefined;
 }
 
 // The page waits for the text, as a search waits for IGDB.
@@ -55,8 +57,8 @@ function toRow(game: IgdbGame): NewIgdbGame {
   };
 }
 
-export function createCatalog({ db, keys, fetch }: CatalogOptions) {
-  const igdb = createIgdbClient(fetch);
+export function createCatalog({ db, keys, fetch, igdbPace }: CatalogOptions) {
+  const igdb = createIgdbClient(fetch, undefined, igdbPace);
   const cache = createSearchCache();
   const store = createSteamStore(fetch);
   const summaryPausedUntil = new Map<string, number>();
