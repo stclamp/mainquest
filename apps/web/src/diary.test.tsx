@@ -323,6 +323,41 @@ describe("the diary", () => {
     expect(screen.getAllByRole("link", { name: "Dredge" })).toHaveLength(2);
   });
 
+  it("offers to sort an import only while something is left unsorted", async () => {
+    const counts = { all: 3, unsorted: 2, playing: 1, completed: 0, want: 0, dropped: 0 };
+    const imported = day("2026-11-13", [{ kind: "imported", provider: "steam", count: 2 }]);
+    await open("/diary", (api) => {
+      api.diary.feed.mockResolvedValue(imported);
+      api.library.counts.mockResolvedValue(counts);
+    });
+    expect(await screen.findByText(/2 games came from Steam/u)).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "Sort them" })).toBeTruthy();
+  });
+
+  it("shows an import without the link once everything is sorted", async () => {
+    const { api } = await open("/diary", (api) => {
+      api.diary.feed.mockResolvedValue(
+        day("2026-11-13", [{ kind: "imported", provider: "steam", count: 1 }]),
+      );
+      api.library.counts.mockResolvedValue({
+        all: 1,
+        unsorted: 0,
+        playing: 1,
+        completed: 0,
+        want: 0,
+        dropped: 0,
+      });
+    });
+    expect(await screen.findByText(/1 game came from Steam/u)).toBeTruthy();
+    await waitFor(() => {
+      expect(api.library.counts).toHaveBeenCalled();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole("link", { name: "Sort them" })).toBeNull();
+  });
+
   it("asks for time or words before saving a note, and saves one", async () => {
     const { api, user } = await open("/diary", (api) => {
       api.library.counts.mockResolvedValue({
