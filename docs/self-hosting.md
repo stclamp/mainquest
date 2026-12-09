@@ -6,7 +6,7 @@ in one folder.
 ```yaml
 services:
   app:
-    image: ghcr.io/stclamp/mainquest:edge
+    image: ghcr.io/stclamp/mainquest:1
     ports: ["3000:3000"]
     volumes: ["./data:/data"]
     environment:
@@ -39,6 +39,7 @@ The image is built for `linux/amd64` and `linux/arm64`. Tags:
 | `WEB_DIR`                              | `/app/web` | Folder with the built web app; unset, only the API is served |
 | `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET` |            | Game catalog keys, see [API keys](#api-keys)                 |
 | `STEAM_API_KEY`                        |            | Steam key, see [API keys](#api-keys)                         |
+| `PSN_NPSSO`                            |            | PlayStation token, see [API keys](#api-keys)                 |
 
 `APP_URL` has to match what the browser shows. Changes from any other address are refused, and
 sessions use secure cookies only when it starts with `https`. Changing `APP_SECRET` signs everyone
@@ -49,8 +50,8 @@ Content Security Policy and only leaves an error in the browser console.
 
 ## API keys
 
-The setup wizard asks for these after the admin account, and both can be skipped and added later
-under Server management. Each key is checked with its service when you save it.
+The setup wizard asks for the IGDB and Steam keys after the admin account. Both steps can be skipped,
+and every key can be set later under Settings → Keys. Each key is checked with its service when you save it.
 
 **IGDB** provides the game catalog and signs in through Twitch:
 
@@ -62,14 +63,27 @@ under Server management. Each key is checked with its service when you save it.
 **Steam** imports libraries. Get a key at
 [steamcommunity.com/dev/apikey](https://steamcommunity.com/dev/apikey).
 
-Instead of the wizard you can set `IGDB_CLIENT_ID` with `IGDB_CLIENT_SECRET`, and `STEAM_API_KEY`.
-A key from the environment wins over a stored one and hides its wizard step. Stored keys are
+**PlayStation** has no public API, so the server reads profiles with the token of one PlayStation
+account, set under Settings → Keys:
+
+1. Sign in at [playstation.com](https://www.playstation.com) with a spare account rather than your
+   own.
+2. Open [ca.account.sony.com/api/v1/ssocookie](https://ca.account.sony.com/api/v1/ssocookie) and copy
+   the `npsso` value.
+
+People then connect by their PSN Online ID, and their profile has to show games and trophies to
+everyone. The token lasts about two months; Settings shows when it expires, and imports from
+PlayStation stop until a new one is set.
+
+Instead of the wizard you can set `IGDB_CLIENT_ID` with `IGDB_CLIENT_SECRET`, `STEAM_API_KEY` and
+`PSN_NPSSO`.
+A key from the environment wins over a stored one and hides its wizard step, if it has one. Stored keys are
 encrypted with `APP_SECRET`: if that changes, set them again.
 
 ## Inviting people
 
-There is no open sign-up and the server sends no email. An admin creates an invitation under Server
-management and passes the link on. A link is shown once, works once and lasts 7 days.
+There is no open sign-up and the server sends no email. An admin creates an invitation under Settings →
+People and passes the link on. A link is shown once, works once and lasts 7 days.
 
 ## Forgotten passwords
 
@@ -80,6 +94,16 @@ docker exec -u node <container> node dist/cli.mjs reset-password <email>
 ```
 
 `-u node` matters: run as root, the command would take ownership of the database files.
+
+## Updating
+
+The tag `1` follows every 1.x release. To update, pull the image and recreate the container:
+
+```sh
+docker compose pull && docker compose up -d
+```
+
+`edge` follows `main` and may break between commits.
 
 ## Data folder
 
