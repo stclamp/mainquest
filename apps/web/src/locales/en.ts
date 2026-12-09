@@ -1,4 +1,6 @@
 export const en = {
+  /** The language by its own name, as the language list shows it whatever the interface is in. */
+  languageName: "English",
   nav: {
     label: "Main menu",
     myGames: "My games",
@@ -816,5 +818,7 @@ export const en = {
     emailTaken: "This email is already taken.",
     noOtherDevices: "No other devices.",
     devicesSignedOut: "Other devices are signed out.",
+    language: "Language",
+    languageFailed: "Couldn't save the language.",
   },
 };

@@ -7,6 +7,7 @@ export const ADMIN: SessionUser = {
   name: "Ada Lovelace",
   email: "ada@example.com",
   role: "admin",
+  language: null,
 };
 
 export const MEMBER: SessionUser = {
@@ -14,6 +15,7 @@ export const MEMBER: SessionUser = {
   name: "Bo",
   email: "bo@example.com",
   role: "member",
+  language: null,
 };
 
 export const LINK = {
@@ -89,6 +91,9 @@ export function createFakeApi(state: Partial<AuthState> = {}) {
         Promise.resolve({ ...ADMIN, email: input.newEmail }),
       ),
       changePassword: vi.fn(() => Promise.resolve({})),
+      updateLanguage: vi.fn((input: { language: "en" | "ru" }) =>
+        Promise.resolve({ ...ADMIN, ...input }),
+      ),
       invitePreview: vi.fn(() => Promise.resolve({})),
       acceptInvite: vi.fn(() => Promise.resolve(MEMBER)),
       resetPreview: vi.fn(() => Promise.resolve({})),

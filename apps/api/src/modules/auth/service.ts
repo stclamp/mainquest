@@ -1,12 +1,15 @@
 import {
   account,
   findActiveLink,
+  getUserSetting,
   hasUsers,
   markLinkUsed,
   session,
+  setUserSetting,
   user,
   verification,
 } from "@mainquest/db";
+import type { Language } from "@mainquest/contracts";
 import type { Db } from "@mainquest/db";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -23,6 +26,7 @@ export interface SessionUser {
   name: string;
   email: string;
   role: "admin" | "member";
+  language: Language | null;
 }
 
 export interface SessionInfo {
@@ -44,18 +48,11 @@ interface Credentials {
 /** What a change to another person can answer besides success. */
 type TargetRefusal = "forbidden" | "not-found";
 
-function toSessionUser(row: {
+interface UserRow {
   id: string;
   name: string;
   email: string;
   role?: string | null | undefined;
-}): SessionUser {
-  return {
-    id: row.id,
-    name: row.name,
-    email: row.email,
-    role: row.role === "admin" ? "admin" : "member",
-  };
 }
 
 /** The library hands cookies back on its own headers, which it never sends anywhere itself. */
@@ -70,6 +67,18 @@ function forwardCookies(from: Headers, to: Headers): void {
  * to the library, so its version is pinned and an upgrade has to pass these tests.
  */
 export function createAuthService({ db, secret, baseUrl }: AuthServiceOptions) {
+  // The language rides along with the user, so the first answer about a session already
+  // carries it and the shell never shows a frame in the wrong one.
+  function toSessionUser(row: UserRow): SessionUser {
+    return {
+      id: row.id,
+      name: row.name,
+      email: row.email,
+      role: row.role === "admin" ? "admin" : "member",
+      language: getUserSetting(db, row.id).language,
+    };
+  }
+
   const auth = betterAuth({
     baseURL: baseUrl,
     secret,
@@ -275,6 +284,14 @@ export function createAuthService({ db, secret, baseUrl }: AuthServiceOptions) {
     async updateName(userId: string, name: string): Promise<SessionUser> {
       const context = await auth.$context;
       return toSessionUser(await context.internalAdapter.updateUser(userId, { name }));
+    },
+
+    async updateLanguage(userId: string, language: Language): Promise<SessionUser> {
+      setUserSetting(db, userId, { language });
+      const context = await auth.$context;
+      const row = await context.internalAdapter.findUserById(userId);
+      if (!row) throw new Error("A signed-in user has no account row.");
+      return toSessionUser(row);
     },
 
     async changeEmail(

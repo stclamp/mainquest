@@ -190,6 +190,8 @@ export const userSetting = sqliteTable("user_setting", {
     .default("feed"),
   // IANA name, as the browser reports it. Empty until it has, and the server's own zone counts.
   timeZone: text("time_zone"),
+  // Empty until the person picks one, and the browser's language counts.
+  language: text("language", { enum: ["en", "ru"] }),
 });
 
 // Background work that has to survive a restart. Each type validates its own payload.

@@ -22,6 +22,7 @@ describe("security headers", () => {
   beforeAll(() => {
     webDir = mkdtempSync(path.join(tmpdir(), "mainquest-web-"));
     writeFileSync(path.join(webDir, "index.html"), "<!doctype html><title>page</title>");
+    writeFileSync(path.join(webDir, "manifest.webmanifest"), '{"name":"MainQuest"}');
     server = createTestServer({ webDir });
   });
 
@@ -40,9 +41,17 @@ describe("security headers", () => {
     expect(policy.get("style-src")).toBe("'self'");
     expect(policy.get("img-src")).toBe("'self'");
     expect(policy.get("connect-src")).toBe("'self'");
+    expect(policy.get("manifest-src")).toBe("'self'");
     expect(policy.get("frame-ancestors")).toBe("'none'");
     expect(policy.get("base-uri")).toBe("'none'");
     expect(response.headers.get("Content-Security-Policy")).not.toContain("unsafe");
+  });
+
+  it("hands out the manifest that lets a phone install the app", async () => {
+    const response = await server.request("/manifest.webmanifest");
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toContain("application/manifest+json");
   });
 
   it("covers a screen's address, API answers and missing addresses", async () => {

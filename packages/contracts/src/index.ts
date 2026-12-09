@@ -17,8 +17,11 @@ export {
   resetPasswordInput,
   signInInput,
   steamKeyInput,
+  updateLanguageInput,
   updateProfileInput,
 } from "./auth.js";
+export { LANGUAGES, languageSchema } from "./language.js";
+export type { Language } from "./language.js";
 
 export type { KeyProvider, KeyStatus, PsnTokenState } from "./auth.js";
 

@@ -261,6 +261,7 @@ export interface ImportedSettings {
   showNames: boolean;
   diaryView: "feed" | "calendar";
   timeZone: string | null;
+  language: (typeof userSetting.$inferSelect)["language"];
 }
 
 export interface ImportedEntry {

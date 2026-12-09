@@ -42,6 +42,11 @@ export function setSignedOut(queryClient: QueryClient): void {
   setAuthState(queryClient, { setup, user: null });
 }
 
+/** The same person, changed: unlike a sign-in, warnings hidden earlier stay hidden. */
+export function setUser(queryClient: QueryClient, user: SessionUser): void {
+  setAuthState(queryClient, { setup: currentSetup(queryClient), user });
+}
+
 export function setSetupDone(queryClient: QueryClient, user: SessionUser): void {
   setAuthState(queryClient, { setup: "done", user });
 }

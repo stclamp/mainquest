@@ -15,6 +15,8 @@ const CONTENT_SECURITY_POLICY = {
   formAction: ["'self'"],
   frameAncestors: ["'none'"],
   imgSrc: ["'self'"],
+  // Lets the app be installed on a phone; default-src alone would refuse its manifest.
+  manifestSrc: ["'self'"],
   scriptSrc: ["'self'"],
   styleSrc: ["'self'"],
 };

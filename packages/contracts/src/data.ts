@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 import { connectionProviderSchema } from "./connections.js";
+import { languageSchema } from "./language.js";
 import {
   DAY_MINUTES,
   DIARY_TEXT_MAX_LENGTH,
@@ -128,6 +129,8 @@ export const exportFileSchema = z.object({
     showNames: z.boolean(),
     diaryView: diaryViewSchema,
     timeZone: z.string().max(100).nullable(),
+    // Files from before the choice existed leave it to the browser, as it was then.
+    language: languageSchema.nullable().default(null),
   }),
   games: z.array(exportGame),
   library: z.array(exportEntry),

@@ -8,7 +8,7 @@ import { createApiClient } from "./api.js";
 import { ADMIN, createFakeApi, LINK, MEMBER } from "./auth/fake-api.js";
 import { safeNext } from "./auth/redirect.js";
 import { setSignedOut } from "./auth/session.js";
-import { setLanguage } from "./i18n.js";
+import { setLanguage, startingLanguage } from "./i18n.js";
 import { ru } from "./locales/ru.js";
 import { createAppRouter } from "./router.js";
 
@@ -676,6 +676,116 @@ describe("settings", () => {
     await user.click(screen.getByRole("button", { name: "Sign out on other devices" }));
 
     expect(await screen.findByText(text)).toBeTruthy();
+  });
+});
+
+describe("the interface language", () => {
+  const languageList = () => screen.getByRole("combobox", { name: "Language" });
+  const browserSays = (language: string) => {
+    vi.spyOn(navigator, "language", "get").mockReturnValue(language);
+  };
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("switches at once and is kept with the account", async () => {
+    const api = createFakeApi({ user: ADMIN });
+    const { user } = await open("/settings/profile", api);
+    expect((languageList() as HTMLSelectElement).value).toBe("en");
+
+    await user.selectOptions(languageList(), "ru");
+
+    expect(await screen.findByRole("heading", { name: ru.settings.profile })).toBeTruthy();
+    expect(document.documentElement.lang).toBe("ru");
+    expect(api.auth.updateLanguage).toHaveBeenCalledWith({ language: "ru" });
+    // The sign-in screen after a reload asks this, with no account to go by.
+    await waitFor(() => {
+      expect(startingLanguage()).toBe("ru");
+    });
+  });
+
+  it("opens in the account's language whatever the browser says", async () => {
+    browserSays("de-DE");
+
+    await open("/", createFakeApi({ user: { ...ADMIN, language: "ru" } }));
+
+    expect(document.documentElement.lang).toBe("ru");
+    expect(screen.getByRole("heading", { name: ru.nav.myGames })).toBeTruthy();
+  });
+
+  it("follows the browser until the person picks one", async () => {
+    browserSays("ru-RU");
+    // Left behind by someone else who signed in on this browser.
+    localStorage.setItem("mainquest.language", "en");
+
+    await open("/settings/profile", createFakeApi({ user: ADMIN }));
+
+    expect(document.documentElement.lang).toBe("ru");
+    const list = screen.getByRole("combobox", { name: ru.settings.language });
+    expect((list as HTMLSelectElement).value).toBe("ru");
+    expect(startingLanguage()).toBe("ru");
+  });
+
+  it("falls back to English for a browser in a language it has no strings for", async () => {
+    browserSays("de-DE");
+    // As the page starts when someone else left Russian in this browser.
+    localStorage.setItem("mainquest.language", "ru");
+    await setLanguage(startingLanguage());
+
+    await open("/settings/profile", createFakeApi({ user: ADMIN }));
+
+    expect(document.documentElement.lang).toBe("en");
+    expect((languageList() as HTMLSelectElement).value).toBe("en");
+  });
+
+  it("stays on the sign-in screen after signing out", async () => {
+    browserSays("en-US");
+    const api = createFakeApi({ user: { ...ADMIN, language: "ru" } });
+    const { user } = await open("/", api);
+
+    await user.click(
+      within(screen.getByRole("banner")).getByRole("button", { name: ru.nav.account }),
+    );
+    await user.click(screen.getByRole("button", { name: ru.nav.signOut }));
+
+    expect(await screen.findByLabelText(ru.form.emailLabel)).toBeTruthy();
+    expect(document.documentElement.lang).toBe("ru");
+  });
+
+  it("goes back to what the server last saved when a quick second choice is refused", async () => {
+    const api = createFakeApi({ user: ADMIN });
+    const first = Promise.withResolvers<typeof ADMIN>();
+    const second = Promise.withResolvers<typeof ADMIN>();
+    api.auth.updateLanguage.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const { user } = await open("/settings/profile", api);
+
+    await user.selectOptions(languageList(), "ru");
+    await user.selectOptions(screen.getByRole("combobox", { name: ru.settings.language }), "en");
+    await act(async () => {
+      first.resolve({ ...ADMIN, language: "ru" });
+      await Promise.resolve();
+    });
+    await act(async () => {
+      second.reject(new Error("boom"));
+      await Promise.resolve();
+    });
+
+    expect(await screen.findByText(ru.settings.languageFailed)).toBeTruthy();
+    expect(document.documentElement.lang).toBe("ru");
+  });
+
+  it("goes back to the language before when the server refuses", async () => {
+    const api = createFakeApi({ user: ADMIN });
+    api.auth.updateLanguage.mockRejectedValue(new Error("boom"));
+    const { user } = await open("/settings/profile", api);
+
+    await user.selectOptions(languageList(), "ru");
+
+    expect(await screen.findByText("Couldn't save the language.")).toBeTruthy();
+    expect(document.documentElement.lang).toBe("en");
+    expect((languageList() as HTMLSelectElement).value).toBe("en");
+    expect(startingLanguage()).toBe("en");
   });
 });
 

@@ -18,7 +18,10 @@ window.matchMedia = vi.fn().mockReturnValue({
   removeEventListener: vi.fn(),
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
 
 // Not in jsdom, and nothing here changes size anyway.
 globalThis.ResizeObserver = class {

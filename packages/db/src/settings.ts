@@ -28,6 +28,7 @@ const DEFAULT_USER_SETTING: UserSetting = {
   showNames: false,
   diaryView: "feed",
   timeZone: null,
+  language: null,
 };
 
 export function getUserSetting(db: Db, userId: string): UserSetting {
@@ -37,6 +38,7 @@ export function getUserSetting(db: Db, userId: string): UserSetting {
       showNames: userSetting.showNames,
       diaryView: userSetting.diaryView,
       timeZone: userSetting.timeZone,
+      language: userSetting.language,
     })
     .from(userSetting)
     .where(eq(userSetting.userId, userId))
