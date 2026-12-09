@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 import { adminJobsContract } from "./jobs.js";
+import { adminBackupsContract } from "./data.js";
 
 export const nameSchema = z.string().trim().min(1).max(50);
 export const emailSchema = z.string().trim().toLowerCase().max(254).check(z.email());
@@ -195,4 +196,5 @@ export const adminContract = {
     .errors({ KEY_IN_ENVIRONMENT: { status: 409 } }),
   finishSetup: oc.route({ method: "POST", path: "/admin/finish-setup" }).output(empty),
   jobs: adminJobsContract,
+  backups: adminBackupsContract,
 };

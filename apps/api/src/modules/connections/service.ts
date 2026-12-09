@@ -778,6 +778,24 @@ export function createConnections({
       }
     },
 
+    /**
+     * Connections brought over from another server: each syncs at once, like a new one, or
+     * waits for the admin's key the way any connection without one does.
+     */
+    resumeImported(userId: string, ids: string[]): void {
+      for (const id of ids) {
+        const row = findConnection(db, userId, id);
+        if (!row || row.status === "disconnected") continue;
+        if (!isAvailable(row.provider)) {
+          updateConnection(db, userId, id, { status: "no_key", statusDetail: null });
+        } else if (row.provider === "psn" && isPsnRefused()) {
+          updateConnection(db, userId, id, { status: "key_expired", statusDetail: null });
+        } else {
+          queueFirstSync(userId, id);
+        }
+      }
+    },
+
     /** Whether Sony takes this NPSSO token, for the admin who just typed it. */
     checkPsnToken: (npsso: string) => psn.checkToken(npsso),
 

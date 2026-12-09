@@ -115,6 +115,15 @@ export function createFakeApi(state: Partial<AuthState> = {}) {
         summary: vi.fn(() => Promise.resolve({ queued: 0, running: 0, failed: [] as unknown[] })),
         retry: vi.fn(() => Promise.resolve({})),
       },
+      backups: {
+        list: vi.fn(() =>
+          Promise.resolve({ backups: [] as unknown[], running: false, failed: null }),
+        ),
+        create: vi.fn(() => Promise.resolve({})),
+      },
+    },
+    data: {
+      importStatus: vi.fn(() => Promise.resolve<{ import: unknown }>({ import: null })),
     },
     catalog: {
       search: vi.fn(() => Promise.resolve({ games: [], state: "ok" })),
@@ -174,9 +183,16 @@ export function createFakeApi(state: Partial<AuthState> = {}) {
     },
   } as unknown as ApiClient & {
     auth: { [K in keyof ApiClient["auth"]]: Mock<() => Promise<unknown>> };
-    admin: Record<Exclude<keyof ApiClient["admin"], "jobs">, Mock<() => Promise<unknown>>> & {
+    admin: Record<
+      Exclude<keyof ApiClient["admin"], "jobs" | "backups">,
+      Mock<() => Promise<unknown>>
+    > & {
       jobs: { [K in keyof ApiClient["admin"]["jobs"]]: Mock<(input?: never) => Promise<unknown>> };
+      backups: {
+        [K in keyof ApiClient["admin"]["backups"]]: Mock<(input?: never) => Promise<unknown>>;
+      };
     };
+    data: { [K in keyof ApiClient["data"]]: Mock<(input?: never) => Promise<unknown>> };
     catalog: { [K in keyof ApiClient["catalog"]]: Mock<() => Promise<unknown>> };
     connections: {
       [K in keyof ApiClient["connections"]]: Mock<(input?: never) => Promise<unknown>>;

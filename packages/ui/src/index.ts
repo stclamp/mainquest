@@ -72,9 +72,11 @@ export type { CalendarCellProps, StripBar, TrophyTip } from "./DiaryDays.js";
 export { Skeleton } from "./Rows.js";
 export {
   JobRow,
+  NameList,
   PersonRow,
   SettingRow,
   SettingRowNote,
+  SettingRowText,
   SettingRows,
   SettingsGroup,
   SettingsHead,

@@ -18,6 +18,7 @@ import type { ApiClient } from "./api.js";
 import { normalizePath, safeNext } from "./auth/redirect.js";
 import { authStateOptions } from "./auth/session.js";
 import { spotlightOptions, viewOptions } from "./library/queries.js";
+import { Backups } from "./admin/Backups.js";
 import { Jobs } from "./admin/Jobs.js";
 import { ApiKeys } from "./admin/ApiKeys.js";
 import { People } from "./admin/People.js";
@@ -38,6 +39,7 @@ import { Setup } from "./screens/Setup.js";
 import { Stats } from "./screens/Stats.js";
 import { StatsYear } from "./screens/StatsYear.js";
 import { Unmatched } from "./screens/Unmatched.js";
+import { DataSettings } from "./settings/Data.js";
 import { Devices } from "./settings/Devices.js";
 import { Profile } from "./settings/Profile.js";
 import { AppShell } from "./shell/AppShell.js";
@@ -250,6 +252,12 @@ const devicesRoute = createRoute({
   component: Devices,
 });
 
+const dataRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "data",
+  component: DataSettings,
+});
+
 const peopleRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "people",
@@ -266,6 +274,12 @@ const jobsRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "jobs",
   component: Jobs,
+});
+
+const backupsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "backups",
+  component: Backups,
 });
 
 const statsRoute = createRoute({
@@ -310,9 +324,11 @@ const routeTree = rootRoute.addChildren([
     settingsIndexRoute,
     profileRoute,
     devicesRoute,
+    dataRoute,
     peopleRoute,
     keysRoute,
     jobsRoute,
+    backupsRoute,
   ]),
   adminRoute,
   diaryRoute,

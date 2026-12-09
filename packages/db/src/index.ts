@@ -26,6 +26,7 @@ export {
   authLink,
   connection,
   CONNECTION_STATUSES,
+  dataImport,
   diaryEntry,
   game,
   gameExternalId,
@@ -86,6 +87,7 @@ export {
   deleteFinishedJobs,
   extendJobLease,
   failJob,
+  findLatestJob,
   insertJob,
   listFailedJobs,
   releaseExpiredJobs,
@@ -146,9 +148,43 @@ export type {
 } from "./connections.js";
 export { findUserIdByEmail, hasUsers, listUsers } from "./users.js";
 export type { MigrateOptions } from "./migrate.js";
+export { backupDatabase, listBackups } from "./backup.js";
+export type { BackupFile, BackupKind } from "./backup.js";
+export {
+  findAccount,
+  findDataImport,
+  findLatestDataImport,
+  insertDataImport,
+  isLibraryEmpty,
+  listEntriesDiary,
+  listEntriesPlaythroughs,
+  listExportConnections,
+  listExportGames,
+  listItemNames,
+  pageExportActivity,
+  pageExportChanges,
+  pageExportEntries,
+  pageExportItems,
+  pageExportSnapshots,
+  updateDataImport,
+  writeImportedData,
+} from "./data.js";
+export type {
+  DataImportRow,
+  ImportedActivity,
+  ImportedConnection,
+  ImportedData,
+  ImportedEntry,
+  ImportedSettings,
+} from "./data.js";
 
 const DATABASE_FILE = "mainquest.db";
 const BACKUP_DIR = "backups";
+
+/** Where copies of the database are kept: by hand, by the command and before migrations. */
+export function backupDirOf(dataDir: string): string {
+  return path.join(dataDir, BACKUP_DIR);
+}
 
 /**
  * Opens the database of a running server from a second process. Skips migrations:

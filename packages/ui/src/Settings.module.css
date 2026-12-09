@@ -124,6 +124,30 @@
   font-size: var(--font-18);
 }
 
+.rowText {
+  display: block;
+  color: var(--text-2);
+  font-size: var(--font-15);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.nameList {
+  max-height: min(50vh, 360px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.nameItem {
+  overflow: hidden;
+  padding: var(--space-8) 0;
+  border-bottom: 1px solid var(--border);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

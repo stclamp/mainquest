@@ -89,6 +89,36 @@ that user. To skip this, create the folder yourself and start with `user: "1000:
 Pending database migrations run at startup, after a copy of the database is saved to `backups/` in
 the data folder.
 
+## Backups
+
+A copy of the database can be made while the server runs, so nothing has to stop:
+
+```sh
+docker exec -u node <container> node dist/cli.mjs backup
+```
+
+The command prints the path of the copy, in `backups/` of the data folder. An admin can also make one
+under Settings → Backups and download any copy there. The newest 7 copies made by hand or by the
+command are kept; the copies made before migrations are left alone. To make copies on a schedule, run
+the command from the host's cron.
+
+The copy holds the database only. Covers and other pictures come back from their sources by
+themselves.
+
+To restore a copy:
+
+1. Stop the container: `docker compose stop app`.
+2. In the data folder, replace `mainquest.db` with the copy and delete `mainquest.db-wal` and
+   `mainquest.db-shm` if they are there.
+3. Start the container: `docker compose start app`.
+
+## Moving to another server
+
+Each person can download everything of theirs under Settings → Data, as a JSON file, and import it on
+another MainQuest server into an empty collection. The file holds games by their IGDB ID, so the new
+server needs IGDB keys before the import. Passwords, sessions and keys are never in it. The same
+section also offers the data as CSV tables for a spreadsheet; those can't be imported.
+
 ## Health check
 
 `GET /healthz` answers `200` once the server is up, and the image's `HEALTHCHECK` uses it.

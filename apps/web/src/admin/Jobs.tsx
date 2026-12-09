@@ -32,6 +32,8 @@ const JOB_NAMES = {
   "library.match": "jobs.match",
   "library.covers": "jobs.covers",
   "maintenance.cleanup": "jobs.cleanup",
+  "maintenance.backup": "jobs.backup",
+  "data.import": "jobs.import",
 } as const;
 
 function jobsQuery(api: ApiClient) {

@@ -1,6 +1,7 @@
 import { adminContract, authContract } from "./auth.js";
 import { catalogContract } from "./catalog.js";
 import { connectionsContract } from "./connections.js";
+import { dataContract } from "./data.js";
 import { diaryContract, playthroughContract } from "./diary.js";
 import { libraryContract } from "./library.js";
 import { statsContract } from "./stats.js";
@@ -110,6 +111,29 @@ export {
 } from "./stats.js";
 export type { StatsBlock, StatsOverview, StatsYear, StatsYearBlock } from "./stats.js";
 
+export {
+  BACKUPS_KEPT,
+  EXPORT_FORMAT,
+  EXPORT_VERSION,
+  exportFileSchema,
+  IMPORT_MAX_BYTES,
+  importRefusalSchema,
+} from "./data.js";
+export type {
+  BackupItem,
+  BackupKind,
+  ExportActivity,
+  ExportChange,
+  ExportConnection,
+  ExportEntry,
+  ExportFile,
+  ExportGame,
+  ExportItem,
+  ExportSnapshot,
+  ImportRefusal,
+  ImportStatus,
+} from "./data.js";
+
 export { FAILED_JOBS_LIMIT, jobPayloads, jobTypeSchema } from "./jobs.js";
 export type { FailedJobItem, JobPayload, JobType } from "./jobs.js";
 
@@ -118,6 +142,7 @@ export const contract = {
   auth: authContract,
   catalog: catalogContract,
   connections: connectionsContract,
+  data: dataContract,
   diary: diaryContract,
   library: libraryContract,
   playthrough: playthroughContract,
