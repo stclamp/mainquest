@@ -11,7 +11,8 @@ const EXTERNAL_GAMES_URL = "https://api.igdb.com/v4/external_games";
 export const EXTERNAL_SOURCES = { steam: 1, psn: 36 } as const;
 export type ExternalSource = keyof typeof EXTERNAL_SOURCES;
 // The most IGDB answers with at once.
-const MAX_LIMIT = 500;
+/** The most rows IGDB returns for one query. */
+export const MAX_LIMIT = 500;
 // Background work has no one waiting on a screen, so it can wait out a slow answer.
 const JOB_TIMEOUT_MS = 30_000;
 // Enough to tell whether one title is shared by several games.
@@ -338,6 +339,25 @@ export function createIgdbClient(fetch: Fetch, timeoutMs = SEARCH_TIMEOUT_MS, wa
           if (uid !== undefined && target && !found.has(uid)) found.set(uid, target);
         }
         return found;
+      });
+    },
+
+    /** The games of these IGDB IDs, by ID. An ID IGDB no longer knows is left out. */
+    async findByIds(
+      keys: IgdbKeys,
+      ids: string[],
+      outer?: AbortSignal,
+    ): Promise<Map<string, IgdbGame>> {
+      // A number goes into the query as it is, so nothing else may.
+      const numbers = ids.filter((id) => /^\d+$/u.test(id)).slice(0, MAX_LIMIT);
+      if (numbers.length === 0) return new Map<string, IgdbGame>();
+      return guarded(JOB_TIMEOUT_MS, outer, async (signal) => {
+        const games = await query(
+          keys,
+          `fields ${FIELDS}; where id = (${idList(numbers)}); limit ${String(MAX_LIMIT)};`,
+          signal,
+        );
+        return new Map(games.map((game) => [game.igdbId, game]));
       });
     },
 

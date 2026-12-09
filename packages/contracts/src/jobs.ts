@@ -21,6 +21,8 @@ export const jobPayloads = {
     setId: z.string(),
   }),
   "maintenance.cleanup": z.object({}),
+  "maintenance.backup": z.object({}),
+  "data.import": z.object({ userId: z.string(), importId: z.string() }),
 };
 
 export type JobType = keyof typeof jobPayloads;

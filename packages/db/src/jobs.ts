@@ -210,3 +210,14 @@ export function deleteFinishedJobs(db: Db, doneBefore: Date, failedBefore: Date)
     )
     .run().changes;
 }
+
+/** The newest job of a kind, whatever its state: for work the admin asked for and watches. */
+export function findLatestJob(db: Db, type: string): JobRow | undefined {
+  return db
+    .select()
+    .from(job)
+    .where(eq(job.type, type))
+    .orderBy(desc(job.createdAt), desc(job.id))
+    .limit(1)
+    .get();
+}

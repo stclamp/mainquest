@@ -188,3 +188,21 @@ export function JobRow({ name, when, error, moreLabel, lessLabel, action, messag
     </li>
   );
 }
+
+/** Secondary words in a row's value: what an action does, or how it went. Wraps when long. */
+export function SettingRowText({ children }: { children: ReactNode }) {
+  return <span className={styles.rowText}>{children}</span>;
+}
+
+/** Names in a window, each on one line with the whole name as a tooltip, scrolling when many. */
+export function NameList({ names }: { names: string[] }) {
+  return (
+    <ul className={styles.nameList}>
+      {names.map((name, index) => (
+        <li key={`${String(index)}:${name}`} className={styles.nameItem} title={name}>
+          {name}
+        </li>
+      ))}
+    </ul>
+  );
+}

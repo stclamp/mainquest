@@ -1,18 +1,21 @@
-import { contract, imageIdSchema, imageKindSchema } from "@mainquest/contracts";
+import { contract, IMPORT_MAX_BYTES, imageIdSchema, imageKindSchema } from "@mainquest/contracts";
+import type { ImportRefusal } from "@mainquest/contracts";
 import {
   buildPendingChanges,
+  getUserSetting,
   isBackgroundKnown,
   isCoverKnown,
   isLogoKnown,
   listCoverIds,
 } from "@mainquest/db";
 import type { Db } from "@mainquest/db";
-import { trackChanges } from "@mainquest/domain";
+import { localDate, trackChanges } from "@mainquest/domain";
 import { OpenAPIGenerator } from "@orpc/openapi";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
 import { onError, ORPCError } from "@orpc/server";
 import { ZodToJsonSchemaConverter } from "@orpc/zod/zod4";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import packageJson from "../package.json" with { type: "json" };
 import type { EnvironmentKeys } from "./config.js";
 import { createKeyStore } from "./modules/admin/keys.js";
@@ -29,6 +32,8 @@ import { avatarType } from "./providers/avatars.js";
 import { createImportRecords } from "./modules/connections/imports.js";
 import { connectionsRouter } from "./modules/connections/router.js";
 import { createConnections, NIGHTLY_SYNC_TIME } from "./modules/connections/service.js";
+import { createData } from "./modules/data/index.js";
+import { dataRouter } from "./modules/data/router.js";
 import { createJobs } from "./modules/jobs/index.js";
 import type { Jobs } from "./modules/jobs/index.js";
 import { diaryRouter, playthroughRouter } from "./modules/diary/router.js";
@@ -49,11 +54,43 @@ const API_PREFIX = "/api";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
+// Room for the multipart wrapping around the largest file the import takes.
+const UPLOAD_MAX_BYTES = IMPORT_MAX_BYTES + 1024 * 1024;
+
+const REFUSAL_STATUS: Record<ImportRefusal, 400 | 409 | 413> = {
+  import_running: 409,
+  library_not_empty: 409,
+  catalog_unconfigured: 409,
+  invalid_file: 400,
+  newer_version: 400,
+  too_large: 413,
+};
+
+/** A body that is written while the browser downloads it, with nothing held in memory. */
+function streamOf(pieces: AsyncIterable<string | Uint8Array>): ReadableStream<Uint8Array> {
+  const encoder = new TextEncoder();
+  const iterator: AsyncIterator<string | Uint8Array, unknown> = pieces[Symbol.asyncIterator]();
+  return new ReadableStream({
+    async pull(controller) {
+      const next = await iterator.next();
+      if (next.done === true) controller.close();
+      else
+        controller.enqueue(
+          typeof next.value === "string" ? encoder.encode(next.value) : next.value,
+        );
+    },
+    async cancel() {
+      await iterator.return?.();
+    },
+  });
+}
+
 const router = {
   admin: adminRouter,
   auth: authRouter,
   catalog: catalogRouter,
   connections: connectionsRouter,
+  data: dataRouter,
   diary: diaryRouter,
   library: libraryRouter,
   stats: statsRouter,
@@ -175,6 +212,11 @@ export function createServer({
     return Promise.resolve();
   });
   jobs.daily("library.syncAll", {}, NIGHTLY_SYNC_TIME);
+  const clock = now ?? (() => new Date());
+  const data = createData({ db, dataDir, catalog, connections, jobs, now: clock });
+  const zone = serverTimeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const exportName = (userId: string, extension: string) =>
+    `mainquest-export-${localDate(clock(), getUserSetting(db, userId).timeZone ?? zone)}.${extension}`;
   const allowedOrigin = new URL(appUrl).origin;
 
   app.use("*", securityHeaders(appUrl));
@@ -247,6 +289,75 @@ export function createServer({
     return new Response(new Uint8Array(bytes), { headers: responseHeaders });
   });
 
+  // Files rather than JSON answers, so outside oRPC like the pictures. Always the asker's own.
+  app.get(`${API_PREFIX}/data/export.json`, async (c) => {
+    const responseHeaders = new Headers();
+    const session = await auth.getSession(c.req.raw.headers, responseHeaders);
+    if (!session) return c.json({ code: "UNAUTHORIZED", status: 401 }, 401);
+    const pieces = data.exporter.json(session.user.id);
+    if (!pieces) return c.notFound();
+    responseHeaders.set("content-type", "application/json; charset=utf-8");
+    responseHeaders.set(
+      "content-disposition",
+      `attachment; filename="${exportName(session.user.id, "json")}"`,
+    );
+    responseHeaders.set("cache-control", "no-store");
+    return new Response(streamOf(pieces), { headers: responseHeaders });
+  });
+
+  app.get(`${API_PREFIX}/data/export.zip`, async (c) => {
+    const responseHeaders = new Headers();
+    const session = await auth.getSession(c.req.raw.headers, responseHeaders);
+    if (!session) return c.json({ code: "UNAUTHORIZED", status: 401 }, 401);
+    const pieces = data.exporter.csv(session.user.id);
+    if (!pieces) return c.notFound();
+    responseHeaders.set("content-type", "application/zip");
+    responseHeaders.set(
+      "content-disposition",
+      `attachment; filename="${exportName(session.user.id, "zip")}"`,
+    );
+    responseHeaders.set("cache-control", "no-store");
+    return new Response(streamOf(pieces), { headers: responseHeaders });
+  });
+
+  app.post(
+    `${API_PREFIX}/data/import`,
+    bodyLimit({
+      maxSize: UPLOAD_MAX_BYTES,
+      onError: (c) => c.json({ code: "too_large" }, 413),
+    }),
+    async (c) => {
+      const responseHeaders = new Headers();
+      const session = await auth.getSession(c.req.raw.headers, responseHeaders);
+      if (!session) return c.json({ code: "UNAUTHORIZED", status: 401 }, 401);
+      let file: unknown;
+      try {
+        file = (await c.req.parseBody()).file;
+      } catch {
+        file = undefined;
+      }
+      if (!(file instanceof File)) return c.json({ code: "invalid_file" }, 400);
+      const result = data.importer.start(session.user.id, await file.text(), file.size);
+      if (typeof result === "string") return c.json({ code: result }, REFUSAL_STATUS[result]);
+      return c.json({ import: result }, 202);
+    },
+  );
+
+  // The whole database, so the admin's only; the name must be one of the copies.
+  app.get(`${API_PREFIX}/admin/backups/:name`, async (c) => {
+    const responseHeaders = new Headers();
+    const session = await auth.getSession(c.req.raw.headers, responseHeaders);
+    // Not 401 or 403: to anyone but the admin there is nothing here.
+    if (session?.user.role !== "admin") return c.notFound();
+    const file = data.backups.open(c.req.param("name"));
+    if (!file) return c.notFound();
+    responseHeaders.set("content-type", "application/vnd.sqlite3");
+    responseHeaders.set("content-length", String(file.bytes));
+    responseHeaders.set("content-disposition", `attachment; filename="${c.req.param("name")}"`);
+    responseHeaders.set("cache-control", "no-store");
+    return new Response(file.stream, { headers: responseHeaders });
+  });
+
   app.all(`${API_PREFIX}/*`, async (c) => {
     const responseHeaders = new Headers();
     const { matched, response } = await handler.handle(c.req.raw, {
@@ -258,13 +369,14 @@ export function createServer({
         keys,
         catalog,
         connections,
+        data,
         library,
         diary,
         stats,
         jobs,
         appUrl,
         fetch,
-        now: now ?? (() => new Date()),
+        now: clock,
         requestHeaders: c.req.raw.headers,
         responseHeaders,
       },

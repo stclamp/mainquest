@@ -179,6 +179,24 @@ export function createCatalog({ db, keys, fetch, igdbPace }: CatalogOptions) {
     },
 
     /**
+     * The games of these IGDB IDs, kept on the server: those it knows already and those IGDB
+     * still has, by IGDB ID. Throws `IgdbError` when IGDB can't be reached.
+     */
+    async loadIgdbIds(ids: string[], signal?: AbortSignal): Promise<Map<string, string>> {
+      const loaded = findGamesByExternalIds(db, "igdb", ids);
+      const igdbKeys = keys.igdb();
+      const unknown = ids.filter((id) => !loaded.has(id));
+      if (igdbKeys === undefined || unknown.length === 0) return loaded;
+      const found = [...(await igdb.findByIds(igdbKeys, unknown, signal)).values()];
+      const gameIds = saveIgdbGames(db, found.map(toRow), new Date());
+      found.forEach((game, index) => {
+        const gameId = gameIds[index];
+        if (gameId !== undefined) loaded.set(game.igdbId, gameId);
+      });
+      return loaded;
+    },
+
+    /**
      * The one game in the catalog with exactly this title. A guess would file the wrong game
      * without anyone noticing, so two games of that name or a near miss give nothing.
      */

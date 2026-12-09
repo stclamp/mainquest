@@ -52,12 +52,16 @@ export function Settings() {
           <SettingsGroup title={t("settings.groupAccount")}>
             <SettingsRouterLink to="/settings/profile">{t("settings.profile")}</SettingsRouterLink>
             <SettingsRouterLink to="/settings/devices">{t("settings.devices")}</SettingsRouterLink>
+            <SettingsRouterLink to="/settings/data">{t("settings.data")}</SettingsRouterLink>
           </SettingsGroup>
           {role === "admin" ? (
             <SettingsGroup title={t("settings.groupServer")}>
               <SettingsRouterLink to="/settings/people">{t("settings.people")}</SettingsRouterLink>
               <SettingsRouterLink to="/settings/keys">{t("settings.keys")}</SettingsRouterLink>
               <SettingsRouterLink to="/settings/jobs">{t("settings.jobs")}</SettingsRouterLink>
+              <SettingsRouterLink to="/settings/backups">
+                {t("settings.backups")}
+              </SettingsRouterLink>
             </SettingsGroup>
           ) : null}
         </>

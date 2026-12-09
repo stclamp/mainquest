@@ -536,3 +536,28 @@ export const activity = sqliteTable(
     index("activity_entry_idx").on(table.entryId),
   ],
 );
+
+// A person's move from another server: where the latest one stands, for the settings screen.
+export const dataImport = sqliteTable(
+  "data_import",
+  {
+    id: text().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    status: text({ enum: ["running", "done", "failed"] }).notNull(),
+    // Games of the file, and those already found in the catalog.
+    total: integer().notNull(),
+    done: integer().notNull().default(0),
+    imported: integer().notNull().default(0),
+    // Names of the games IGDB no longer knows, which stayed behind.
+    missing: text({ mode: "json" })
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'`),
+    error: text(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [index("data_import_user_created_idx").on(table.userId, table.createdAt)],
+);
