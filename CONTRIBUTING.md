@@ -51,6 +51,9 @@ pnpm test
 ## Pull requests
 
 - One change per pull request, on a branch from `main`.
+- The pull request is squashed into one commit named after its title, and the title becomes a line
+  in the release notes. Start it with `feat:`, `fix:` or `chore:` and describe the change as someone
+  who uses the app would see it: `fix: keep the diary order after a sync`.
 - Code, comments and commit messages in English. A comment explains why the code is the way it is,
   not what it does.
 - New behaviour comes with tests.
