@@ -216,6 +216,7 @@ async function fill(server: TestServer, cookie: string) {
     body: { libraryView: "list", showNames: true, diaryView: "calendar" },
     cookie,
   });
+  await server.request("/api/auth/language", { body: { language: "ru" }, cookie });
   return { hades, celeste };
 }
 
@@ -250,6 +251,11 @@ async function screens(server: TestServer, cookie: string) {
     year: await read("/api/stats/year?year=2026&language=en"),
     stats: await read("/api/stats?language=en"),
     view: await read("/api/library/view"),
+    language: (
+      await json<{ user: { language: string | null } }>(
+        server.request("/api/auth/state", { cookie }),
+      )
+    ).user.language,
   };
 }
 
@@ -547,6 +553,11 @@ describe("export and import", () => {
     const row = server.db.select().from(connection).get();
     expect(row).toMatchObject({ provider: "psn", status: "no_key" });
     expect(server.db.select().from(playtimeSnapshot).all()).toHaveLength(1);
+    // A file from before the language was kept leaves it to the browser.
+    const state = await json<{ user: { language: string | null } }>(
+      server.request("/api/auth/state", { cookie }),
+    );
+    expect(state.user.language).toBeNull();
   });
 
   it(

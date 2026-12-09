@@ -80,6 +80,10 @@ export const authRouter = {
     context.auth.updateName(context.session.user.id, input.name),
   ),
 
+  updateLanguage: signedIn.auth.updateLanguage.handler(({ context, input }) =>
+    context.auth.updateLanguage(context.session.user.id, input.language),
+  ),
+
   changeEmail: signedIn.auth.changeEmail.handler(async ({ context, input, errors }) => {
     const userId = context.session.user.id;
     const waitSeconds = context.limits.currentPassword.begin(userId);

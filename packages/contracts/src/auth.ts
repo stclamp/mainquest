@@ -2,6 +2,7 @@ import { oc } from "@orpc/contract";
 import { z } from "zod";
 import { adminJobsContract } from "./jobs.js";
 import { adminBackupsContract } from "./data.js";
+import { languageSchema } from "./language.js";
 
 export const nameSchema = z.string().trim().min(1).max(50);
 export const emailSchema = z.string().trim().toLowerCase().max(254).check(z.email());
@@ -14,6 +15,8 @@ const sessionUser = z.object({
   name: z.string(),
   email: z.string(),
   role: z.enum(["admin", "member"]),
+  /** Null until the person picks one, and the browser's language stands in. */
+  language: languageSchema.nullable(),
 });
 
 export const signInInput = z.object({ email: emailSchema, password: currentPasswordSchema });
@@ -23,6 +26,7 @@ export const createFirstAdminInput = z.object({
   password: passwordSchema,
 });
 export const updateProfileInput = z.object({ name: nameSchema });
+export const updateLanguageInput = z.object({ language: languageSchema });
 export const changeEmailInput = z.object({
   newEmail: emailSchema,
   currentPassword: currentPasswordSchema,
@@ -117,6 +121,10 @@ export const authContract = {
     .route({ method: "POST", path: "/auth/profile" })
     .input(updateProfileInput)
     .output(sessionUser),
+  updateLanguage: oc
+    .route({ method: "POST", path: "/auth/language" })
+    .input(updateLanguageInput)
+    .output(sessionUser),
   changeEmail: oc
     .route({ method: "POST", path: "/auth/email" })
     .input(changeEmailInput)
@@ -136,7 +144,7 @@ export const authContract = {
 export const adminContract = {
   listUsers: oc
     .route({ method: "GET", path: "/admin/users" })
-    .output(z.object({ users: z.array(sessionUser) })),
+    .output(z.object({ users: z.array(sessionUser.omit({ language: true })) })),
   setUserRole: oc
     .route({ method: "POST", path: "/admin/users/role" })
     .input(userTarget.extend({ role }))

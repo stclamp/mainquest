@@ -305,6 +305,54 @@ describe("the profile", () => {
   });
 });
 
+describe("the interface language", () => {
+  const setLanguage = (cookie: string, language: string) =>
+    server.request("/api/auth/language", { cookie, body: { language } });
+
+  it("is unset until the person picks one", async () => {
+    const { response, cookie } = await server.createFirstAdmin();
+
+    expect(await response.json()).toMatchObject({ language: null });
+    expect(await state(cookie)).toMatchObject({ user: { language: null } });
+  });
+
+  it("is kept with the account and comes back on the next sign-in", async () => {
+    const { cookie } = await server.createFirstAdmin();
+
+    const response = await setLanguage(cookie, "ru");
+
+    expect(await response.json()).toMatchObject({ email: server.admin.email, language: "ru" });
+    const { response: signedIn } = await server.signIn(server.admin.email, server.admin.password);
+    expect(await signedIn.json()).toMatchObject({ language: "ru" });
+  });
+
+  it("refuses a language the interface has no strings for", async () => {
+    const { cookie } = await server.createFirstAdmin();
+
+    const response = await setLanguage(cookie, "de");
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: "BAD_REQUEST" });
+    expect(await state(cookie)).toMatchObject({ user: { language: null } });
+  });
+
+  it("belongs to one person", async () => {
+    const { cookie } = await server.createFirstAdmin();
+    const other = await server.createMember(cookie);
+
+    await setLanguage(other.cookie, "ru");
+
+    expect(await state(cookie)).toMatchObject({ user: { language: null } });
+    expect(await state(other.cookie)).toMatchObject({ user: { language: "ru" } });
+  });
+
+  it("needs a session", async () => {
+    const response = await server.request("/api/auth/language", { body: { language: "ru" } });
+
+    expect(response.status).toBe(401);
+  });
+});
+
 describe("changing the password", () => {
   const changePassword = (cookie: string, currentPassword: string, newPassword: string) =>
     server.request("/api/auth/password", { cookie, body: { currentPassword, newPassword } });

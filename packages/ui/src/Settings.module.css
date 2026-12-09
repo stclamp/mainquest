@@ -124,6 +124,42 @@
   font-size: var(--font-18);
 }
 
+.selectBox {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+}
+
+.select {
+  min-width: 160px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0 40px 0 var(--space-12);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-6);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  color-scheme: dark;
+  appearance: none;
+  cursor: pointer;
+}
+
+.select option {
+  background: var(--surface);
+}
+
+.selectArrow {
+  position: absolute;
+  top: 50%;
+  right: var(--space-12);
+  width: 18px;
+  height: 18px;
+  color: var(--text-2);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
 .rowText {
   display: block;
   color: var(--text-2);

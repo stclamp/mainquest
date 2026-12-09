@@ -78,6 +78,7 @@ export {
   SettingRowNote,
   SettingRowText,
   SettingRows,
+  SettingSelect,
   SettingsGroup,
   SettingsHead,
   SettingsLayout,

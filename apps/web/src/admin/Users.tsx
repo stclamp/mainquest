@@ -33,7 +33,7 @@ function usersQuery(api: ApiClient) {
 type View = { name: "menu" } | { name: "link"; url: string } | { name: "delete" };
 
 interface UserActionsProps {
-  person: SessionUser;
+  person: Omit<SessionUser, "language">;
   /** The row goes with the person, taking this button and the place to return focus to. */
   onRemoved: () => void;
 }

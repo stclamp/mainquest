@@ -3,6 +3,7 @@ import type { en } from "./en.js";
 // Built apart from the annotated export because Russian needs plural forms that
 // English lacks, and a type check on the object itself would call them excess.
 const strings = {
+  languageName: "Русский",
   nav: {
     label: "Основное меню",
     myGames: "Мои игры",
@@ -915,6 +916,8 @@ const strings = {
     emailTaken: "Эта почта уже занята.",
     noOtherDevices: "Других устройств нет.",
     devicesSignedOut: "Другие устройства отключены.",
+    language: "Язык",
+    languageFailed: "Не удалось сохранить язык.",
   },
 };
 

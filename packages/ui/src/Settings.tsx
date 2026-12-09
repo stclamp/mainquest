@@ -1,4 +1,4 @@
-import { NavArrowRight } from "iconoir-react";
+import { NavArrowDown, NavArrowRight } from "iconoir-react";
 import { useEffect, useRef, useState } from "react";
 import type { ComponentProps, ReactNode, Ref } from "react";
 import styles from "./Settings.module.css";
@@ -95,6 +95,19 @@ export function SettingRow({ label, value, actions }: SettingRowProps) {
       </span>
       <div className={styles.actions}>{actions}</div>
     </li>
+  );
+}
+
+/**
+ * A choice made right in a row, with no window: it takes effect as soon as it changes.
+ * The row's own label names it, since the list sits where a value would.
+ */
+export function SettingSelect({ label, ...select }: { label: string } & ComponentProps<"select">) {
+  return (
+    <span className={styles.selectBox}>
+      <select {...select} aria-label={label} className={styles.select} />
+      <NavArrowDown aria-hidden="true" className={styles.selectArrow} />
+    </span>
   );
 }
 

@@ -17,6 +17,7 @@ import {
 import type { ApiClient } from "./api.js";
 import { normalizePath, safeNext } from "./auth/redirect.js";
 import { authStateOptions } from "./auth/session.js";
+import { followAccount } from "./i18n.js";
 import { spotlightOptions, viewOptions } from "./library/queries.js";
 import { Backups } from "./admin/Backups.js";
 import { Jobs } from "./admin/Jobs.js";
@@ -75,6 +76,8 @@ const rootRoute = createRootRouteWithContext<RouterContext>()({
   // Runs on every address, known or not, so nothing renders before this is settled.
   beforeLoad: async ({ context, location, search }) => {
     const { setup, user } = await context.queryClient.query(authStateOptions(context.api));
+    // Settled here so the first frame of the app is already in the person's language.
+    if (user) await followAccount(user.language);
     const path = normalizePath(location.pathname);
 
     if (setup === "account") {

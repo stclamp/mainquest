@@ -1,4 +1,10 @@
-import { changeEmailInput, changePasswordInput, updateProfileInput } from "@mainquest/contracts";
+import {
+  changeEmailInput,
+  changePasswordInput,
+  LANGUAGES,
+  updateProfileInput,
+  type Language,
+} from "@mainquest/contracts";
 import {
   Button,
   Dialog,
@@ -8,13 +14,21 @@ import {
   PasswordField,
   SettingRow,
   SettingRows,
+  SettingSelect,
   TextButton,
 } from "@mainquest/ui";
 import { ORPCError } from "@orpc/client";
 import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { setSignedIn, useApi, useUser } from "../auth/session.js";
+import { setSignedIn, setUser, useApi, useUser } from "../auth/session.js";
 import { useForm } from "../auth/useForm.js";
+import {
+  browserLanguage,
+  currentLanguage,
+  followAccount,
+  LANGUAGE_NAMES,
+  setLanguage,
+} from "../i18n.js";
 import { SettingsPage } from "./SettingsPage.js";
 
 const PASSWORD_MASK = "••••••••••••";
@@ -240,6 +254,57 @@ function EditRow({ label, value, form, onOpen }: EditRowProps) {
   );
 }
 
+/**
+ * Switches at once and saves behind it. A refusal puts back the language the account last
+ * confirmed, and only the newest choice gets to do that, so quick changes can't undo each other.
+ */
+function LanguageRow({ onFailed }: { onFailed: (text: string | undefined) => void }) {
+  const { t } = useTranslation();
+  const { api, queryClient } = useApi();
+  const user = useUser();
+  const latest = useRef(0);
+  // What the server last agreed to, which an older choice saved after a newer one was
+  // made can still change: a refusal of the newer one must go back to that.
+  const confirmed = useRef(user.language);
+
+  const choose = async (language: Language) => {
+    const attempt = ++latest.current;
+    onFailed(undefined);
+    await setLanguage(language);
+    try {
+      const saved = await api.auth.updateLanguage({ language });
+      confirmed.current = saved.language;
+      if (attempt !== latest.current) return;
+      setUser(queryClient, saved);
+      await followAccount(saved.language);
+    } catch {
+      if (attempt !== latest.current) return;
+      await setLanguage(confirmed.current ?? browserLanguage());
+      // After the switch back, so it reads in the language the screen is in again.
+      onFailed(t("settings.languageFailed"));
+    }
+  };
+
+  return (
+    <SettingRow
+      label={t("settings.language")}
+      value={
+        <SettingSelect
+          label={t("settings.language")}
+          value={currentLanguage()}
+          onChange={(event) => void choose(event.target.value as Language)}
+        >
+          {LANGUAGES.map((language) => (
+            <option key={language} value={language} lang={language}>
+              {LANGUAGE_NAMES[language]}
+            </option>
+          ))}
+        </SettingSelect>
+      }
+    />
+  );
+}
+
 export function Profile() {
   const { t } = useTranslation();
   const user = useUser();
@@ -294,6 +359,7 @@ export function Profile() {
             />
           )}
         />
+        <LanguageRow onFailed={setMessage} />
       </SettingRows>
       <FormMessage>{message}</FormMessage>
     </SettingsPage>
