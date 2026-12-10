@@ -153,6 +153,8 @@ export interface NewAchievement {
   detailRu: string;
   iconUrl: string | null;
   iconKey: string | null;
+  /** Gamerscore on Xbox; the other services have no points. */
+  points?: number | null;
 }
 
 export interface NewAchievementGroup {
@@ -436,6 +438,7 @@ export function listSetAchievements(
       detailRu: achievement.detailRu,
       iconKey: achievement.iconKey,
       earnedRate: achievement.earnedRate,
+      points: achievement.points,
       earnedAt: achievementEarned.earnedAt,
       earnedRow: achievementEarned.achievementId,
     })

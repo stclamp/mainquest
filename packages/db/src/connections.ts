@@ -3,6 +3,7 @@ import {
   and,
   desc,
   eq,
+  gt,
   gte,
   inArray,
   isNotNull,
@@ -191,6 +192,8 @@ export interface OwnedGame {
   lastPlayedAt: Date | null;
   /** False for a game the service keeps no hours for: there is no history of it to write. */
   hasPlaytime?: boolean;
+  /** The store ID the catalog knows the game by, where it isn't `externalId`. */
+  storeId?: string | null;
 }
 
 /**
@@ -241,7 +244,12 @@ export function saveOwnedGames(
         .values({ ...owned, id: randomUUIDv7(), connectionId, state: "pending" })
         .onConflictDoUpdate({
           target: [importItem.connectionId, importItem.externalId],
-          set: { name: owned.name, minutes: owned.minutes, lastPlayedAt: owned.lastPlayedAt },
+          set: {
+            name: owned.name,
+            minutes: owned.minutes,
+            lastPlayedAt: owned.lastPlayedAt,
+            storeId: owned.storeId ?? null,
+          },
         })
         .run();
       if (!hasPlaytime) continue;
@@ -430,6 +438,7 @@ export function listPendingItems(db: Db, userId: string, connectionId: string, i
       id: importItem.id,
       externalId: importItem.externalId,
       name: importItem.name,
+      storeId: importItem.storeId,
     })
     .from(importItem)
     .innerJoin(connection, eq(connection.id, importItem.connectionId))
@@ -783,6 +792,57 @@ export function saveTrophySummaries(
   });
 }
 
+export interface SummaryCounts {
+  earned: number;
+  total: number;
+  progress: number;
+}
+
+/** What the connection's summaries say now, by set, for a sync that only learns some of it. */
+export function listSummaryCounts(
+  db: Db,
+  userId: string,
+  connectionId: string,
+): Map<string, SummaryCounts> {
+  const rows = db
+    .select({
+      setId: achievementSummary.setId,
+      earned: achievementSummary.earned,
+      total: achievementSummary.total,
+      progress: achievementSummary.progress,
+    })
+    .from(achievementSummary)
+    .innerJoin(connection, eq(connection.id, achievementSummary.connectionId))
+    .where(and(eq(connection.userId, userId), eq(achievementSummary.connectionId, connectionId)))
+    .all();
+  return new Map(rows.map(({ setId, ...counts }) => [setId, counts]));
+}
+
+/**
+ * Writes the counts a loaded list gave: for Xbox only the list itself tells how many
+ * achievements a game has.
+ */
+export function saveSummaryCounts(
+  db: Db,
+  userId: string,
+  connectionId: string,
+  setId: string,
+  counts: SummaryCounts,
+): void {
+  const owned = db
+    .select({ id: connection.id })
+    .from(connection)
+    .where(own(userId, connectionId))
+    .get();
+  if (!owned) return;
+  db.update(achievementSummary)
+    .set(counts)
+    .where(
+      and(eq(achievementSummary.connectionId, connectionId), eq(achievementSummary.setId, setId)),
+    )
+    .run();
+}
+
 /** Which import item each known set of trophies belongs to, by set. */
 export function listTrophySetOwners(db: Db, userId: string, connectionId: string) {
   const rows = db
@@ -856,7 +916,15 @@ export function findGameTrophies(db: Db, userId: string, gameId: string) {
         eq(importItem.externalId, achievementSummary.externalId),
       ),
     )
-    .where(and(ownItems(userId), eq(importItem.gameId, gameId), eq(importItem.state, "matched")))
+    .where(
+      and(
+        ownItems(userId),
+        eq(importItem.gameId, gameId),
+        eq(importItem.state, "matched"),
+        // An Xbox game's total is only known once its list has loaded.
+        gt(achievementSummary.total, 0),
+      ),
+    )
     .orderBy(
       sql`${connection.provider} = 'steam'`,
       achievementSummary.name,

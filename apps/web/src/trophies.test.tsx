@@ -55,6 +55,7 @@ const trophy = (fields: object) => ({
   earned: false,
   earnedAt: null,
   rate: 49.3,
+  points: null,
   ...fields,
 });
 

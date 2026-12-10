@@ -17,6 +17,9 @@ import { NotFound } from "../screens/NotFound.js";
 import { SettingsPage } from "../settings/SettingsPage.js";
 import { IgdbKeyForm, keysQuery, PsnTokenForm, SteamKeyForm } from "./keys.js";
 import { SectionFailed } from "./SectionFailed.js";
+import { XboxSignInEntry } from "./XboxSignIn.js";
+
+const XBOX_SIGN_IN_POLL_MS = 3000;
 
 const STATUS_TEXT = {
   missing: "admin.statusMissing",
@@ -150,7 +153,13 @@ export function ApiKeys() {
   const { t } = useTranslation();
   const { api } = useApi();
   const { role } = useUser();
-  const keys = useQuery({ ...keysQuery(api), enabled: role === "admin" });
+  const keys = useQuery({
+    ...keysQuery(api),
+    enabled: role === "admin",
+    // While a code for Xbox is on screen, the server's wait for the sign-in shows up here.
+    refetchInterval: ({ state }) =>
+      state.data?.xbox.state === "waiting" ? XBOX_SIGN_IN_POLL_MS : false,
+  });
 
   if (role !== "admin") return <NotFound />;
 
@@ -172,6 +181,7 @@ export function ApiKeys() {
             <KeyEntry provider="igdb" status={keys.data.igdb} />
             <KeyEntry provider="steam" status={keys.data.steam} />
             <KeyEntry provider="psn" status={keys.data.psn} token={keys.data.psnToken} />
+            <XboxSignInEntry xbox={keys.data.xbox} />
           </>
         ) : null}
       </SettingRows>

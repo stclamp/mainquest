@@ -82,8 +82,10 @@ const exportItem = z.object({
   lastPlayedAt: moment.nullable(),
   state: z.enum(["pending", "matched", "unmatched", "hidden", "removed"]),
   game: ref.nullable(),
-  matchedBy: z.enum(["steam_id", "psn_id", "title", "user"]).nullable(),
+  matchedBy: z.enum(["steam_id", "psn_id", "xbox_id", "title", "user"]).nullable(),
   hintDismissedAt: moment.nullable(),
+  /** The store ID the catalog knows an Xbox game by; files from before Xbox have none. */
+  storeId: z.string().max(100).nullable().optional(),
 });
 
 const exportSnapshot = z.object({

@@ -179,7 +179,7 @@ export function insertActivity(
     kind: ActivityKind;
     date: string;
     value: string;
-    provider?: "steam" | "psn" | null;
+    provider?: "steam" | "psn" | "xbox" | null;
   },
   now: Date,
 ): void {
@@ -216,7 +216,7 @@ export function replaceDayRating(
 export function addImportedCount(
   db: Db,
   userId: string,
-  provider: "steam" | "psn",
+  provider: "steam" | "psn" | "xbox",
   date: string,
   added: number,
   now: Date,

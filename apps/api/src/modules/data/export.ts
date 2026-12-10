@@ -117,6 +117,7 @@ export function createExporter({ db, now }: ExporterOptions) {
             game: game?.ref ?? null,
             matchedBy: item.matchedBy,
             hintDismissedAt: iso(item.hintDismissedAt),
+            storeId: item.storeId,
           };
         }),
     );

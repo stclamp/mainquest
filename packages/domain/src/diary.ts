@@ -292,7 +292,7 @@ const PSN_PLATFORMS: Record<string, string> = {
 };
 
 export interface PlaySource {
-  provider: "steam" | "psn";
+  provider: "steam" | "psn" | "xbox";
   /** The platform of a trophy set, for PlayStation. */
   platform?: string | undefined;
 }
@@ -305,6 +305,8 @@ export function defaultPlatform(sources: PlaySource[]): string | null {
   const slugs = new Set(
     sources.flatMap(({ provider, platform }) => {
       if (provider === "steam") return ["win"];
+      // One Xbox account covers the consoles and the PC alike, and says nothing of which it was.
+      if (provider === "xbox") return [];
       // A set shared by two consoles names both, as in "PS4,PS5".
       return trophySetPlatforms(platform ?? "").flatMap((name) => {
         const slug = PSN_PLATFORMS[name];

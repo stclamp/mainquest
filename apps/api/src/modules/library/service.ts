@@ -1,4 +1,5 @@
 import type {
+  ConnectionProvider,
   LibraryEntry,
   LibraryItem,
   LibrarySelection,
@@ -253,7 +254,7 @@ export function createLibrary(
     },
 
     /** New games from an import go to the diary as one line, however many there are. */
-    countImported(userId: string, provider: "steam" | "psn", added: number): void {
+    countImported(userId: string, provider: ConnectionProvider, added: number): void {
       if (added > 0) diary.onImported(userId, provider, added);
     },
   };

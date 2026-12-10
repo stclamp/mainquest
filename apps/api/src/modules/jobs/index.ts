@@ -26,5 +26,5 @@ export function createJobs(options: JobQueueOptions & { db: Db }) {
   return jobs;
 }
 
-export { PermanentJobError } from "./queue.js";
+export { DeferJobError, PermanentJobError } from "./queue.js";
 export type { JobContext, JobQueue, Jobs } from "./queue.js";

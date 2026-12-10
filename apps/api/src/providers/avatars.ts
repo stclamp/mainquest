@@ -9,6 +9,9 @@ const STEAM_AVATAR =
 // Sony names its pictures by path, and a new avatar has a new one.
 const PSN_AVATAR =
   /^https?:\/\/static-resource\.np\.community\.playstation\.net\/avatar[\w/.-]*\.(?:png|jpg)$/u;
+// Xbox's picture comes through its image service, by an opaque address that changes with it.
+const XBOX_AVATAR =
+  /^https:\/\/images-eds-ssl\.xboxlive\.com\/image\?url=[\w.~%-]+(?:&[\w=&.%-]*)?$/u;
 const TYPES = ["image/jpeg", "image/png"];
 
 /**
@@ -18,7 +21,7 @@ const TYPES = ["image/jpeg", "image/png"];
 export function avatarVersion(url: string): string | undefined {
   const steam = STEAM_AVATAR.exec(url)?.[1];
   if (steam !== undefined) return steam;
-  if (!PSN_AVATAR.test(url)) return undefined;
+  if (!PSN_AVATAR.test(url) && !XBOX_AVATAR.test(url)) return undefined;
   return createHash("sha256").update(url).digest("hex").slice(0, 16);
 }
 

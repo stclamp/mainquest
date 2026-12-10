@@ -5,7 +5,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createApiClient } from "./api.js";
-import { ADMIN, createFakeApi, LINK, MEMBER } from "./auth/fake-api.js";
+import { ADMIN, createFakeApi, LINK, MEMBER, NO_XBOX_SIGN_IN } from "./auth/fake-api.js";
 import { safeNext } from "./auth/redirect.js";
 import { setSignedOut } from "./auth/session.js";
 import { setLanguage, startingLanguage } from "./i18n.js";
@@ -838,7 +838,11 @@ describe("setup steps", () => {
 
   it("leaves out a step whose key is in the environment", async () => {
     const api = inSetup();
-    api.admin.listKeys.mockResolvedValue({ igdb: "missing", steam: "environment" });
+    api.admin.listKeys.mockResolvedValue({
+      xbox: NO_XBOX_SIGN_IN,
+      igdb: "missing",
+      steam: "environment",
+    });
     await open("/setup", api);
 
     expect(await screen.findByText("Step 2 of 2")).toBeTruthy();
@@ -847,7 +851,11 @@ describe("setup steps", () => {
 
   it("carries on from the first key not saved yet", async () => {
     const api = inSetup();
-    api.admin.listKeys.mockResolvedValue({ igdb: "stored", steam: "missing" });
+    api.admin.listKeys.mockResolvedValue({
+      xbox: NO_XBOX_SIGN_IN,
+      igdb: "stored",
+      steam: "missing",
+    });
     await open("/setup", api);
 
     expect(await screen.findByText("Step 3 of 3")).toBeTruthy();
@@ -856,7 +864,11 @@ describe("setup steps", () => {
 
   it("offers the last step when only finishing is left", async () => {
     const api = inSetup();
-    api.admin.listKeys.mockResolvedValue({ igdb: "stored", steam: "stored" });
+    api.admin.listKeys.mockResolvedValue({
+      xbox: NO_XBOX_SIGN_IN,
+      igdb: "stored",
+      steam: "stored",
+    });
     await open("/setup", api);
 
     expect(await screen.findByText("Step 3 of 3")).toBeTruthy();
@@ -903,7 +915,11 @@ describe("setup steps", () => {
 
   it("stays on the step with a warning when the key couldn't be checked", async () => {
     const api = inSetup();
-    api.admin.listKeys.mockResolvedValue({ igdb: "stored", steam: "missing" });
+    api.admin.listKeys.mockResolvedValue({
+      xbox: NO_XBOX_SIGN_IN,
+      igdb: "stored",
+      steam: "missing",
+    });
     api.admin.setSteamKey.mockResolvedValue({ verified: false });
     const { user, history } = await open("/setup", api);
 
@@ -1194,7 +1210,11 @@ describe("server management", () => {
 
   it("shows each state of a key", async () => {
     const api = signedInAdmin();
-    api.admin.listKeys.mockResolvedValue({ igdb: "undecryptable", steam: "environment" });
+    api.admin.listKeys.mockResolvedValue({
+      xbox: NO_XBOX_SIGN_IN,
+      igdb: "undecryptable",
+      steam: "environment",
+    });
     await open("/settings/keys", api);
 
     expect(await screen.findByText("Couldn't decrypt the key. Set it again.")).toBeTruthy();
@@ -1205,7 +1225,11 @@ describe("server management", () => {
 
   it("offers to replace or delete a stored key", async () => {
     const api = signedInAdmin();
-    api.admin.listKeys.mockResolvedValue({ igdb: "environment", steam: "stored" });
+    api.admin.listKeys.mockResolvedValue({
+      xbox: NO_XBOX_SIGN_IN,
+      igdb: "environment",
+      steam: "stored",
+    });
     const { user } = await open("/settings/keys", api);
 
     await user.click(await screen.findByRole("button", { name: "Replace: Steam" }));
@@ -1218,9 +1242,17 @@ describe("server management", () => {
 
   it("keeps focus in place after a key is removed", async () => {
     const api = signedInAdmin();
-    api.admin.listKeys.mockResolvedValue({ igdb: "environment", steam: "stored" });
+    api.admin.listKeys.mockResolvedValue({
+      xbox: NO_XBOX_SIGN_IN,
+      igdb: "environment",
+      steam: "stored",
+    });
     api.admin.deleteKey.mockImplementation(() => {
-      api.admin.listKeys.mockResolvedValue({ igdb: "environment", steam: "missing" });
+      api.admin.listKeys.mockResolvedValue({
+        xbox: NO_XBOX_SIGN_IN,
+        igdb: "environment",
+        steam: "missing",
+      });
       return Promise.resolve();
     });
     const { user } = await open("/settings/keys", api);
@@ -1234,7 +1266,11 @@ describe("server management", () => {
 
   it("sends one request however often a key's delete is pressed", async () => {
     const api = signedInAdmin();
-    api.admin.listKeys.mockResolvedValue({ igdb: "environment", steam: "stored" });
+    api.admin.listKeys.mockResolvedValue({
+      xbox: NO_XBOX_SIGN_IN,
+      igdb: "environment",
+      steam: "stored",
+    });
     api.admin.deleteKey.mockReturnValue(new Promise(() => undefined));
     const { user } = await open("/settings/keys", api);
 
@@ -1317,9 +1353,17 @@ describe("server management", () => {
 
   it("keeps the warning about an unchecked key after the form closes", async () => {
     const api = signedInAdmin();
-    api.admin.listKeys.mockResolvedValue({ igdb: "environment", steam: "missing" });
+    api.admin.listKeys.mockResolvedValue({
+      xbox: NO_XBOX_SIGN_IN,
+      igdb: "environment",
+      steam: "missing",
+    });
     api.admin.setSteamKey.mockImplementation(() => {
-      api.admin.listKeys.mockResolvedValue({ igdb: "environment", steam: "stored" });
+      api.admin.listKeys.mockResolvedValue({
+        xbox: NO_XBOX_SIGN_IN,
+        igdb: "environment",
+        steam: "stored",
+      });
       return Promise.resolve({ verified: false });
     });
     const { user } = await open("/settings/keys", api);

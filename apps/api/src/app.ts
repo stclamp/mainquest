@@ -130,9 +130,11 @@ export interface AppOptions {
   /** Replaced in tests, which shouldn't sit out Valve's, Sony's or IGDB's rate limits. */
   steamPace?: Pace;
   psnPace?: Pace;
+  xboxPace?: Pace;
   igdbPace?: Pace;
   /** Lowered in tests, so a few sets are enough to use up Sony's day. */
   psnDailyRequests?: number;
+  xboxDailyRequests?: number;
   now?: () => Date;
   /** The zone of people whose browser hasn't reported one yet. */
   serverTimeZone?: string;
@@ -158,8 +160,10 @@ export function createServer({
   fetch = globalThis.fetch.bind(globalThis),
   steamPace,
   psnPace,
+  xboxPace,
   igdbPace,
   psnDailyRequests,
+  xboxDailyRequests,
   now,
   serverTimeZone,
 }: AppOptions): Server {
@@ -196,6 +200,8 @@ export function createServer({
     steamPace,
     psnPace,
     psnDailyRequests,
+    xboxPace,
+    xboxDailyRequests,
     ...(now ? { now } : {}),
     ...(serverTimeZone === undefined ? {} : { serverTimeZone }),
   });
@@ -204,6 +210,7 @@ export function createServer({
   jobs.register("library.achievements", (payload, job) =>
     connections.loadAchievements(payload, job),
   );
+  jobs.register("xbox.signIn", (_payload, job) => connections.xboxSignIn.poll(job));
   jobs.register("library.covers", ({ userId }, job) =>
     saveAll(images, "covers", listCoverIds(db, userId), job.signal),
   );

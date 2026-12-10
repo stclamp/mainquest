@@ -124,6 +124,7 @@ export function toImportedData(file: ExportFile, gameOf: Map<string, string>): I
           gameId: gameId ?? null,
           lastPlayedAt: dateOrNull(item.lastPlayedAt),
           hintDismissedAt: dateOrNull(item.hintDismissedAt),
+          storeId: item.storeId ?? null,
         };
       }),
       snapshots: row.snapshots.map((snapshot) => ({

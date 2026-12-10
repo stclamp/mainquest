@@ -75,6 +75,7 @@ export const adminRouter = {
     steam: context.keys.status("steam"),
     psn: context.keys.status("psn"),
     psnToken: psnTokenState(context.keys, context.now()),
+    xbox: context.keys.xboxState(context.now()),
   })),
 
   setIgdbKeys: adminOnly.admin.setIgdbKeys.handler(async ({ context, input, errors }) => {
@@ -108,12 +109,25 @@ export const adminRouter = {
     return saved;
   }),
 
+  xboxSignIn: adminOnly.admin.xboxSignIn.handler(async ({ context, errors }) => {
+    const state = await context.connections.xboxSignIn.start();
+    if (state === "unreachable") throw errors.XBOX_UNREACHABLE();
+    return state;
+  }),
+
+  xboxSignInCancel: adminOnly.admin.xboxSignInCancel.handler(({ context }) =>
+    context.connections.xboxSignIn.cancel(),
+  ),
+
   /** Only once the token is close to its end: until then there is nothing to say. */
   notices: adminOnly.admin.notices.handler(({ context }) => {
     const now = context.now();
     const token = context.keys.psnToken(now);
     const due = token !== undefined && (token.refused || isNpssoRunningOut(token.savedAt, now));
-    return { psnToken: due ? psnTokenState(context.keys, now) : null };
+    return {
+      psnToken: due ? psnTokenState(context.keys, now) : null,
+      xboxSignIn: context.keys.xboxRefusal() ?? null,
+    };
   }),
 
   deleteKey: adminOnly.admin.deleteKey.handler(({ context, input, errors }) => {

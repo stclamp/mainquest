@@ -6,7 +6,7 @@ import type { Db } from "@mainquest/db";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJobs } from "./index.js";
-import { createJobQueue, PermanentJobError, scheduleKey } from "./queue.js";
+import { createJobQueue, DeferJobError, PermanentJobError, scheduleKey } from "./queue.js";
 import type { JobQueueOptions } from "./queue.js";
 
 let dir: string;
@@ -122,6 +122,46 @@ describe("retries", () => {
       attempts: 1,
       lastError: "Profile is private",
     });
+  });
+
+  it("puts a waiting job off without using up its attempts", async () => {
+    const jobs = queue();
+    let runs = 0;
+    jobs.register("maintenance.cleanup", () => {
+      runs += 1;
+      return runs < 10
+        ? Promise.reject(new DeferJobError(new Date(clock.getTime() + 5000), false))
+        : Promise.resolve();
+    });
+    const id = jobs.enqueue("maintenance.cleanup", {});
+
+    for (let turn = 0; turn < 10; turn += 1) {
+      expect(await jobs.runNext()).toBe(true);
+      expect(await jobs.runNext()).toBe(false);
+      advance(5000);
+    }
+
+    expect(runs).toBe(10);
+    expect(row(id)).toMatchObject({ status: "done", attempts: 1 });
+  });
+
+  it("puts a job off for as long as the service asked, counting the attempt", async () => {
+    const jobs = queue();
+    jobs.register("maintenance.cleanup", () =>
+      Promise.reject(new DeferJobError(new Date(clock.getTime() + 30_000), true, "slow down")),
+    );
+    const id = jobs.enqueue("maintenance.cleanup", {}, { maxAttempts: 2 });
+
+    await jobs.runNext();
+    expect(row(id)).toMatchObject({
+      status: "queued",
+      attempts: 1,
+      runAt: new Date(clock.getTime() + 30_000),
+      lastError: "slow down",
+    });
+    advance(30_000);
+    await jobs.runNext();
+    expect(row(id)).toMatchObject({ status: "failed", attempts: 2 });
   });
 
   it("gives a retried job a fresh set of attempts", async () => {

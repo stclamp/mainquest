@@ -93,6 +93,7 @@ export {
   releaseExpiredJobs,
   rescheduleJob,
   retryFailedJob,
+  deferJob,
 } from "./jobs.js";
 export type { FailedJob, JobRow, JobStatus, NewJob } from "./jobs.js";
 export {
@@ -117,6 +118,7 @@ export {
   listItemsInState,
   listPendingItems,
   listRecentlyStarted,
+  listSummaryCounts,
   listTrophySetOwners,
   markAchievementsChecked,
   markImportsRemoved,
@@ -124,6 +126,7 @@ export {
   markManyImportsRemoved,
   moveItem,
   saveOwnedGames,
+  saveSummaryCounts,
   saveTrophySummaries,
   setItemMatched,
   setItemsUnmatched,
@@ -144,6 +147,7 @@ export type {
   OwnedGame,
   StoredChange,
   StoredSnapshot,
+  SummaryCounts,
   TrophySummary,
 } from "./connections.js";
 export { findUserIdByEmail, hasUsers, listUsers } from "./users.js";

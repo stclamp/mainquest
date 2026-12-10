@@ -202,6 +202,50 @@ export function JobRow({ name, when, error, moreLabel, lessLabel, action, messag
   );
 }
 
+interface DeviceCodeProps {
+  /** Where to type the code, with the link to that page. */
+  instruction: ReactNode;
+  code: string;
+  /** The code letter by letter, for screen readers. */
+  codeLabel: string;
+  codeRef?: Ref<HTMLSpanElement>;
+  /** Buttons beside the code: copy it, open the page. */
+  actions: ReactNode;
+  status: ReactNode;
+  cancel: ReactNode;
+}
+
+/**
+ * A short code to type on another site, as for signing in to a service: big enough to copy by
+ * eye from across the room, in a font where 0 and O differ.
+ */
+export function DeviceCode({
+  instruction,
+  code,
+  codeLabel,
+  codeRef,
+  actions,
+  status,
+  cancel,
+}: DeviceCodeProps) {
+  return (
+    <div className={styles.deviceCode}>
+      <p className={[styles.rowText, styles.codeHow].join(" ")}>{instruction}</p>
+      <div className={styles.codeLine}>
+        {/* Monospace on purpose: in Inter a typed-over 0 and O, or 1 and I, look alike. */}
+        <span ref={codeRef} className={styles.code} tabIndex={-1} aria-label={codeLabel}>
+          {code}
+        </span>
+        <div className={styles.codeActions}>{actions}</div>
+      </div>
+      <div className={styles.codeWait}>
+        <span className={styles.rowText}>{status}</span>
+        {cancel}
+      </div>
+    </div>
+  );
+}
+
 /** Secondary words in a row's value: what an action does, or how it went. Wraps when long. */
 export function SettingRowText({ children }: { children: ReactNode }) {
   return <span className={styles.rowText}>{children}</span>;

@@ -478,7 +478,9 @@ describe("catalog.game", () => {
         summary: `\u041f\u0440\u0438\u0432\u0435\u0442 "\u0410\u0438\u0434".`,
         summaryLanguage: "ru",
       });
-      expect(outside.calls.steamIds[0]).toContain("where game = 113112 & external_game_source = 1");
+      expect(outside.calls.steamIds[0]).toContain(
+        "where game = 113112 & external_game_source = (1)",
+      );
       const asked = new URL(outside.calls.store[0] ?? "").searchParams;
       expect(Object.fromEntries(asked)).toEqual({
         appids: "1145360",

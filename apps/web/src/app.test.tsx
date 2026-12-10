@@ -70,7 +70,9 @@ describe("addresses", () => {
     await open("/stats");
 
     expect(await screen.findByRole("heading", { level: 1, name: "Statistics" })).toBeTruthy();
-    expect(await screen.findByRole("link", { name: "Connect Steam or PlayStation" })).toBeTruthy();
+    expect(
+      await screen.findByRole("link", { name: "Connect Steam, PlayStation or Xbox" }),
+    ).toBeTruthy();
     expect(document.title).toBe("Statistics — MainQuest");
   });
 

@@ -7,10 +7,46 @@ import { TextRouterLink } from "../shell/links.js";
 import { rememberHidden, wasHidden } from "./hidden-notice.js";
 import { noticesQuery } from "./keys.js";
 
-/** Tells the admin, ahead of time, that the PlayStation token needs renewing. */
+/**
+ * Tells the admin, ahead of time, that the PlayStation token needs renewing, and that Microsoft
+ * no longer takes the Xbox sign-in. Both can show, one under the other.
+ */
 export function TokenNotice() {
   const { role } = useUser();
-  return role === "admin" ? <AdminTokenNotice /> : null;
+  return role === "admin" ? (
+    <>
+      <AdminTokenNotice />
+      <XboxNotice />
+    </>
+  ) : null;
+}
+
+function XboxNotice() {
+  const { t } = useTranslation();
+  const { api } = useApi();
+  const notices = useQuery(noticesQuery(api));
+  const [hidden, setHidden] = useState<string>();
+  const shown = notices.data?.xboxSignIn ?? undefined;
+  if (!shown || hidden === shown || wasHidden(shown, "xbox")) return null;
+
+  return (
+    <ServerNotice
+      label={t("home.xboxRegion")}
+      hide={
+        <TextButton
+          onClick={() => {
+            rememberHidden(shown, "xbox");
+            setHidden(shown);
+          }}
+        >
+          {t("home.tokenHide")}
+        </TextButton>
+      }
+    >
+      <span>{t(shown === "revoked" ? "home.xboxRevoked" : "home.xboxClientDisabled")}</span>
+      <TextRouterLink to="/settings/keys">{t("home.xboxSignIn")}</TextRouterLink>
+    </ServerNotice>
+  );
 }
 
 function AdminTokenNotice() {

@@ -8,7 +8,9 @@ const GAMES_URL = "https://api.igdb.com/v4/games";
 const EXTERNAL_GAMES_URL = "https://api.igdb.com/v4/external_games";
 // IGDB's numbers for the stores it links games to. For the PlayStation Store the link is
 // Sony's concept ID, the same one PSN's list of played games gives.
-export const EXTERNAL_SOURCES = { steam: 1, psn: 36 } as const;
+// IGDB files Xbox games under two sources: the Microsoft Store and Xbox Game Pass. Both use the
+// store's product ID.
+export const EXTERNAL_SOURCES = { steam: [1], psn: [36], xbox: [11, 54] } as const;
 export type ExternalSource = keyof typeof EXTERNAL_SOURCES;
 // The most IGDB answers with at once.
 /** The most rows IGDB returns for one query. */
@@ -258,6 +260,7 @@ export function createIgdbClient(fetch: Fetch, timeoutMs = SEARCH_TIMEOUT_MS, wa
   }
 
   const idList = (ids: (string | number)[]) => ids.map(String).join(",");
+  const sourcesOf = (source: ExternalSource) => idList([...EXTERNAL_SOURCES[source]]);
 
   return {
     /**
@@ -276,7 +279,7 @@ export function createIgdbClient(fetch: Fetch, timeoutMs = SEARCH_TIMEOUT_MS, wa
         const links = await request<{ uid?: string }>(
           keys,
           `fields uid; where game = ${igdbId} & ` +
-            `external_game_source = ${String(EXTERNAL_SOURCES[source])}; limit 50;`,
+            `external_game_source = (${sourcesOf(source)}); limit 50;`,
           signal,
           EXTERNAL_GAMES_URL,
         );
@@ -300,7 +303,7 @@ export function createIgdbClient(fetch: Fetch, timeoutMs = SEARCH_TIMEOUT_MS, wa
       return guarded(JOB_TIMEOUT_MS, outer, async (signal) => {
         const links = await request<{ game?: number; uid?: string }>(
           keys,
-          `fields game,uid; where external_game_source = ${String(EXTERNAL_SOURCES[source])} & ` +
+          `fields game,uid; where external_game_source = (${sourcesOf(source)}) & ` +
             `uid = (${uids.map(quoted).join(",")}); limit ${String(MAX_LIMIT)};`,
           signal,
           EXTERNAL_GAMES_URL,
@@ -332,11 +335,21 @@ export function createIgdbClient(fetch: Fetch, timeoutMs = SEARCH_TIMEOUT_MS, wa
         const shown = (game: RawGame) => byId.get(game.version_parent ?? game.id);
         const rawById = new Map(raw.map((game) => [game.id, game]));
 
-        const found = new Map<string, IgdbGame>();
+        // An ID that leads to two different games, even after editions are folded into their
+        // game, says nothing for sure: the title decides instead.
+        const targets = new Map<string, Map<string, IgdbGame>>();
         for (const { game, uid } of links) {
           const linked = game === undefined ? undefined : rawById.get(game);
           const target = linked ? shown(linked) : undefined;
-          if (uid !== undefined && target && !found.has(uid)) found.set(uid, target);
+          if (uid === undefined || !target) continue;
+          const games = targets.get(uid) ?? new Map<string, IgdbGame>();
+          games.set(target.igdbId, target);
+          targets.set(uid, games);
+        }
+        const found = new Map<string, IgdbGame>();
+        for (const [uid, games] of targets) {
+          const [only, ...others] = games.values();
+          if (only && others.length === 0) found.set(uid, only);
         }
         return found;
       });

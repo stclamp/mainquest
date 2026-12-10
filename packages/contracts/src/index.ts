@@ -23,7 +23,7 @@ export {
 export { LANGUAGES, languageSchema } from "./language.js";
 export type { Language } from "./language.js";
 
-export type { KeyProvider, KeyStatus, PsnTokenState } from "./auth.js";
+export type { KeyProvider, KeyStatus, PsnTokenState, XboxSignInState } from "./auth.js";
 
 export { catalogSearchInput, imageIdSchema, imageKindSchema, SEARCH_LIMIT_MAX } from "./catalog.js";
 export type { GameSummary, ImageKind, SearchGame } from "./catalog.js";

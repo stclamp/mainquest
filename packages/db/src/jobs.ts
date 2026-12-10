@@ -104,6 +104,29 @@ export function rescheduleJob(db: Db, id: string, runAt: Date, error: string | n
     .run();
 }
 
+/**
+ * Puts a job back to run at `runAt`. A job that only waits for something outside, and did not
+ * fail, gets its attempt back.
+ */
+export function deferJob(
+  db: Db,
+  id: string,
+  runAt: Date,
+  error: string | null,
+  refundAttempt: boolean,
+): void {
+  db.update(job)
+    .set({
+      status: "queued",
+      lockedUntil: null,
+      runAt,
+      lastError: error,
+      ...(refundAttempt ? { attempts: sql`max(${job.attempts} - 1, 0)` } : {}),
+    })
+    .where(eq(job.id, id))
+    .run();
+}
+
 export function failJob(db: Db, id: string, now: Date, error: string): void {
   db.update(job)
     .set({ status: "failed", lockedUntil: null, finishedAt: now, lastError: error })

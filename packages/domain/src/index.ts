@@ -50,6 +50,15 @@ export {
 } from "./achievements.js";
 export type { AchievementLanguage, ListCandidate } from "./achievements.js";
 export {
+  importableTitles,
+  isXbox360Title,
+  parseGamertag,
+  XBOX_DAILY_REQUESTS,
+  xboxSummaryKey,
+  xboxUnlockTime,
+} from "./xbox.js";
+export type { XboxAchievementCounts, XboxTitle } from "./xbox.js";
+export {
   changeDay,
   dailyPlay,
   defaultPlatform,

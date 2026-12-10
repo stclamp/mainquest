@@ -11,6 +11,7 @@ import {
   saveDefinitions,
   saveDetails,
   saveEarned,
+  saveSummaryCounts,
   setListState,
 } from "@mainquest/db";
 import type {
@@ -30,6 +31,7 @@ import {
   localDate,
   PSN_DAILY_REQUESTS,
   steamListsToLoad,
+  XBOX_DAILY_REQUESTS,
 } from "@mainquest/domain";
 import type { AchievementLanguage } from "@mainquest/domain";
 import { PsnPrivateError, PsnTokenError } from "../../providers/psn.js";
@@ -42,8 +44,10 @@ import type {
   SteamPlayerAchievement,
 } from "../../providers/steam.js";
 import { trophyIconKey } from "../../providers/trophy-icons.js";
+import { XboxRateLimitError, XboxSignInError } from "../../providers/xbox.js";
+import type { XboxAchievement, XboxClient } from "../../providers/xbox.js";
 import type { KeyStore } from "../admin/keys.js";
-import { PermanentJobError } from "../jobs/index.js";
+import { DeferJobError, PermanentJobError } from "../jobs/index.js";
 import type { JobContext, Jobs } from "../jobs/index.js";
 
 // A sign-in can come in the middle of a list: two more requests on top of the list's own.
@@ -74,12 +78,23 @@ interface AchievementsOptions {
     SteamClient,
     "achievementSchema" | "playerAchievements" | "achievementRates" | "earnedTexts"
   >;
-  keys: Pick<KeyStore, "psn" | "psnToken" | "markPsnRefused" | "steam">;
+  xbox: Pick<XboxClient, "achievements">;
+  keys: Pick<
+    KeyStore,
+    "psn" | "psnToken" | "markPsnRefused" | "steam" | "xbox" | "markXboxRefused"
+  >;
   jobs: Pick<Jobs, "enqueue">;
   now: () => Date;
   serverTimeZone: string;
   dailyRequests?: number | undefined;
+  xboxDailyRequests?: number | undefined;
 }
+
+// A list can need the sign-in renewed first: three more requests on top of its own.
+const XBOX_SIGN_IN_COST = 3;
+
+/** How many achievements Xbox's list of played games says the person has, from its key. */
+const currentAchievements = (key: string | null) => Number(key?.split("/")[0] ?? "0") || 0;
 
 // Steam refusing the key or the profile: asking again won't change the answer.
 const STEAM_REFUSALS = ["401", "403"];
@@ -101,17 +116,34 @@ export function createAchievements({
   now,
   serverTimeZone,
   dailyRequests = PSN_DAILY_REQUESTS,
+  xbox,
+  xboxDailyRequests = XBOX_DAILY_REQUESTS,
 }: AchievementsOptions) {
   const today = () => localDate(now(), serverTimeZone);
   const requestsLeft = () => dailyRequests - countUsage(db, "psn", today());
+  const xboxRequestsLeft = () => xboxDailyRequests - countUsage(db, "xbox", today());
   const isRefused = () => keys.psnToken(now())?.refused ?? false;
   /** The admin's side is missing, so no list of the provider can load. */
-  const isUnavailable = (provider: AchievementProvider) =>
-    provider === "steam" ? keys.steam() === undefined : isRefused() || keys.psn() === undefined;
+  function isUnavailable(provider: AchievementProvider): boolean {
+    if (provider === "steam") return keys.steam() === undefined;
+    if (provider === "xbox") return keys.xbox() === undefined;
+    return isRefused() || keys.psn() === undefined;
+  }
 
   const costOf = (set: { setId: string; version: string; hasGroups: boolean }) =>
     achievementListCost(findSetVersion(db, "psn", set.setId) !== set.version, set.hasGroups) +
     SIGN_IN_COST;
+
+  /** The list in English, and in Russian too when the shared descriptions are missing or old. */
+  const xboxCostOf = (set: { setId: string; version: string }) =>
+    (findSetVersion(db, "xbox", set.setId) === set.version ? 1 : 2) + XBOX_SIGN_IN_COST;
+
+  /** Whether the day's requests cover the list, for the services that count them. */
+  function canAfford(provider: AchievementProvider, set: SetToLoad | GameAchievementSet): boolean {
+    if (provider === "psn") return requestsLeft() >= costOf(set);
+    if (provider === "xbox") return xboxRequestsLeft() >= xboxCostOf(set);
+    return true;
+  }
 
   // Before any other work that is due, so a page that asks gets its list first.
   const FRONT = new Date(0);
@@ -142,7 +174,8 @@ export function createAchievements({
     if (provider === undefined) return;
     // A set known only from before the server kept versions waits for its next sync.
     const known = listSetsToLoad(db, userId, connectionId).filter(({ version }) => version !== "");
-    const sets = provider === "steam" ? steamListsToLoad(known) : listsToLoad(known);
+    // Steam and Xbox tell no moment a game's achievements changed: the last play stands in.
+    const sets = provider === "psn" ? listsToLoad(known) : steamListsToLoad(known);
     enqueue(
       userId,
       connectionId,
@@ -160,6 +193,10 @@ export function createAchievements({
     if (row?.externalId === undefined || row.externalId === null) return;
     if (row.provider === "steam") {
       await loadSteam({ ...row, externalId: row.externalId }, setId, job);
+      return;
+    }
+    if (row.provider === "xbox") {
+      await loadXbox({ ...row, externalId: row.externalId }, setId, job);
       return;
     }
     const npsso = keys.psn();
@@ -263,6 +300,125 @@ export function createAchievements({
       }
       throw error;
     }
+  }
+
+  /**
+   * One request gives the person's list with the shared descriptions; a second one, in Russian,
+   * only when the server has no descriptions of this version yet. Only the list tells how many
+   * achievements the game has, so the summary is written from it too.
+   */
+  async function loadXbox(
+    row: ConnectionRow & { externalId: string },
+    setId: string,
+    job: JobContext,
+  ): Promise<void> {
+    const { userId, id: connectionId } = row;
+    if (BLOCKED.includes(row.status) || keys.xbox() === undefined) {
+      setListState(db, userId, connectionId, [setId], "failed");
+      return;
+    }
+    const set = findSetToLoad(db, userId, connectionId, setId);
+    if (!set || set.version === "") return;
+    if (!isListStale(set)) {
+      setListState(db, userId, connectionId, [setId], "ready");
+      return;
+    }
+    if (!canAfford("xbox", set)) {
+      setListState(db, userId, connectionId, [setId], "waiting");
+      return;
+    }
+    const failed = (message: string): never => {
+      setListState(db, userId, connectionId, [setId], "failed");
+      throw new PermanentJobError(message);
+    };
+    const title = { titleId: setId, devices: set.service === "xbox360" ? ["Xbox360"] : [] };
+    try {
+      const english = await xbox.achievements(row.externalId, title, "en", job.signal);
+      if (english === undefined) return failed("The profile hides its achievements");
+      const earned = english.filter((item) => item.earned).length;
+      // A private history lists every achievement as not unlocked: kept, it would wipe the
+      // person's progress.
+      if (earned === 0 && currentAchievements(set.sourceUpdatedAt) > 0) {
+        return failed("Xbox listed no unlocked achievements for a game that has some");
+      }
+      if (findSetVersion(db, "xbox", setId) !== set.version) {
+        const russian = await xbox.achievements(row.externalId, title, "ru", job.signal);
+        // Without the Russian list the English text stands in for now, under no version, so
+        // the next load asks for the Russian one again.
+        saveXboxDefinitions(set, english, russian ?? [], russian === undefined ? "" : set.version);
+      }
+      const saved = saveEarned(
+        db,
+        userId,
+        connectionId,
+        { provider: "xbox", setId, loadedUpdatedAt: set.sourceUpdatedAt },
+        english.map(({ id, earned: has, earnedAt, rate }) => ({
+          achievementId: id,
+          earned: has,
+          earnedAt,
+          rate,
+        })),
+        now(),
+      );
+      if (saved) {
+        saveSummaryCounts(db, userId, connectionId, setId, {
+          earned,
+          total: english.length,
+          progress: english.length === 0 ? 0 : Math.floor((earned * 100) / english.length),
+        });
+      }
+    } catch (error) {
+      if (error instanceof PermanentJobError) throw error;
+      if (error instanceof XboxSignInError) {
+        keys.markXboxRefused(error.kind, error.fingerprint);
+        return failed(error.message);
+      }
+      const last = job.attempt >= job.maxAttempts && !job.signal.aborted;
+      if (last) setListState(db, userId, connectionId, [setId], "failed");
+      if (!last && error instanceof XboxRateLimitError && error.retryAfterMs !== undefined) {
+        throw new DeferJobError(
+          new Date(now().getTime() + error.retryAfterMs),
+          true,
+          error.message,
+        );
+      }
+      throw error;
+    }
+  }
+
+  function saveXboxDefinitions(
+    set: SetToLoad,
+    english: XboxAchievement[],
+    russian: XboxAchievement[],
+    version: string,
+  ): void {
+    const ruById = new Map(russian.map((item) => [item.id, item]));
+    saveDefinitions(
+      db,
+      "xbox",
+      { setId: set.setId, service: set.service, version, hasGroups: false },
+      [],
+      english.map((item, position): NewAchievement => {
+        const ru = ruById.get(item.id);
+        const iconKey = item.iconUrl === null ? undefined : trophyIconKey(item.iconUrl);
+        return {
+          achievementId: item.id,
+          position,
+          groupId: null,
+          type: null,
+          hidden: item.hidden,
+          nameEn: item.name,
+          // Microsoft answers in English where a game has no Russian text.
+          nameRu: textOr(ru?.name, item.name),
+          detailEn: item.detail,
+          detailRu: textOr(ru?.detail, item.detail),
+          iconUrl: iconKey === undefined ? null : item.iconUrl,
+          iconKey: iconKey ?? null,
+          points: item.points,
+        };
+      }),
+      now(),
+    );
   }
 
   async function saveSteamDefinitions(
@@ -407,9 +563,9 @@ export function createAchievements({
 
     const blockedSet = (set: GameAchievementSet) =>
       isUnavailable(set.provider) || BLOCKED.includes(set.connectionStatus);
-    // Only Sony's requests are counted against a daily limit.
+    // Only Sony's and Microsoft's requests are counted against a daily limit.
     const affordable = (set: GameAchievementSet) =>
-      set.provider !== "psn" || set.state === "queued" || requestsLeft() >= costOf(set);
+      set.state === "queued" || canAfford(set.provider, set);
     const due: GameAchievementSet[] = [];
     const outOfRequests = new Set<string>();
     for (const set of sets) {
@@ -470,6 +626,7 @@ export function createAchievements({
         earned: row.earned,
         earnedAt: row.earnedAt?.toISOString() ?? null,
         rate: row.earnedRate,
+        points: row.points,
       },
     }));
     // The game's own trophies first and without a heading, then each expansion in Sony's order.

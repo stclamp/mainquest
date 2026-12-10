@@ -48,6 +48,7 @@ import {
   labelOf,
   latestOf,
   ordered,
+  titleKey,
   useAchievements,
   useFormats,
 } from "../achievements/Achievements.js";
@@ -257,7 +258,11 @@ function Rating({ gameId, entry }: { gameId: string; entry: EntryState | null })
 
 type Entry = NonNullable<LibraryEntry>;
 
-const ON_SOURCE = { steam: "progress.onSteam", psn: "progress.onPsn" } as const;
+const ON_SOURCE = {
+  steam: "progress.onSteam",
+  psn: "progress.onPsn",
+  xbox: "progress.onXbox",
+} as const;
 
 /** Asked only for a game that has trophies or achievements: the list is the only source. */
 type OnPick = (key: string, itemId: string | null, event: MouseEvent<HTMLAnchorElement>) => void;
@@ -348,9 +353,8 @@ function Progress({
   ].join(": ");
 
   const sets = ordered(trophies);
-  const providers = new Set(sets.map(({ provider }) => provider));
   const setsTitle = t("achievements.title", {
-    context: providers.size > 1 ? "both" : (sets[0]?.provider ?? "psn"),
+    context: titleKey(sets.map(({ provider }) => provider)),
   });
   return (
     <GameProgress label={t("progress.label")}>

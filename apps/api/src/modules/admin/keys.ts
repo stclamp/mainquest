@@ -22,6 +22,39 @@ const PSN_TOKEN_REFUSED = "psn_npsso_refused";
 
 const fingerprint = (value: string) => createHash("sha256").update(value).digest("hex");
 
+// The admin's Xbox sign-in. Microsoft replaces the refresh token at every renewal, so it lives
+// here and never in the environment.
+const XBOX_REFRESH_TOKEN = "xbox_refresh_token";
+const XBOX_GAMERTAG = "xbox_gamertag";
+const XBOX_SIGNED_IN_AT = "xbox_signed_in_at";
+// `revoked` or `client_disabled`: Microsoft turned the sign-in down, until the next one.
+const XBOX_REFUSED = "xbox_refused";
+// The code the admin is typing at microsoft.com/link, kept while the server waits for it.
+const XBOX_PENDING = "xbox_sign_in";
+// Why the last wait ended without a sign-in, for the admin to see.
+const XBOX_PROBLEM = "xbox_sign_in_problem";
+
+export type XboxRefusal = "revoked" | "client_disabled";
+export type XboxProblem = "expired" | "no_profile" | "unreachable";
+
+export interface XboxPendingCode {
+  deviceCode: string;
+  userCode: string;
+  verificationUri: string;
+  interval: number;
+  expiresAt: string;
+}
+
+export interface XboxSignInState {
+  state: "none" | "waiting" | "signed_in" | XboxRefusal;
+  userCode: string | null;
+  verificationUri: string | null;
+  expiresAt: string | null;
+  gamertag: string | null;
+  signedInAt: string | null;
+  problem: XboxProblem | null;
+}
+
 interface KeyStoreOptions {
   db: Db;
   appSecret: string;
@@ -86,7 +119,120 @@ export function createKeyStore({ db, appSecret, environment }: KeyStoreOptions) 
     return { savedAt, refused: getSetting(db, PSN_TOKEN_REFUSED) !== undefined };
   }
 
+  function decrypted(name: string): string | undefined {
+    const stored = getSetting(db, name);
+    if (stored === undefined) return undefined;
+    try {
+      return cipher.decrypt(name, stored);
+    } catch {
+      return undefined;
+    }
+  }
+
+  const xboxRefreshToken = () => decrypted(XBOX_REFRESH_TOKEN);
+
+  /** The code the admin is typing, while it still holds. */
+  function xboxPending(now: Date): XboxPendingCode | undefined {
+    const stored = decrypted(XBOX_PENDING);
+    if (stored === undefined) return undefined;
+    try {
+      const pending = JSON.parse(stored) as XboxPendingCode;
+      return new Date(pending.expiresAt) > now ? pending : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  function xboxRefusal(): XboxRefusal | undefined {
+    const refused = getSetting(db, XBOX_REFUSED);
+    return refused === "revoked" || refused === "client_disabled" ? refused : undefined;
+  }
+
+  function xboxProblem(): XboxProblem | undefined {
+    const problem = getSetting(db, XBOX_PROBLEM);
+    return problem === "expired" || problem === "no_profile" || problem === "unreachable"
+      ? problem
+      : undefined;
+  }
+
+  const xbox = {
+    /** The admin's sign-in, unless Microsoft turned it down. */
+    xbox: (): string | undefined => (xboxRefusal() === undefined ? xboxRefreshToken() : undefined),
+
+    xboxRefusal,
+
+    /** Where the provider reads and replaces the sign-in that lasts. */
+    xboxSession: {
+      refreshToken: xboxRefreshToken,
+      saveRefreshToken(token: string, replaced: string): void {
+        if (xboxRefreshToken() !== replaced) return;
+        setSetting(db, XBOX_REFRESH_TOKEN, cipher.encrypt(XBOX_REFRESH_TOKEN, token));
+      },
+    },
+
+    xboxState(now: Date): XboxSignInState {
+      const pending = xboxPending(now);
+      const refusal = xboxRefusal();
+      const token = xboxRefreshToken();
+      const state: XboxSignInState["state"] =
+        pending !== undefined
+          ? "waiting"
+          : (refusal ?? (token !== undefined ? "signed_in" : "none"));
+      // A wait that ran out on its own, with nobody there to say so, still counts as expired.
+      const expired = pending === undefined && getSetting(db, XBOX_PENDING) !== undefined;
+      return {
+        state,
+        userCode: pending?.userCode ?? null,
+        verificationUri: pending?.verificationUri ?? null,
+        expiresAt: pending?.expiresAt ?? null,
+        gamertag: token === undefined ? null : (getSetting(db, XBOX_GAMERTAG) ?? null),
+        signedInAt: token === undefined ? null : (getSetting(db, XBOX_SIGNED_IN_AT) ?? null),
+        problem: expired ? "expired" : (xboxProblem() ?? null),
+      };
+    },
+
+    xboxPending,
+
+    startXboxSignIn(code: XboxPendingCode): void {
+      setSetting(db, XBOX_PENDING, cipher.encrypt(XBOX_PENDING, JSON.stringify(code)));
+      deleteSetting(db, XBOX_PROBLEM);
+    },
+
+    /** Ends the wait; `problem` says why it ended without a sign-in. */
+    endXboxSignIn(problem?: XboxProblem): void {
+      deleteSetting(db, XBOX_PENDING);
+      if (problem === undefined) deleteSetting(db, XBOX_PROBLEM);
+      else setSetting(db, XBOX_PROBLEM, problem);
+    },
+
+    /** A new sign-in replaces the old one and clears Microsoft's refusal of it. */
+    saveXboxSignIn(refreshToken: string, gamertag: string, now: Date): void {
+      setSetting(db, XBOX_REFRESH_TOKEN, cipher.encrypt(XBOX_REFRESH_TOKEN, refreshToken));
+      setSetting(db, XBOX_GAMERTAG, gamertag);
+      setSetting(db, XBOX_SIGNED_IN_AT, now.toISOString());
+      deleteSetting(db, XBOX_REFUSED);
+      deleteSetting(db, XBOX_PENDING);
+      deleteSetting(db, XBOX_PROBLEM);
+    },
+
+    /**
+     * Microsoft refused the sign-in: it is forgotten, and every Xbox connection waits for the next
+     * one. A refused token counts only while it is still the one in use.
+     */
+    markXboxRefused(kind: XboxRefusal, refusedFingerprint: string | undefined): void {
+      // Without a token to compare, the refusal is of the way of signing in itself.
+      if (refusedFingerprint !== undefined) {
+        const token = xboxRefreshToken();
+        if (token === undefined || fingerprint(token) !== refusedFingerprint) return;
+      }
+      setSetting(db, XBOX_REFUSED, kind);
+      deleteSetting(db, XBOX_REFRESH_TOKEN);
+    },
+  };
+
   return {
+    ...xbox,
+
     status: (provider: KeyProvider): KeyStatus =>
       fromEnvironment[provider] ? "environment" : storedStatus(provider),
 
@@ -147,13 +293,26 @@ export function createKeyStore({ db, appSecret, environment }: KeyStoreOptions) 
         environment.steamApiKey,
         environment.psnNpsso,
       ];
-      for (const name of [...SETTINGS.igdb, ...SETTINGS.steam, ...SETTINGS.psn]) {
+      for (const name of [
+        ...SETTINGS.igdb,
+        ...SETTINGS.steam,
+        ...SETTINGS.psn,
+        XBOX_REFRESH_TOKEN,
+      ]) {
         const stored = getSetting(db, name);
         if (stored === undefined) continue;
         try {
           values.push(cipher.decrypt(name, stored));
         } catch {
           // Unreadable here means unreadable to the providers too, so it never reaches a request.
+        }
+      }
+      const pending = decrypted(XBOX_PENDING);
+      if (pending !== undefined) {
+        try {
+          values.push((JSON.parse(pending) as XboxPendingCode).deviceCode);
+        } catch {
+          // Unreadable here means no code the server could have sent anywhere.
         }
       }
       return values.filter((value): value is string => value !== undefined && value !== "");
