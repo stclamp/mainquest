@@ -5,7 +5,14 @@ import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetHiddenNotice } from "./admin/hidden-notice.js";
-import { ADMIN, createFakeApi, MEMBER, NO_GAMES, STEAM_CARD } from "./auth/fake-api.js";
+import {
+  ADMIN,
+  createFakeApi,
+  MEMBER,
+  NO_GAMES,
+  NO_XBOX_SIGN_IN,
+  STEAM_CARD,
+} from "./auth/fake-api.js";
 import type { SessionUser } from "./auth/session.js";
 import { setLanguage } from "./i18n.js";
 import { createAppRouter } from "./router.js";
@@ -340,6 +347,7 @@ describe("the PlayStation token", () => {
         steam: "stored",
         psn: "stored",
         psnToken: { expiresAt: "2027-01-10T12:00:00.000Z", refused: false },
+        xbox: NO_XBOX_SIGN_IN,
       });
     });
 

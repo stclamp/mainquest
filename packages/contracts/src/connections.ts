@@ -20,7 +20,7 @@ export const connectionStatusSchema = z.enum([
 ]);
 export type ConnectionStatus = z.infer<typeof connectionStatusSchema>;
 
-export const connectionProviderSchema = z.enum(["steam", "psn"]);
+export const connectionProviderSchema = z.enum(["steam", "psn", "xbox"]);
 export type ConnectionProvider = z.infer<typeof connectionProviderSchema>;
 
 /** Longer than any address a profile can have, short enough to keep junk out. */
@@ -121,6 +121,8 @@ const achievementItem = z.object({
   earnedAt: timestamp.nullable(),
   // The share of all players who have it, in percent.
   rate: z.number().nullable(),
+  // Gamerscore on Xbox; null elsewhere.
+  points: z.number().int().nullable(),
 });
 export type AchievementItem = z.infer<typeof achievementItem>;
 

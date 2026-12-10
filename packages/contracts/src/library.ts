@@ -1,5 +1,6 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
+import { connectionProviderSchema } from "./connections.js";
 
 export const LIBRARY_PAGE_SIZE = 100;
 export const NOTE_MAX_LENGTH = 10_000;
@@ -36,7 +37,7 @@ const entry = z.object({
       /** Each service's share, for a game played on more than one. */
       bySource: z.array(
         z.object({
-          provider: z.enum(["steam", "psn"]),
+          provider: connectionProviderSchema,
           minutes: z.number().int().nonnegative(),
         }),
       ),
@@ -53,7 +54,7 @@ const entry = z.object({
    */
   trophies: z.array(
     z.object({
-      provider: z.enum(["steam", "psn"]),
+      provider: connectionProviderSchema,
       setId: z.string(),
       name: z.string(),
       platform: z.string(),

@@ -78,6 +78,16 @@ export const NO_YEAR = {
   failed: [],
 };
 
+export const NO_XBOX_SIGN_IN = {
+  state: "none",
+  userCode: null,
+  verificationUri: null,
+  expiresAt: null,
+  gamertag: null,
+  signedInAt: null,
+  problem: null,
+};
+
 export function createFakeApi(state: Partial<AuthState> = {}) {
   return {
     auth: {
@@ -108,12 +118,25 @@ export function createFakeApi(state: Partial<AuthState> = {}) {
       createInvite: vi.fn(() => Promise.resolve(LINK)),
       revokeInvite: vi.fn(() => Promise.resolve({})),
       listKeys: vi.fn(() =>
-        Promise.resolve({ igdb: "missing", steam: "missing", psn: "missing", psnToken: null }),
+        Promise.resolve<Record<string, unknown>>({
+          igdb: "missing",
+          steam: "missing",
+          psn: "missing",
+          psnToken: null,
+          xbox: NO_XBOX_SIGN_IN,
+        }),
       ),
+      xboxSignIn: vi.fn(() => Promise.resolve<unknown>(NO_XBOX_SIGN_IN)),
+      xboxSignInCancel: vi.fn(() => Promise.resolve<unknown>(NO_XBOX_SIGN_IN)),
       setIgdbKeys: vi.fn(() => Promise.resolve({ verified: true })),
       setSteamKey: vi.fn(() => Promise.resolve({ verified: true })),
       setPsnToken: vi.fn(() => Promise.resolve({ verified: true })),
-      notices: vi.fn(() => Promise.resolve<{ psnToken: unknown }>({ psnToken: null })),
+      notices: vi.fn(() =>
+        Promise.resolve<{ psnToken: unknown; xboxSignIn: unknown }>({
+          psnToken: null,
+          xboxSignIn: null,
+        }),
+      ),
       deleteKey: vi.fn(() => Promise.resolve({})),
       finishSetup: vi.fn(() => Promise.resolve({})),
       jobs: {

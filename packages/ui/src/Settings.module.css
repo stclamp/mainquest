@@ -425,3 +425,82 @@
     min-height: 44px;
   }
 }
+
+.deviceCode {
+  display: grid;
+  gap: var(--space-12);
+}
+
+/* The site to type the code on, read as a link within the sentence. */
+.codeHow a {
+  color: var(--text-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.codeHow a:hover {
+  text-decoration-thickness: 2px;
+}
+
+.codeLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-24);
+}
+
+.code {
+  color: var(--text-strong);
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: var(--font-22);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.12em;
+  line-height: 1.2;
+}
+
+.code:focus {
+  outline: none;
+}
+
+.code:focus-visible {
+  border-radius: var(--radius-4);
+  outline: 2px solid var(--focus);
+  outline-offset: 4px;
+}
+
+.codeActions,
+.codeWait {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-24);
+}
+
+@media (max-width: 767px) {
+  .codeLine {
+    display: grid;
+  }
+
+  .codeActions {
+    display: grid;
+    gap: 0;
+  }
+
+  /* A finger's height without moving the line it sits in. */
+  .codeHow a {
+    display: inline-block;
+    padding-block: 12px;
+    margin-block: -12px;
+  }
+
+  .codeActions > *,
+  .codeWait > button {
+    min-height: 44px;
+    justify-self: start;
+  }
+
+  .codeWait {
+    display: grid;
+    gap: 0;
+  }
+}

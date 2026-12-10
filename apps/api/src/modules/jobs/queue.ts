@@ -3,6 +3,7 @@ import type { JobPayload, JobType } from "@mainquest/contracts";
 import {
   claimNextJob,
   completeJob,
+  deferJob,
   extendJobLease,
   failJob,
   insertJob,
@@ -17,6 +18,21 @@ import type { TimeOfDay } from "@mainquest/domain";
 /** Thrown by a job when trying again cannot help, such as a private profile or a rejected key. */
 export class PermanentJobError extends Error {
   override name = "PermanentJobError";
+}
+
+/**
+ * Thrown by a job that should run again at a given time: a service asked to wait, or the job
+ * waits for someone. One that `failed` uses up an attempt; one that only waits keeps it.
+ */
+export class DeferJobError extends Error {
+  override name = "DeferJobError";
+  constructor(
+    public readonly runAt: Date,
+    public readonly failed: boolean,
+    message = "Deferred",
+  ) {
+    super(message);
+  }
 }
 
 export interface JobContext {
@@ -158,6 +174,11 @@ export function createJobQueue({
 
   function settle(row: JobRow, error: unknown): void {
     const message = clean(error);
+    if (error instanceof DeferJobError && (!error.failed || row.attempts < row.maxAttempts)) {
+      deferJob(db, row.id, error.runAt, error.failed ? message : row.lastError, !error.failed);
+      if (error.failed) log(`Job ${row.type} ${row.id} put off: ${message}`);
+      return;
+    }
     const permanent = error instanceof PermanentJobError;
     if (permanent || row.attempts >= row.maxAttempts) {
       failJob(db, row.id, now(), message);

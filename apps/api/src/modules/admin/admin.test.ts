@@ -106,6 +106,15 @@ describe("API keys", () => {
       steam: "environment",
       psn: "missing",
       psnToken: null,
+      xbox: {
+        state: "none",
+        userCode: null,
+        verificationUri: null,
+        expiresAt: null,
+        gamertag: null,
+        signedInAt: null,
+        problem: null,
+      },
     });
     mixed.close();
   });

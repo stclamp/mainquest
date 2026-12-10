@@ -145,7 +145,7 @@ export const gameExternalId = sqliteTable(
     gameId: text("game_id")
       .notNull()
       .references(() => game.id, { onDelete: "cascade" }),
-    provider: text({ enum: ["igdb", "steam", "psn"] }).notNull(),
+    provider: text({ enum: ["igdb", "steam", "psn", "xbox"] }).notNull(),
     externalId: text("external_id").notNull(),
   },
   (table) => [
@@ -244,7 +244,7 @@ export const connection = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    provider: text({ enum: ["steam", "psn"] }).notNull(),
+    provider: text({ enum: ["steam", "psn", "xbox"] }).notNull(),
     // Unknown until a custom profile name is looked up.
     externalId: text("external_id"),
     profileInput: text("profile_input").notNull(),
@@ -288,11 +288,16 @@ export const importItem = sqliteTable(
     // `removed`: taken out of the collection by the person, so a sync must not bring it back.
     state: text({ enum: ["pending", "matched", "unmatched", "hidden", "removed"] }).notNull(),
     gameId: text("game_id").references(() => game.id),
-    matchedBy: text("matched_by", { enum: ["steam_id", "psn_id", "title", "user"] }),
+    matchedBy: text("matched_by", {
+      enum: ["steam_id", "psn_id", "xbox_id", "title", "user"],
+    }),
     hintDismissedAt: integer("hint_dismissed_at", { mode: "timestamp_ms" }),
     // When the service was asked which trophy sets belong to this game. Asked once, because
     // every question costs a request against a limit that can get the account banned.
     achievementsCheckedAt: integer("achievements_checked_at", { mode: "timestamp_ms" }),
+    // The store ID the catalog knows the game by, where it differs from `externalId`: Xbox names
+    // a game by its title ID, but IGDB knows it by its Microsoft Store ID.
+    storeId: text("store_id"),
   },
   (table) => [
     uniqueIndex("import_item_connection_external_idx").on(table.connectionId, table.externalId),
@@ -378,7 +383,7 @@ export const achievementSummary = sqliteTable(
 export const achievementSet = sqliteTable(
   "achievement_set",
   {
-    provider: text({ enum: ["steam", "psn"] }).notNull(),
+    provider: text({ enum: ["steam", "psn", "xbox"] }).notNull(),
     setId: text("set_id").notNull(),
     service: text().notNull(),
     version: text().notNull(),
@@ -392,7 +397,7 @@ export const achievementSet = sqliteTable(
 export const achievementGroup = sqliteTable(
   "achievement_group",
   {
-    provider: text({ enum: ["steam", "psn"] }).notNull(),
+    provider: text({ enum: ["steam", "psn", "xbox"] }).notNull(),
     setId: text("set_id").notNull(),
     groupId: text("group_id").notNull(),
     position: integer().notNull(),
@@ -405,7 +410,7 @@ export const achievementGroup = sqliteTable(
 export const achievement = sqliteTable(
   "achievement",
   {
-    provider: text({ enum: ["steam", "psn"] }).notNull(),
+    provider: text({ enum: ["steam", "psn", "xbox"] }).notNull(),
     setId: text("set_id").notNull(),
     achievementId: text("achievement_id").notNull(),
     // The service's own order, which follows the game.
@@ -423,6 +428,8 @@ export const achievement = sqliteTable(
     iconKey: text("icon_key"),
     // The share of all players who have it, the same for everyone.
     earnedRate: real("earned_rate"),
+    // Gamerscore on Xbox; the other services have no points.
+    points: integer(),
   },
   (table) => [
     primaryKey({ columns: [table.provider, table.setId, table.achievementId] }),
@@ -465,7 +472,7 @@ export const achievementList = sqliteTable(
 export const providerUsage = sqliteTable(
   "provider_usage",
   {
-    provider: text({ enum: ["steam", "psn"] }).notNull(),
+    provider: text({ enum: ["steam", "psn", "xbox"] }).notNull(),
     date: text().notNull(),
     requests: integer().notNull(),
   },
@@ -530,7 +537,7 @@ export const activity = sqliteTable(
     // The status for `added` and `status`, the rating for `rated`, the number of games for
     // `imported`.
     value: text().notNull(),
-    provider: text({ enum: ["steam", "psn"] }),
+    provider: text({ enum: ["steam", "psn", "xbox"] }),
     at: integer({ mode: "timestamp_ms" }).notNull(),
   },
   (table) => [

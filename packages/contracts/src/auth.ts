@@ -66,6 +66,22 @@ const keyErrors = { INVALID_KEY: { status: 400 }, KEY_IN_ENVIRONMENT: { status: 
 const psnToken = z.object({ expiresAt: timestamp, refused: z.boolean() });
 export type PsnTokenState = z.infer<typeof psnToken>;
 
+/**
+ * The admin's sign-in to Xbox. `waiting`: a code is on screen for microsoft.com/link. `revoked`
+ * and `client_disabled`: Microsoft turned the sign-in down. `problem` says why the last wait
+ * ended without a sign-in.
+ */
+const xboxSignIn = z.object({
+  state: z.enum(["none", "waiting", "signed_in", "revoked", "client_disabled"]),
+  userCode: z.string().nullable(),
+  verificationUri: z.string().nullable(),
+  expiresAt: timestamp.nullable(),
+  gamertag: z.string().nullable(),
+  signedInAt: timestamp.nullable(),
+  problem: z.enum(["expired", "no_profile", "unreachable"]).nullable(),
+});
+export type XboxSignInState = z.infer<typeof xboxSignIn>;
+
 const empty = z.object({});
 
 const tooManyAttempts = {
@@ -176,6 +192,7 @@ export const adminContract = {
       steam: keyStatus,
       psn: keyStatus,
       psnToken: psnToken.nullable(),
+      xbox: xboxSignIn,
     }),
   ),
   setIgdbKeys: oc
@@ -193,10 +210,22 @@ export const adminContract = {
     .input(psnTokenInput)
     .output(keySaved)
     .errors(keyErrors),
+  /** Shows a code for microsoft.com/link, the same one again while it still holds. */
+  xboxSignIn: oc
+    .route({ method: "POST", path: "/admin/keys/xbox/sign-in" })
+    .output(xboxSignIn)
+    .errors({ XBOX_UNREACHABLE: { status: 502 } }),
+  xboxSignInCancel: oc
+    .route({ method: "POST", path: "/admin/keys/xbox/cancel" })
+    .output(xboxSignIn),
   /** What the admin should hear about on the home screen; null when there is nothing. */
-  notices: oc
-    .route({ method: "GET", path: "/admin/notices" })
-    .output(z.object({ psnToken: psnToken.nullable() })),
+  notices: oc.route({ method: "GET", path: "/admin/notices" }).output(
+    z.object({
+      psnToken: psnToken.nullable(),
+      /** Microsoft turned the Xbox sign-in down. */
+      xboxSignIn: z.enum(["revoked", "client_disabled"]).nullable(),
+    }),
+  ),
   deleteKey: oc
     .route({ method: "POST", path: "/admin/keys/delete" })
     .input(z.object({ provider: keyProvider }))

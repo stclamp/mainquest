@@ -26,6 +26,7 @@ import {
   listItemsInState,
   listPendingItems,
   listRecentlyStarted,
+  listSummaryCounts,
   listTrophySetOwners,
   markAchievementsChecked,
   moveItem,
@@ -49,11 +50,14 @@ import type {
 import {
   chunk,
   conceptItemId,
+  importableTitles,
+  isXbox360Title,
   isRecentlyPlayed,
   isTimeZone,
   localDate,
   mergePsnLibrary,
   nextPsnSyncAt,
+  parseGamertag,
   parsePsnId,
   parseSteamProfile,
   PSN_SYNC_SLACK_MS,
@@ -61,6 +65,7 @@ import {
   snapshotDay,
   startedSince,
   trackChanges,
+  xboxSummaryKey,
 } from "@mainquest/domain";
 import {
   createPsnClient,
@@ -69,6 +74,13 @@ import {
   TITLES_PER_SET_QUERY,
 } from "../../providers/psn.js";
 import { createSteamClient, SteamError } from "../../providers/steam.js";
+import {
+  createXboxClient,
+  TITLES_PER_STATS_QUERY,
+  XboxRateLimitError,
+  XboxSignInError,
+} from "../../providers/xbox.js";
+import type { XboxClient } from "../../providers/xbox.js";
 import type { Pace, SteamOwnedGame } from "../../providers/steam.js";
 import { avatarVersion } from "../../providers/avatars.js";
 import type { AvatarStore } from "./avatars.js";
@@ -77,9 +89,10 @@ import type { Fetch } from "../../providers/key-check.js";
 import type { KeyStore } from "../admin/keys.js";
 import { imageUrl } from "../catalog/service.js";
 import type { Catalog } from "../catalog/service.js";
-import { PermanentJobError } from "../jobs/index.js";
+import { DeferJobError, PermanentJobError } from "../jobs/index.js";
 import type { JobContext, Jobs } from "../jobs/index.js";
 import type { Library } from "../library/service.js";
+import { createXboxSignIn } from "./xbox-sign-in.js";
 
 /** Games per matching job: small enough that a restart repeats little work. */
 export const MATCH_PORTION = 100;
@@ -123,15 +136,24 @@ interface ConnectionsOptions {
   steamPace?: Pace | undefined;
   psnPace?: Pace | undefined;
   psnDailyRequests?: number | undefined;
+  xboxPace?: Pace | undefined;
+  xboxDailyRequests?: number | undefined;
 }
 
-const PROVIDERS: ConnectionProvider[] = ["steam", "psn"];
+const PROVIDERS: ConnectionProvider[] = ["steam", "psn", "xbox"];
+
+/** Services that ban accounts asking too often: a connection syncs once a day at most. */
+const isDailyLimited = (provider: ConnectionProvider) => provider !== "steam";
 
 const CONCEPT_PREFIX = conceptItemId("");
 
 /** The store ID IGDB knows an item by, or undefined for one only the title can match. */
-function storeId(provider: ConnectionProvider, externalId: string): string | undefined {
+function storeId(
+  provider: ConnectionProvider,
+  { externalId, storeId: stored }: { externalId: string; storeId: string | null },
+): string | undefined {
   if (provider === "steam") return externalId;
+  if (provider === "xbox") return stored ?? undefined;
   return externalId.startsWith(CONCEPT_PREFIX)
     ? externalId.slice(CONCEPT_PREFIX.length)
     : undefined;
@@ -140,6 +162,7 @@ function storeId(provider: ConnectionProvider, externalId: string): string | und
 const MATCHED_BY_STORE: Record<ConnectionProvider, MatchedBy> = {
   steam: "steam_id",
   psn: "psn_id",
+  xbox: "xbox_id",
 };
 
 export function createConnections({
@@ -155,6 +178,8 @@ export function createConnections({
   steamPace,
   psnPace,
   psnDailyRequests,
+  xboxPace,
+  xboxDailyRequests,
 }: ConnectionsOptions) {
   const steam = createSteamClient(fetch, steamPace);
   // Every request to Sony counts towards the server's daily ceiling, whichever job makes it.
@@ -166,25 +191,47 @@ export function createConnections({
       addUsage(db, "psn", localDate(now(), serverTimeZone));
     },
   );
+  // Microsoft's requests count the same way, against a ceiling of their own.
+  const xbox: XboxClient = createXboxClient(
+    fetch,
+    keys.xboxSession,
+    xboxPace,
+    () => now().getTime(),
+    () => {
+      addUsage(db, "xbox", localDate(now(), serverTimeZone));
+    },
+  );
   const achievements = createAchievements({
     db,
     psn,
     steam,
+    xbox,
     keys,
     jobs,
     now,
     serverTimeZone,
     dailyRequests: psnDailyRequests,
+    xboxDailyRequests,
   });
 
-  const isAvailable = (provider: ConnectionProvider) =>
-    (provider === "steam" ? keys.steam() : keys.psn()) !== undefined;
+  /** A refused Xbox sign-in still counts: the cards then say the admin has to sign in again. */
+  const isAvailable = (provider: ConnectionProvider) => {
+    if (provider === "steam") return keys.steam() !== undefined;
+    if (provider === "psn") return keys.psn() !== undefined;
+    return keys.xbox() !== undefined || keys.xboxRefusal() !== undefined;
+  };
 
   /** Sony turned the admin's token down, which stops every PlayStation sync until a new one. */
   const isPsnRefused = () => keys.psnToken(now())?.refused ?? false;
+  const isXboxRefused = () => keys.xboxRefusal() !== undefined;
+  /** The admin's side was turned down: every connection of the service waits for them. */
+  const isRefused = (provider: ConnectionProvider) =>
+    provider === "psn" ? isPsnRefused() : provider === "xbox" ? isXboxRefused() : false;
 
-  const parseProfile = (provider: ConnectionProvider, input: string) =>
-    provider === "steam" ? parseSteamProfile(input) : parsePsnId(input);
+  function parseProfile(provider: ConnectionProvider, input: string) {
+    if (provider === "steam") return parseSteamProfile(input);
+    return provider === "psn" ? parsePsnId(input) : parseGamertag(input);
+  }
 
   const timeZoneOf = (userId: string) => getUserSetting(db, userId).timeZone ?? serverTimeZone;
 
@@ -199,14 +246,14 @@ export function createConnections({
    * from all of them, though only the sync that met the refusal recorded it.
    */
   function shownStatus(row: ConnectionRow): ConnectionStatus {
-    if (row.provider !== "psn" || row.status === "disconnected") return row.status;
-    if (isPsnRefused()) return "key_expired";
+    if (row.provider === "steam" || row.status === "disconnected") return row.status;
+    if (isRefused(row.provider)) return "key_expired";
     return row.status === "key_expired" ? "ok" : row.status;
   }
 
-  /** When "sync now" opens again; only PlayStation has to wait. */
+  /** When "sync now" opens again; Steam never has to wait. */
   function nextSyncOf(row: ConnectionRow): Date | undefined {
-    if (row.provider !== "psn" || row.status !== "ok") return undefined;
+    if (!isDailyLimited(row.provider) || row.status !== "ok") return undefined;
     return nextPsnSyncAt(row.syncedAt, now());
   }
 
@@ -274,7 +321,7 @@ export function createConnections({
    */
   function finishedAt(userId: string, connectionId: string): Date {
     const row = findConnection(db, userId, connectionId);
-    return row?.provider === "psn" ? (row.runStartedAt ?? now()) : now();
+    return row && isDailyLimited(row.provider) ? (row.runStartedAt ?? now()) : now();
   }
 
   /** Records why the sync can't go on without the person, and stops it without retries. */
@@ -595,6 +642,148 @@ export function createConnections({
     }
   }
 
+  /** The row of the account behind the gamertag, with the name and picture brought up to date. */
+  async function resolveXboxAccount(
+    row: ConnectionRow,
+    signal: AbortSignal,
+    runId: string,
+  ): Promise<{ account: ConnectionRow & { externalId: string }; gamerscore: number } | undefined> {
+    const gamertag = parseGamertag(row.profileInput);
+    const profile = gamertag === undefined ? undefined : await xbox.profile(gamertag, signal);
+    if (!profile) return stop(row, runId, "not_found", "No Xbox profile has this gamertag");
+    const account = settleAccount(row, profile.xuid, runId);
+    if (!account) return undefined;
+    await savePlayer(account, runId, profile.gamertag, profile.avatarUrl);
+    return { account, gamerscore: profile.gamerscore };
+  }
+
+  async function importXboxGames(
+    account: ConnectionRow & { externalId: string },
+    gamerscore: number,
+    signal: AbortSignal,
+    runId: string,
+  ): Promise<void> {
+    const { userId, id } = account;
+    const titles = importableTitles(await xbox.titles(account.externalId, signal));
+    // A private history answers like an empty one; the gamerscore, seen either way, tells them
+    // apart. What an earlier sync brought stays.
+    if (titles.length === 0 && gamerscore > 0) {
+      stop(account, runId, "private", "The profile hides its game history");
+    }
+    const minutes = new Map<string, number>();
+    for (const batch of chunk(titles, TITLES_PER_STATS_QUERY)) {
+      const found = await xbox.minutesPlayed(
+        account.externalId,
+        batch.map(({ titleId }) => titleId),
+        signal,
+      );
+      for (const [titleId, value] of found) minutes.set(titleId, value);
+    }
+
+    const pending = saveOwnedGames(
+      db,
+      userId,
+      id,
+      runId,
+      titles.map((title): OwnedGame => ({
+        externalId: title.titleId,
+        name: title.name,
+        minutes: minutes.get(title.titleId) ?? 0,
+        lastPlayedAt: title.lastPlayedAt,
+        // Some older games keep no minutes: there is no history of them to write.
+        hasPlaytime: minutes.has(title.titleId),
+        storeId: title.productId,
+      })),
+      snapshotDay(now(), timeZoneOf(userId)),
+      now(),
+      startedSince,
+      trackChanges,
+    );
+    // The list of played games doesn't tell how many achievements a started game has: that
+    // waits for the game's own list, which keeps the counts it brought until the next one.
+    const known = listSummaryCounts(db, userId, id);
+    saveTrophySummaries(
+      db,
+      userId,
+      id,
+      runId,
+      titles
+        .filter(({ achievements: counts }) => counts.totalGamerscore > 0)
+        .map((title) => ({
+          setId: title.titleId,
+          externalId: title.titleId,
+          name: title.name,
+          platform: "",
+          ...(known.get(title.titleId) ?? { earned: 0, total: 0, progress: 0 }),
+          platinum: false,
+          service: isXbox360Title(title) ? "xbox360" : "xbox",
+          version: String(title.achievements.totalGamerscore),
+          hasGroups: false,
+          sourceUpdatedAt: xboxSummaryKey(title.achievements),
+        })),
+    );
+    queuePortions(account, runId, pending);
+  }
+
+  async function syncXbox(found: ConnectionRow, job: JobContext): Promise<void> {
+    const { userId } = found;
+    if (isXboxRefused()) {
+      updateConnection(db, userId, found.id, { status: "key_expired", statusDetail: null });
+      throw new PermanentJobError("Microsoft refused the Xbox sign-in");
+    }
+    if (keys.xbox() === undefined) {
+      updateConnection(db, userId, found.id, { status: "no_key", statusDetail: null });
+      throw new PermanentJobError("The admin has not signed in to Xbox");
+    }
+    if (isTooSoon(found)) {
+      if (found.status === "pending" || found.status === "key_expired") {
+        updateConnection(db, userId, found.id, { status: "ok", statusDetail: null });
+      }
+      return;
+    }
+
+    const runId = job.id;
+    const row = updateConnection(db, userId, found.id, {
+      status: "syncing",
+      runId,
+      runTotal: 0,
+      runDone: 0,
+      runStartedAt: now(),
+    });
+    if (!row) return;
+    let account: ConnectionRow = row;
+    try {
+      const resolved = await resolveXboxAccount(row, job.signal, runId);
+      if (!resolved) return;
+      account = resolved.account;
+      if (
+        resolved.account.id !== row.id &&
+        isTooSoon({ ...resolved.account, status: found.status })
+      ) {
+        updateRun(db, userId, resolved.account.id, runId, { status: "ok", statusDetail: null });
+        return;
+      }
+      await importXboxGames(resolved.account, resolved.gamerscore, job.signal, runId);
+    } catch (error) {
+      if (error instanceof XboxSignInError) {
+        keys.markXboxRefused(error.kind, error.fingerprint);
+        updateRun(db, userId, account.id, runId, { status: "key_expired" });
+        throw new PermanentJobError(error.message);
+      }
+      if (!(error instanceof PermanentJobError) && !job.signal.aborted) {
+        updateRun(db, userId, account.id, runId, { status: "unavailable" });
+      }
+      if (error instanceof XboxRateLimitError && error.retryAfterMs !== undefined) {
+        throw new DeferJobError(
+          new Date(now().getTime() + error.retryAfterMs),
+          true,
+          error.message,
+        );
+      }
+      throw error;
+    }
+  }
+
   async function sync(
     { userId, connectionId }: { userId: string; connectionId: string },
     job: JobContext,
@@ -604,6 +793,10 @@ export function createConnections({
     if (!found || found.status === "disconnected") return;
     if (found.provider === "psn") {
       await syncPsn(found, job);
+      return;
+    }
+    if (found.provider === "xbox") {
+      await syncXbox(found, job);
       return;
     }
 
@@ -689,7 +882,7 @@ export function createConnections({
     const byStore = MATCHED_BY_STORE[provider];
     const pending = listPendingItems(db, userId, connectionId, itemIds).map((item) => ({
       ...item,
-      storeId: storeId(provider, item.externalId),
+      storeId: storeId(provider, item),
     }));
     const storeIds = pending.flatMap(({ storeId: id }) => id ?? []);
     const bind = (itemId: string, gameId: string, by: MatchedBy) => {
@@ -728,19 +921,45 @@ export function createConnections({
 
   function syncAll(): void {
     const time = new Date(now().getTime() + PSN_SYNC_SLACK_MS);
-    const psnBlocked = !isAvailable("psn") || isPsnRefused();
+    const blocked = {
+      steam: false,
+      psn: !isAvailable("psn") || isPsnRefused(),
+      xbox: keys.xbox() === undefined,
+    };
     for (const row of listConnectionsToSync(db, WAITING_FOR_PERSON)) {
       // A missing or refused key gets fixed by the admin, not the person, so those come back on
       // their own once it is.
       if (row.provider === "steam" && row.status === "no_key" && !isAvailable("steam")) continue;
-      if (row.provider === "psn") {
-        if (psnBlocked) continue;
+      if (isDailyLimited(row.provider)) {
+        if (blocked[row.provider]) continue;
         // A sync by hand less than a day ago stands in for tonight's.
         if (nextPsnSyncAt(row.syncedAt, time) !== undefined) continue;
       }
       queueSync(row.userId, row.id);
     }
   }
+
+  /**
+   * After a new sign-in or token, the connections a refusal stopped sync at once rather than at
+   * night: some of them never got a first import. Each still keeps to its daily limit.
+   */
+  function resume(provider: ConnectionProvider): void {
+    for (const row of listConnectionsToSync(db, WAITING_FOR_PERSON)) {
+      if (row.provider !== provider || row.status !== "key_expired") continue;
+      updateConnection(db, row.userId, row.id, { status: "pending", statusDetail: null });
+      queueSync(row.userId, row.id);
+    }
+  }
+
+  const xboxSignIn = createXboxSignIn({
+    xbox,
+    keys,
+    jobs,
+    now,
+    onSignedIn: () => {
+      resume("xbox");
+    },
+  });
 
   return {
     loadAchievements: achievements.load,
@@ -766,17 +985,12 @@ export function createConnections({
       };
     },
 
-    /**
-     * After a new token, the connections Sony's refusal stopped sync at once rather than at
-     * night: some of them never got a first import.
-     */
     resumePsn(): void {
-      for (const row of listConnectionsToSync(db, WAITING_FOR_PERSON)) {
-        if (row.provider !== "psn" || row.status !== "key_expired") continue;
-        updateConnection(db, row.userId, row.id, { status: "pending", statusDetail: null });
-        queueSync(row.userId, row.id);
-      }
+      resume("psn");
     },
+
+    /** The admin's Xbox sign-in by a code typed at microsoft.com/link. */
+    xboxSignIn,
 
     /**
      * Connections brought over from another server: each syncs at once, like a new one, or
@@ -788,7 +1002,7 @@ export function createConnections({
         if (!row || row.status === "disconnected") continue;
         if (!isAvailable(row.provider)) {
           updateConnection(db, userId, id, { status: "no_key", statusDetail: null });
-        } else if (row.provider === "psn" && isPsnRefused()) {
+        } else if (isRefused(row.provider)) {
           updateConnection(db, userId, id, { status: "key_expired", statusDetail: null });
         } else {
           queueFirstSync(userId, id);
@@ -844,7 +1058,7 @@ export function createConnections({
       const row = findConnection(db, userId, id);
       if (!row || row.status === "disconnected") return "not-found" as const;
       if (!isAvailable(row.provider)) return "no-key" as const;
-      if (row.provider === "psn" && isPsnRefused()) return "no-key" as const;
+      if (isRefused(row.provider)) return "no-key" as const;
       if (nextSyncOf(row) !== undefined) return "too-soon" as const;
       queueSync(userId, id);
       // Shown as starting at once, so the screen watches until the sync is through.

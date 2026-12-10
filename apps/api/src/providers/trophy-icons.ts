@@ -6,8 +6,8 @@ import type { Fetch } from "./key-check.js";
 const DOWNLOAD_TIMEOUT_MS = 10_000;
 // Sony's icons are 512 px and about 290 KB each; a list of fifty would weigh 14 MB on a phone.
 export const ICON_SIZE = 96;
-// Sony serves trophy icons from its file host, with no token; only that host and Steam's are
-// ever fetched.
+// Sony serves trophy icons from its file host, with no token; only that host, Steam's and Xbox's
+// are ever fetched.
 // Some icons named `.png` come as JPEG (seen 2026-11-11 on "Vampire Survivors").
 const TYPES = ["image/png", "image/jpeg"];
 const TROPHY_ICON = /^https:\/\/psnobj\.prod\.dl\.playstation\.net\/psnobj\/[\w/.-]+\.png$/u;
@@ -15,9 +15,17 @@ const TROPHY_ICON = /^https:\/\/psnobj\.prod\.dl\.playstation\.net\/psnobj\/[\w/
 const STEAM_ICON =
   /^https:\/\/shared\.akamai\.steamstatic\.com\/community_assets\/images\/apps\/\d+\/\w+\.(?:jpg|png)$/u;
 
+// Xbox serves current games' icons through its image service, by an opaque address, and Xbox 360
+// ones from a path built of the game's and the icon's numbers. Neither needs a token.
+const XBOX_ICON =
+  /^https:\/\/images-eds-ssl\.xboxlive\.com\/image\?url=[\w.~%-]+(?:&[\w=&.%-]*)?$/u;
+const XBOX_360_ICON =
+  /^https:\/\/image-ssl\.xboxlive\.com\/global\/t\.[0-9A-F]+\/ach\/0\/[0-9A-F]+$/u;
+const ICONS = [TROPHY_ICON, STEAM_ICON, XBOX_ICON, XBOX_360_ICON];
+
 /** The name an icon is stored and served by, or undefined for an address of anywhere else. */
 export function trophyIconKey(url: string): string | undefined {
-  if (!TROPHY_ICON.test(url) && !STEAM_ICON.test(url)) return undefined;
+  if (!ICONS.some((pattern) => pattern.test(url))) return undefined;
   return createHash("sha256").update(url).digest("hex").slice(0, 32);
 }
 

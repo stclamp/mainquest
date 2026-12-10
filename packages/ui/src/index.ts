@@ -77,6 +77,7 @@ export {
   SettingRow,
   SettingRowNote,
   SettingRowText,
+  DeviceCode,
   SettingRows,
   SettingSelect,
   SettingsGroup,

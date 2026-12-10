@@ -104,7 +104,7 @@ function bodyOf(init: RequestInit | undefined): string {
 
 function answerIgdb(url: string, query: string): Response {
   if (url.endsWith("/external_games")) {
-    const source = /external_game_source = (\d+)/u.exec(query)?.[1];
+    const source = /external_game_source = \((\d+)\)/u.exec(query)?.[1];
     const uids = [...query.matchAll(/"(\d+)"/gu)].map(([, uid]) => uid ?? "");
     return Response.json(
       source !== "36"
@@ -730,13 +730,14 @@ describe("the admin's token", () => {
         psnToken: unknown;
       };
     // First seen now: the 60 days start here.
-    expect(await notices()).toEqual({ psnToken: null });
+    expect(await notices()).toEqual({ psnToken: null, xboxSignIn: null });
 
     clock = new Date("2027-01-03T11:59:00Z");
-    expect(await notices()).toEqual({ psnToken: null });
+    expect(await notices()).toEqual({ psnToken: null, xboxSignIn: null });
     clock = new Date("2027-01-03T12:00:00Z");
     expect(await notices()).toEqual({
       psnToken: { expiresAt: "2027-01-10T12:00:00.000Z", refused: false },
+      xboxSignIn: null,
     });
   });
 

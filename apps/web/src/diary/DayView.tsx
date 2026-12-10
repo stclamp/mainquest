@@ -39,7 +39,7 @@ import {
 import type { FeedDay, FeedItem } from "./queries.js";
 import type { Note } from "./NoteDialog.js";
 
-const PROVIDERS = { steam: "Steam", psn: "PlayStation" } as const;
+const PROVIDERS = { steam: "Steam", psn: "PlayStation", xbox: "Xbox" } as const;
 /** PlayStation names a set's console briefly; the diary writes it out. */
 const CONSOLES: Record<string, string> = {
   PS5: "PlayStation 5",

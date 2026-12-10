@@ -20,6 +20,7 @@ export const jobPayloads = {
     connectionId: z.string(),
     setId: z.string(),
   }),
+  "xbox.signIn": z.object({}),
   "maintenance.cleanup": z.object({}),
   "maintenance.backup": z.object({}),
   "data.import": z.object({ userId: z.string(), importId: z.string() }),

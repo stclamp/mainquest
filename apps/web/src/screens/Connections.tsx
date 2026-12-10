@@ -1,6 +1,6 @@
 import type { ConnectionCard, ConnectionItem, ConnectionProvider } from "@mainquest/contracts";
 import { PROFILE_INPUT_MAX_LENGTH } from "@mainquest/contracts";
-import { parsePsnId, parseSteamProfile } from "@mainquest/domain";
+import { parseGamertag, parsePsnId, parseSteamProfile } from "@mainquest/domain";
 import {
   Button,
   ConnectionsColumn,
@@ -43,13 +43,16 @@ const SKELETON_DELAY_MS = 200;
 
 const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-// PSN caps an Online ID at 16 characters, so a longer one is a mistake to show, not to send.
-const PSN_ID_MAX_LENGTH = 16;
+// PSN caps an Online ID at 16 characters, and a gamertag is 15 with up to five more for its
+// number, so a longer one is a mistake to show, not to send.
+const NAME_MAX_LENGTH = { steam: PROFILE_INPUT_MAX_LENGTH, psn: 16, xbox: 20 } as const;
 
 const isTooSoon = (error: unknown) => error instanceof ORPCError && error.code === "TOO_SOON";
 
-const isProfile = (provider: ConnectionProvider, text: string) =>
-  provider === "steam" ? parseSteamProfile(text) !== undefined : parsePsnId(text) !== undefined;
+function isProfile(provider: ConnectionProvider, text: string): boolean {
+  if (provider === "steam") return parseSteamProfile(text) !== undefined;
+  return (provider === "psn" ? parsePsnId(text) : parseGamertag(text)) !== undefined;
+}
 
 function ConnectForm({ provider, notFound }: { provider: ConnectionProvider; notFound: boolean }) {
   const { t } = useTranslation();
@@ -88,7 +91,7 @@ function ConnectForm({ provider, notFound }: { provider: ConnectionProvider; not
         value={profile}
         error={error}
         // A few over the limit, so that the message says why rather than the field going quiet.
-        maxLength={provider === "steam" ? PROFILE_INPUT_MAX_LENGTH : PSN_ID_MAX_LENGTH + 8}
+        maxLength={provider === "steam" ? PROFILE_INPUT_MAX_LENGTH : NAME_MAX_LENGTH[provider] + 8}
         autoComplete="off"
         autoCapitalize="none"
         spellCheck={false}
@@ -170,7 +173,7 @@ function gamesText(t: TFunction, provider: ConnectionProvider, connection: Conne
   const context = { context: provider };
   if (status === "private") return t("connections.private", context);
   if (status === "unavailable") return t("connections.unavailable", context);
-  if (status === "key_expired") return t("connections.keyExpired");
+  if (status === "key_expired") return t("connections.keyExpired", context);
   if (progress) {
     return progress.total === 0
       ? t("connections.starting", context)
@@ -208,7 +211,7 @@ function ConnectedAccount({
   });
   const importing = isImporting(connection);
   const expired = connection.status === "key_expired";
-  // PlayStation allows one sync a day; the button says when the next one opens.
+  // PlayStation and Xbox allow one sync a day; the button says when the next one opens.
   const wait =
     connection.nextSyncAt === null
       ? undefined
@@ -353,7 +356,7 @@ function useStatusAnnouncement(provider: ConnectionProvider, connection: Connect
       setMessage(t("connections.importDone", context));
     } else if (now === "private") setMessage(t("connections.private", context));
     else if (now === "unavailable") setMessage(t("connections.unavailable", context));
-    else if (now === "key_expired") setMessage(t("connections.keyExpired"));
+    else if (now === "key_expired") setMessage(t("connections.keyExpired", context));
     else if (now === undefined && was !== undefined) {
       setMessage(t("connections.disconnected", context));
     }

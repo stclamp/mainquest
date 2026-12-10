@@ -223,10 +223,13 @@ const unmatchedRoute = createRoute({
   validateSearch: ({
     tab,
     source,
-  }: Record<string, unknown>): { tab?: "hidden" | undefined; source?: "psn" | undefined } => ({
+  }: Record<string, unknown>): {
+    tab?: "hidden" | undefined;
+    source?: "psn" | "xbox" | undefined;
+  } => ({
     tab: tab === "hidden" ? "hidden" : undefined,
     // Steam is the default, so its links stay as they were.
-    source: source === "psn" ? "psn" : undefined,
+    source: source === "psn" || source === "xbox" ? source : undefined,
   }),
   component: Unmatched,
 });

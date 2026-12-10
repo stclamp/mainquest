@@ -4,7 +4,7 @@ import { formatShortDay } from "../diary/format.js";
 
 type HoursSince = StatsOverview["hoursSince"];
 
-const SERVICE_NAMES = { steam: "Steam", psn: "PlayStation" } as const;
+const SERVICE_NAMES = { steam: "Steam", psn: "PlayStation", xbox: "Xbox" } as const;
 
 /** Hours as the screen writes them: whole hours, or minutes under one. */
 export function formatHours(t: TFunction, language: string, minutes: number): string {
@@ -13,14 +13,16 @@ export function formatHours(t: TFunction, language: string, minutes: number): st
   return t("stats.hoursShort", { value: new Intl.NumberFormat(language).format(hours) });
 }
 
-export function servicesOf(t: TFunction, providers: ("steam" | "psn")[]): string {
+export function servicesOf(t: TFunction, providers: ("steam" | "psn" | "xbox")[]): string {
   // Steam first, whatever order the services were connected in.
-  const names = (["steam", "psn"] as const)
+  const names = (["steam", "psn", "xbox"] as const)
     .filter((provider) => providers.includes(provider))
     .map((provider) => SERVICE_NAMES[provider]);
-  const [first, second] = names;
-  if (first === undefined) return "";
-  return second === undefined ? first : t("stats.and", { first, second });
+  const last = names.at(-1);
+  if (last === undefined) return "";
+  return names.length === 1
+    ? last
+    : t("stats.and", { first: names.slice(0, -1).join(", "), second: last });
 }
 
 /** Where the hours of years come from, under the table. */

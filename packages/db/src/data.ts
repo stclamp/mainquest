@@ -281,12 +281,12 @@ export interface ImportedActivity {
   kind: (typeof activity.$inferInsert)["kind"];
   date: string;
   value: string;
-  provider: "steam" | "psn" | null;
+  provider: "steam" | "psn" | "xbox" | null;
   at: Date;
 }
 
 export interface ImportedConnection {
-  provider: "steam" | "psn";
+  provider: "steam" | "psn" | "xbox";
   externalId: string | null;
   profileInput: string;
   displayName: string | null;
@@ -314,7 +314,7 @@ export function writeImportedData(
   db: Db,
   userId: string,
   data: ImportedData,
-): { id: string; provider: "steam" | "psn" }[] {
+): { id: string; provider: "steam" | "psn" | "xbox" }[] {
   return inTransaction(db, () => {
     db.insert(userSetting)
       .values({ userId, ...data.settings })
@@ -349,7 +349,7 @@ export function writeImportedData(
       }),
     );
 
-    const live: { id: string; provider: "steam" | "psn" }[] = [];
+    const live: { id: string; provider: "steam" | "psn" | "xbox" }[] = [];
     for (const { items, snapshots, changes, live: isLive, ...fields } of data.connections) {
       const id = randomUUIDv7();
       db.insert(connection)

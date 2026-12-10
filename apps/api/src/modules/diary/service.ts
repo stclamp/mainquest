@@ -1,4 +1,5 @@
 import type {
+  ConnectionProvider,
   DiaryNote,
   FeedDay,
   FeedItem,
@@ -541,7 +542,7 @@ export function createDiary({
     },
 
     /** New games from an import, told one by one as matching finds them. */
-    onImported(userId: string, provider: "steam" | "psn", added: number) {
+    onImported(userId: string, provider: ConnectionProvider, added: number) {
       addImportedCount(db, userId, provider, today(userId), added, now());
     },
 

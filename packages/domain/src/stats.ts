@@ -106,10 +106,15 @@ export function wholeShares(values: readonly number[]): number[] {
 
 /**
  * The platform hours from a service were played on, as a catalog slug: Steam is the PC, and
- * PlayStation is the console of the game's trophy sets, when they name one. Empty when unknown.
+ * PlayStation is the console of the game's trophy sets, when they name one. Null when unknown.
  */
-export function sourcePlatform(provider: "steam" | "psn", trophyPlatforms: readonly string[]) {
+export function sourcePlatform(
+  provider: "steam" | "psn" | "xbox",
+  trophyPlatforms: readonly string[],
+) {
   if (provider === "steam") return "win";
+  // An Xbox account covers the consoles and the PC alike.
+  if (provider === "xbox") return null;
   return defaultPlatform(trophyPlatforms.map((platform) => ({ provider, platform })));
 }
 
