@@ -2,3 +2,4 @@ LICENSE
 pnpm-lock.yaml
 packages/db/src/migrations/
 CHANGELOG.md
+.release-please-manifest.json

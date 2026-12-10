@@ -25,3 +25,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.release.outputs.tag_name }}
         run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG"
+      # The release pull request is opened by the GitHub Actions bot, and GitHub holds bot-made
+      # pull request runs for manual approval. A dispatched run needs no approval and reports on the
+      # same commit, so the checks show up on the pull request; it never publishes an image.
+      - if: steps.release.outputs.prs_created == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ fromJSON(steps.release.outputs.pr).headBranchName }}
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
