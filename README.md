@@ -5,16 +5,16 @@ A self-hosted tracker for the games you play, finish and want to play. Free and 
 ![The library: a grid of covers under the game you are playing now](docs/images/library.webp)
 
 MainQuest keeps your whole library on your own server: statuses, ratings, playthroughs and hours,
-with a year in review at the end. Hours come in from Steam and PlayStation by themselves, so the
-tracker stays useful without logging every session by hand. One server serves a person, a family or a
+with a year in review at the end. Hours come in from Steam, PlayStation and Xbox by themselves, so
+the tracker stays useful without logging every session by hand. One server serves a person, a family or a
 group of friends, each with their own collection.
 
 ## Features
 
 - **Library.** Find any game in the IGDB catalog, then mark it as playing, completed, want or
   dropped and rate it, right from the cover.
-- **Imports.** Connect a Steam or PlayStation profile: games, hours and achievements or trophies
-  arrive, and the server checks for new ones every night.
+- **Imports.** Connect a Steam, PlayStation or Xbox profile: games, hours and achievements or
+  trophies arrive, and the server checks for new ones every night.
 - **Playthroughs and diary.** Each run of a game with its dates and platform, and day notes for games
   that no service tracks.
 - **Statistics.** Hours by month, genre and platform, for all time and for each year, with the
@@ -54,7 +54,7 @@ services:
 Run `docker compose up -d` and open the address: whoever opens a new server first creates the admin
 account. The setup then asks for IGDB keys, which the game catalog needs, and an optional Steam key.
 
-Everything else, from PlayStation tokens to backups and updates, is in
+Everything else, from PlayStation and Xbox sign-in to backups and updates, is in
 [Self-hosting](docs/self-hosting.md).
 
 ## Development

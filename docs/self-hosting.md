@@ -75,6 +75,19 @@ People then connect by their PSN Online ID, and their profile has to show games 
 everyone. The token lasts about two months; Settings shows when it expires, and imports from
 PlayStation stop until a new one is set.
 
+**Xbox** has no public API either, so the server reads profiles through one Microsoft account that an
+admin signs in once under Settings → Keys:
+
+1. Use a spare Microsoft account rather than your own. It needs an Xbox profile: if it has none, sign
+   in to [xbox.com](https://www.xbox.com) with it once and create one.
+2. Press Sign in, open [microsoft.com/link](https://www.microsoft.com/link) and enter the code shown.
+   The server finishes the sign-in by itself.
+
+People then connect by their gamertag, and their Xbox privacy settings have to show game history and
+achievements to everyone. One connection covers Xbox consoles and Xbox games on PC. The sign-in has no
+environment variable. If it stops working, Settings says so, and imports from Xbox wait until an
+admin signs in again.
+
 Instead of the wizard you can set `IGDB_CLIENT_ID` with `IGDB_CLIENT_SECRET`, `STEAM_API_KEY` and
 `PSN_NPSSO`.
 A key from the environment wins over a stored one and hides its wizard step, if it has one. Stored keys are
