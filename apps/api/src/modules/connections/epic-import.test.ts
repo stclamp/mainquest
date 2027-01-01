@@ -1,4 +1,14 @@
-import { connection, importItem, job, playtimeChange, playtimeSnapshot } from "@mainquest/db";
+import {
+  achievementSummary,
+  connection,
+  importItem,
+  job,
+  playtimeChange,
+  playtimeSnapshot,
+  providerUsage,
+} from "@mainquest/db";
+import { eq } from "drizzle-orm";
+import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestServer } from "../../test-server.js";
 import type { TestServer } from "../../test-server.js";
@@ -132,6 +142,21 @@ const IGDB_LINKS: Record<string, number> = {
   bdea68145b61462f9cd17068e835aadf: 2,
 };
 
+interface FakeAchievement {
+  name: string;
+  hidden?: boolean;
+  /** Without one, Epic answers in English. */
+  russian?: string;
+}
+
+const ICONS = "https://shared-static-prod.epicgames.com/epic-achievements/prod/live/icons";
+const SURVIVORS_LIST: FakeAchievement[] = [
+  { name: "WINGS", russian: "[ru] wings" },
+  { name: "GARLIC" },
+  { name: "SECRET", hidden: true },
+  { name: "PENTAGRAM" },
+];
+
 let clock: Date;
 let server: TestServer;
 let cookie: string;
@@ -141,7 +166,71 @@ let seconds: Record<string, number>;
 let trouble: ((url: URL) => Response | undefined | Promise<Response | undefined>) | undefined;
 let requests: URL[];
 let issued: number;
+/** Each game's achievements, and what of them the person has, by namespace. */
+let lists: Record<string, FakeAchievement[]>;
+let unlocked: Record<string, Record<string, string>>;
+/** Questions about achievements, as "what namespace language". */
+let questions: string[];
 let steamMinutes: number;
+
+/** The launcher's service: everything comes from one address, told apart by the question. */
+function answerLauncher(init: RequestInit | undefined): Response {
+  const { query, variables } = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as {
+    query: string;
+    variables: { epicAccountId?: string; sandboxId?: string; locale?: string };
+  };
+  const { sandboxId = "", locale } = variables;
+  if (query.includes("productAchievementsRecordBySandbox")) {
+    questions.push(`list ${sandboxId} ${String(locale)}`);
+    const achievements =
+      lists[sandboxId]?.map(({ name, hidden = false, russian }) => {
+        const text = (locale === "ru" ? russian : undefined) ?? name.toLowerCase();
+        return {
+          achievement: {
+            name,
+            hidden,
+            unlockedDisplayName: text,
+            unlockedDescription: `How to get ${text}`,
+            unlockedIconLink: `${ICONS}/${name.toLowerCase()}`,
+            XP: 15,
+            rarity: { percent: 3 },
+          },
+        };
+      }) ?? null;
+    return Response.json({
+      data: { Achievement: { productAchievementsRecordBySandbox: { achievements } } },
+    });
+  }
+  // Without the person's token Epic says nothing, and not that it won't.
+  const isPerson =
+    new Headers(init?.headers).get("authorization") === `Bearer access-${String(issued)}` &&
+    variables.epicAccountId === ACCOUNT;
+  if (query.includes("playerAchievementGameRecordsBySandbox")) {
+    questions.push(`unlocked ${sandboxId}`);
+    const mine = unlocked[sandboxId] ?? {};
+    const playerAchievements = (lists[sandboxId] ?? []).map(({ name }) => ({
+      playerAchievement: {
+        achievementName: name,
+        unlocked: name in mine,
+        unlockDate: mine[name] ?? "N/A",
+      },
+    }));
+    const records = isPerson ? [{ playerAchievements }] : null;
+    return Response.json({
+      data: { PlayerAchievement: { playerAchievementGameRecordsBySandbox: { records } } },
+    });
+  }
+  questions.push("counts");
+  const records = isPerson
+    ? Object.entries(unlocked).map(([namespace, mine]) => ({
+        sandboxId: namespace,
+        totalUnlocked: Object.keys(mine).length,
+      }))
+    : null;
+  return Response.json({
+    data: { PlayerAchievement: { playerAchievementGameRecords: { records } } },
+  });
+}
 
 const withCategories = (paths: string[]) => paths.map((path) => ({ path }));
 
@@ -159,6 +248,7 @@ async function answerEpic(url: URL, init: RequestInit | undefined): Promise<Resp
       displayName: "QuietComet",
     });
   }
+  if (url.pathname === "/graphql") return answerLauncher(init);
   if (new Headers(init?.headers).get("authorization") !== `Bearer access-${String(issued)}`) {
     return new Response(null, { status: 401 });
   }
@@ -233,6 +323,15 @@ function answerIgdb(url: URL, query: string): Response {
 
 const fetch = vi.fn<typeof globalThis.fetch>((input, init) => {
   const url = new URL(input instanceof Request ? input.url : input);
+  if (url.hostname === "shared-static-prod.epicgames.com") {
+    return sharp({ create: { width: 256, height: 256, channels: 3, background: "teal" } })
+      .jpeg()
+      .toBuffer()
+      .then(
+        (bytes) =>
+          new Response(new Uint8Array(bytes), { headers: { "content-type": "image/jpeg" } }),
+      );
+  }
   if (url.hostname.endsWith("epicgames.com")) return answerEpic(url, init);
   if (url.hostname === "id.twitch.tv") {
     return Promise.resolve(Response.json({ access_token: "token", expires_in: 5_000_000 }));
@@ -254,11 +353,12 @@ const fetch = vi.fn<typeof globalThis.fetch>((input, init) => {
 
 const noWait = () => Promise.resolve();
 
-function start(environmentKeys: Record<string, string> = KEYS) {
+function start(environmentKeys: Record<string, string> = KEYS, epicDailyRequests?: number) {
   return createTestServer({
     fetch,
     environmentKeys,
     epicPace: noWait,
+    ...(epicDailyRequests !== undefined && { epicDailyRequests }),
     steamPace: noWait,
     igdbPace: noWait,
     now: () => clock,
@@ -294,6 +394,7 @@ async function nextNight() {
   clock = new Date(Math.ceil((clock.getTime() + 20 * HOUR_MS) / (24 * HOUR_MS)) * 24 * HOUR_MS);
   clock = new Date(clock.getTime() + 4 * HOUR_MS);
   requests = [];
+  questions = [];
   server.jobs.enqueue("library.syncAll", {});
   await runJobs();
 }
@@ -366,6 +467,9 @@ beforeEach(async () => {
   trouble = undefined;
   requests = [];
   issued = 0;
+  lists = {};
+  unlocked = {};
+  questions = [];
   steamMinutes = 1860;
   fetch.mockClear();
   server = start();
@@ -606,7 +710,7 @@ describe("importing an Epic Games library", () => {
 });
 
 describe("syncing Epic Games again", () => {
-  it("makes four requests and no duplicates when there is nothing new", async () => {
+  it("makes five requests and no duplicates when there is nothing new", async () => {
     await firstImport();
     const before = items();
     await nextNight();
@@ -616,6 +720,7 @@ describe("syncing Epic Games again", () => {
       "items",
       "items",
       "all",
+      "graphql",
     ]);
     expect(items()).toEqual(before);
   });
@@ -754,6 +859,319 @@ describe("syncing Epic Games again", () => {
     expect(days.filter(({ minutes }) => minutes > 0)).toEqual([
       expect.objectContaining({ date: "2027-01-02", minutes: 150 }),
     ]);
+  });
+});
+
+interface ShownSet {
+  provider: string;
+  state: string;
+  earned: number;
+  total: number;
+  groups: { achievements: Record<string, unknown>[] }[];
+}
+
+const setsOf = async (name: string, language = "en", as = cookie) =>
+  (
+    await read<{ sets: ShownSet[] }>(
+      `/api/connections/achievements?gameId=${await gameIdOf(name)}&language=${language}`,
+      server,
+      as,
+    )
+  ).sets;
+
+const trophiesOf = async (name: string) =>
+  (await read<{ trophies: unknown[] }>(`/api/library/entry?gameId=${await gameIdOf(name)}`))
+    .trophies;
+
+describe("Epic Games achievements", () => {
+  beforeEach(() => {
+    lists = { [SURVIVORS.namespace]: SURVIVORS_LIST };
+    unlocked = {
+      [SURVIVORS.namespace]: {
+        WINGS: "2026-12-20T18:30:00.000Z",
+        GARLIC: "2026-12-21T19:00:00.000Z",
+      },
+    };
+  });
+
+  it("shows the list with dates, points and rarity, and counts from it", async () => {
+    await firstImport();
+
+    expect(await trophiesOf("Vampire Survivors")).toEqual([
+      expect.objectContaining({ provider: "epic", earned: 2, total: 4, progress: 50 }),
+    ]);
+    const [set] = await setsOf("Vampire Survivors");
+    expect(set).toMatchObject({ provider: "epic", state: "ready", earned: 2, total: 4 });
+    expect(set?.groups).toHaveLength(1);
+    const [wings, , secret] = set?.groups[0]?.achievements ?? [];
+    expect(wings).toMatchObject({
+      name: "wings",
+      detail: "How to get wings",
+      earned: true,
+      earnedAt: "2026-12-20T18:30:00.000Z",
+      rate: 3,
+      points: 15,
+    });
+    // A hidden one comes with its text, for "Reveal" to show without a request.
+    expect(secret).toMatchObject({
+      hidden: true,
+      earned: false,
+      earnedAt: null,
+      detail: "How to get secret",
+    });
+  });
+
+  it("loads the most played games first", async () => {
+    await firstImport();
+    const order = questions.filter((question) => question.endsWith(" en"));
+    expect(order.slice(0, 2)).toEqual([
+      `list ${SURVIVORS.namespace} en`,
+      `list ${ETHAN_NAMESPACE} en`,
+    ]);
+    expect(order.at(-1)).toBe(`list ${GTA.namespace} en`);
+  });
+
+  it("serves the icons itself, small", async () => {
+    await firstImport();
+    const [set] = await setsOf("Vampire Survivors");
+    const icon = String(set?.groups[0]?.achievements[0]?.iconUrl);
+    expect(icon).toMatch(/^\/api\/connections\/trophy-icon\/[0-9a-f]{32}$/u);
+
+    const response = await server.request(icon, { cookie });
+    expect(response.headers.get("content-type")).toBe("image/webp");
+    const { width, height } = await sharp(Buffer.from(await response.arrayBuffer())).metadata();
+    expect([width, height]).toEqual([96, 96]);
+  });
+
+  it("shows the Russian text where there is one, and the English one elsewhere", async () => {
+    await firstImport();
+    const [set] = await setsOf("Vampire Survivors", "ru");
+    const names = set?.groups[0]?.achievements.map(({ name }) => name);
+    expect(names).toEqual([SURVIVORS_LIST[0]?.russian, "garlic", "secret", "pentagram"]);
+  });
+
+  it("doesn't ask for the descriptions again for a second person", async () => {
+    await firstImport();
+    questions = [];
+    const member = await server.createMember(cookie);
+    await server.request("/api/connections/connect-epic", {
+      body: { text: "b".repeat(32) },
+      cookie: member.cookie,
+    });
+    await runJobs();
+
+    expect(questions).toEqual(["counts", `unlocked ${SURVIVORS.namespace}`]);
+    const [set] = await setsOf("Vampire Survivors", "en", member.cookie);
+    expect(set).toMatchObject({ state: "ready", earned: 2, total: 4 });
+  });
+
+  it("shows nothing for a game without any, and asks again only once it was played", async () => {
+    await firstImport();
+    expect(questions).toContain(`list ${ETHAN_NAMESPACE} en`);
+    expect(await trophiesOf("The Vanishing of Ethan Carter")).toEqual([]);
+    expect(await setsOf("The Vanishing of Ethan Carter")).toEqual([]);
+
+    await nextNight();
+    expect(questions).toEqual(["counts"]);
+
+    seconds[ETHAN_REDUX.appName] = 15_000;
+    await nextNight();
+    expect(questions).toEqual(["counts", `list ${ETHAN_NAMESPACE} en`]);
+  });
+
+  it("asks only about the game with a new achievement", async () => {
+    await firstImport();
+    await nextNight();
+    expect(questions).toEqual(["counts"]);
+
+    unlocked[SURVIVORS.namespace] = {
+      ...unlocked[SURVIVORS.namespace],
+      PENTAGRAM: "2027-01-02T20:00:00.000Z",
+    };
+    await nextNight();
+    expect(questions).toEqual(["counts", `unlocked ${SURVIVORS.namespace}`]);
+    expect((await setsOf("Vampire Survivors"))[0]).toMatchObject({ earned: 3, total: 4 });
+  });
+
+  it("finds the achievements a developer added once the game was played", async () => {
+    await firstImport();
+    lists[SURVIVORS.namespace] = [...SURVIVORS_LIST, { name: "NEW" }];
+    await nextNight();
+    expect((await setsOf("Vampire Survivors"))[0]?.total).toBe(4);
+
+    seconds[SURVIVORS.appName] = 50_000;
+    await nextNight();
+    expect((await setsOf("Vampire Survivors"))[0]).toMatchObject({ earned: 2, total: 5 });
+  });
+
+  it("counts an added achievement for everyone with the game", async () => {
+    await firstImport();
+    const member = await server.createMember(cookie);
+    await server.request("/api/connections/connect-epic", {
+      body: { text: "b".repeat(32) },
+      cookie: member.cookie,
+    });
+    await runJobs();
+    // Only the first person's sync sees the new list.
+    const { cards } = await read<{ cards: Card[] }>("/api/connections", server, member.cookie);
+    const other = cards.find(({ provider }) => provider === "epic")?.connection?.id ?? "";
+    await server.request("/api/connections/disconnect", {
+      body: { id: other },
+      cookie: member.cookie,
+    });
+    // One the other person has is gone, and four are new.
+    lists[SURVIVORS.namespace] = [
+      ...SURVIVORS_LIST.filter(({ name }) => name !== "GARLIC"),
+      ...["NEW-1", "NEW-2", "NEW-3", "NEW-4"].map((name) => ({ name })),
+    ];
+    unlocked[SURVIVORS.namespace] = { WINGS: "2026-12-20T18:30:00.000Z" };
+    seconds[SURVIVORS.appName] = 50_000;
+    await nextNight();
+
+    const [set] = await setsOf("Vampire Survivors", "en", member.cookie);
+    expect(set).toMatchObject({ earned: 1, total: 7 });
+    expect(set?.groups[0]?.achievements).toHaveLength(7);
+    const { trophies } = await read<{ trophies: unknown[] }>(
+      `/api/library/entry?gameId=${await gameIdOf("Vampire Survivors")}`,
+      server,
+      member.cookie,
+    );
+    expect(trophies).toEqual([expect.objectContaining({ earned: 1, total: 7, progress: 14 })]);
+  });
+
+  it("gives the set to the copy in the collection when the played one has no game", async () => {
+    lists[ETHAN_NAMESPACE] = [{ name: "TRAIN" }];
+    await firstImport();
+    server.db
+      .update(importItem)
+      .set({ state: "unmatched", gameId: null })
+      .where(eq(importItem.externalId, ETHAN_REDUX.appName))
+      .run();
+    await nextNight();
+    expect(await trophiesOf("The Vanishing of Ethan Carter")).toEqual([
+      expect.objectContaining({ setId: ETHAN_NAMESPACE, total: 1 }),
+    ]);
+  });
+
+  it("asks for the list again when the person has one the server doesn't know", async () => {
+    await firstImport();
+    lists[SURVIVORS.namespace] = [...SURVIVORS_LIST, { name: "NEW" }];
+    unlocked[SURVIVORS.namespace] = {
+      ...unlocked[SURVIVORS.namespace],
+      NEW: "2027-01-02T20:00:00.000Z",
+    };
+    await nextNight();
+    expect((await setsOf("Vampire Survivors"))[0]).toMatchObject({ earned: 3, total: 5 });
+  });
+
+  it("keeps one set for two copies in one namespace", async () => {
+    lists[ETHAN_NAMESPACE] = [{ name: "TRAIN" }, { name: "CAVE" }];
+    unlocked[ETHAN_NAMESPACE] = { TRAIN: "2026-11-02T10:00:00.000Z" };
+    await firstImport();
+
+    expect(await trophiesOf("The Vanishing of Ethan Carter")).toEqual([
+      expect.objectContaining({ setId: ETHAN_NAMESPACE, earned: 1, total: 2 }),
+    ]);
+    expect(await setsOf("The Vanishing of Ethan Carter")).toHaveLength(1);
+    const owner = server.db
+      .select()
+      .from(achievementSummary)
+      .all()
+      .find(({ setId }) => setId === ETHAN_NAMESPACE);
+    expect(owner?.externalId).toBe(ETHAN_REDUX.appName);
+  });
+
+  it("keeps the progress when Epic lists nothing unlocked for a game that has some", async () => {
+    await firstImport();
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    // One more by the count, none by the list.
+    const before = unlocked;
+    unlocked = { [SURVIVORS.namespace]: { ...before[SURVIVORS.namespace], SECRET: "N/A" } };
+    const list = lists[SURVIVORS.namespace] ?? [];
+    lists = { [SURVIVORS.namespace]: [] };
+    await nextNight();
+    await runOutOfAttempts();
+    log.mockRestore();
+    lists = { [SURVIVORS.namespace]: list };
+
+    expect((await setsOf("Vampire Survivors"))[0]).toMatchObject({
+      state: "ready",
+      earned: 2,
+      total: 4,
+    });
+  });
+
+  it("brings the games and hours even when Epic doesn't tell the achievements", async () => {
+    await firstImport();
+    trouble = (url) =>
+      url.pathname === "/graphql" ? new Response("<html>", { status: 403 }) : undefined;
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    seconds[SURVIVORS.appName] = 50_000;
+    await nextNight();
+    log.mockRestore();
+
+    expect((await card()).status).toBe("ok");
+    expect((await playtimeOf("Vampire Survivors"))?.minutes).toBe(833);
+    expect(await trophiesOf("Vampire Survivors")).toEqual([
+      expect.objectContaining({ earned: 2, total: 4 }),
+    ]);
+  });
+
+  it("keeps the achievements of a game that left the library", async () => {
+    await firstImport();
+    library = LIBRARY.filter((item) => item !== SURVIVORS);
+    await nextNight();
+    expect(await trophiesOf("Vampire Survivors")).toEqual([
+      expect.objectContaining({ earned: 2, total: 4 }),
+    ]);
+  });
+
+  it("leaves the set with a game gone from the library when its other copy has no game", async () => {
+    lists[ETHAN_NAMESPACE] = [{ name: "TRAIN" }];
+    await firstImport();
+    server.db
+      .update(importItem)
+      .set({ state: "unmatched", gameId: null })
+      .where(eq(importItem.externalId, ETHAN.appName))
+      .run();
+    library = LIBRARY.filter((item) => item !== ETHAN_REDUX);
+    await nextNight();
+    expect(await trophiesOf("The Vanishing of Ethan Carter")).toHaveLength(1);
+  });
+
+  it("leaves lists past the day's requests for the next night, and the hours come anyway", async () => {
+    server.close();
+    server = start(KEYS, 1);
+    ({ cookie } = await server.createFirstAdmin());
+    await firstImport();
+
+    expect((await card()).status).toBe("ok");
+    expect((await playtimeOf("Vampire Survivors"))?.minutes).toBe(720);
+    expect(questions).toEqual(["counts"]);
+    expect((await setsOf("Vampire Survivors"))[0]?.state).toBe("waiting");
+    // Every request counts, those of the sync too.
+    const [usage] = server.db.select().from(providerUsage).all();
+    expect(usage).toMatchObject({ provider: "epic", requests: requests.length });
+  });
+
+  it("says the list waits for a new sign-in once Epic ended the old one", async () => {
+    server.close();
+    server = start(KEYS, 1);
+    ({ cookie } = await server.createFirstAdmin());
+    await firstImport();
+    trouble = (url) =>
+      url.pathname.endsWith("/oauth/token")
+        ? Response.json(
+            { errorCode: "errors.com.epicgames.account.auth_token.invalid_refresh_token" },
+            { status: 400 },
+          )
+        : undefined;
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await nextNight();
+    log.mockRestore();
+
+    expect((await card()).status).toBe("signed_out");
+    expect((await setsOf("Vampire Survivors"))[0]?.state).toBe("unavailable");
   });
 });
 

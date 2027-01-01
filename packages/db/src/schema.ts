@@ -437,7 +437,7 @@ export const achievement = sqliteTable(
     iconKey: text("icon_key"),
     // The share of all players who have it, the same for everyone.
     earnedRate: real("earned_rate"),
-    // Gamerscore on Xbox; the other services have no points.
+    // Gamerscore on Xbox, XP on Epic Games; the other services have no points.
     points: integer(),
   },
   (table) => [

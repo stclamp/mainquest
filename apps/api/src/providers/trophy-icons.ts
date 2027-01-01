@@ -6,8 +6,8 @@ import type { Fetch } from "./key-check.js";
 const DOWNLOAD_TIMEOUT_MS = 10_000;
 // Sony's icons are 512 px and about 290 KB each; a list of fifty would weigh 14 MB on a phone.
 export const ICON_SIZE = 96;
-// Sony serves trophy icons from its file host, with no token; only that host, Steam's and Xbox's
-// are ever fetched.
+// Sony serves trophy icons from its file host, with no token; only that host, Steam's, Xbox's and
+// Epic's are ever fetched.
 // Some icons named `.png` come as JPEG (seen 2026-11-11 on "Vampire Survivors").
 const TYPES = ["image/png", "image/jpeg"];
 const TROPHY_ICON = /^https:\/\/psnobj\.prod\.dl\.playstation\.net\/psnobj\/[\w/.-]+\.png$/u;
@@ -21,7 +21,10 @@ const XBOX_ICON =
   /^https:\/\/images-eds-ssl\.xboxlive\.com\/image\?url=[\w.~%-]+(?:&[\w=&.%-]*)?$/u;
 const XBOX_360_ICON =
   /^https:\/\/image-ssl\.xboxlive\.com\/global\/t\.[0-9A-F]+\/ach\/0\/[0-9A-F]+$/u;
-const ICONS = [TROPHY_ICON, STEAM_ICON, XBOX_ICON, XBOX_360_ICON];
+// Epic's have no extension and no key either.
+const EPIC_ICON =
+  /^https:\/\/shared-static-prod\.epicgames\.com\/epic-achievements(?:\/[\w-][\w.-]*)+$/u;
+const ICONS = [TROPHY_ICON, STEAM_ICON, XBOX_ICON, XBOX_360_ICON, EPIC_ICON];
 
 /** The name an icon is stored and served by, or undefined for an address of anywhere else. */
 export function trophyIconKey(url: string): string | undefined {

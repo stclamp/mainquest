@@ -941,9 +941,24 @@ export function listSummaryCounts(
   return new Map(rows.map(({ setId, ...counts }) => [setId, counts]));
 }
 
+/** The connection's summaries as stored, by set, for a service that doesn't always tell them all. */
+export function listTrophySummaries(
+  db: Db,
+  userId: string,
+  connectionId: string,
+): Map<string, TrophySummary> {
+  const rows = db
+    .select({ summary: achievementSummary })
+    .from(achievementSummary)
+    .innerJoin(connection, eq(connection.id, achievementSummary.connectionId))
+    .where(and(eq(connection.userId, userId), eq(achievementSummary.connectionId, connectionId)))
+    .all();
+  return new Map(rows.map(({ summary }) => [summary.setId, summary]));
+}
+
 /**
- * Writes the counts a loaded list gave: for Xbox only the list itself tells how many
- * achievements a game has.
+ * Writes the counts a loaded list gave: for Xbox and Epic Games only the list itself tells how
+ * many achievements a game has.
  */
 export function saveSummaryCounts(
   db: Db,
@@ -1044,7 +1059,7 @@ export function findGameTrophies(db: Db, userId: string, gameId: string) {
         ownItems(userId),
         eq(importItem.gameId, gameId),
         eq(importItem.state, "matched"),
-        // An Xbox game's total is only known once its list has loaded.
+        // The total of an Xbox or Epic game is only known once its list has loaded.
         gt(achievementSummary.total, 0),
       ),
     )

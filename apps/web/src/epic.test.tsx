@@ -207,3 +207,107 @@ describe("the notice of an ended Epic sign-in", () => {
     expect(notice()).toBeNull();
   });
 });
+
+describe("Epic Games on the game page", () => {
+  const SUMMARY = {
+    provider: "epic",
+    setId: "ns1",
+    name: "PC Building Simulator",
+    platform: "",
+    earned: 1,
+    total: 2,
+    progress: 50,
+    platinum: false,
+  };
+  const entry = (trophies: object[]) => ({
+    gameId: "1",
+    status: "playing",
+    rating: null,
+    note: "",
+    addedAt: "2027-01-01T10:00:00.000Z",
+    updatedAt: "2027-01-01T10:00:00.000Z",
+    playtime: null,
+    trophies,
+  });
+  const achievement = (fields: object) => ({
+    type: null,
+    hidden: false,
+    detail: "",
+    iconUrl: null,
+    earned: false,
+    earnedAt: null,
+    rate: 3,
+    points: 15,
+    ...fields,
+  });
+  const set = (fields: object) => ({
+    id: "ns1",
+    provider: "epic",
+    name: "PC Building Simulator",
+    platform: "",
+    earned: 1,
+    total: 2,
+    state: "ready",
+    refreshing: false,
+    groups: [
+      {
+        id: "default",
+        name: null,
+        achievements: [
+          achievement({
+            id: "a",
+            name: "Thermal paste",
+            detail: "Apply thermal paste",
+            earned: true,
+            earnedAt: "2026-12-01T10:00:00.000Z",
+          }),
+          achievement({ id: "b", name: "Toast!", detail: "Drink at every occasion", hidden: true }),
+        ],
+      },
+    ],
+    ...fields,
+  });
+
+  it("lists Epic Games last in the strip", async () => {
+    await open("/games/1", null, (api) => {
+      api.library.entry.mockResolvedValue(
+        entry([SUMMARY, { ...SUMMARY, provider: "xbox" }, { ...SUMMARY, provider: "steam" }]),
+      );
+    });
+    const region = await screen.findByRole("region", { name: "My progress" });
+    const names = within(region)
+      .getAllByRole("link", { name: /: 1 of 2/ })
+      .map((link) => link.getAttribute("aria-label")?.split(":")[0]);
+    expect(names).toEqual(["Steam", "Xbox", "Epic Games"]);
+  });
+
+  it("shows XP and rarity in the details, and a hidden one's text on request", async () => {
+    const { user } = await open("/games/1?tab=achievements", null, (api) => {
+      api.library.entry.mockResolvedValue(entry([SUMMARY]));
+      api.connections.achievements.mockResolvedValue({ sets: [set({})] });
+    });
+    const region = await screen.findByRole("region", { name: "Achievements" });
+    const [tile] = await within(region).findAllByRole("button", { name: /^Thermal paste/ });
+    if (tile) await user.click(tile);
+    const details = within(region).getByRole("complementary", { name: "Details" });
+    expect(within(details).getByText("15 XP · 3.0% of players have it")).toBeTruthy();
+    expect(within(details).getByText("Apply thermal paste")).toBeTruthy();
+
+    await user.click(within(region).getByRole("button", { name: /^Hidden achievement/ }));
+    expect(within(details).queryByText("Drink at every occasion")).toBeNull();
+    await user.click(within(details).getByRole("button", { name: "Reveal hidden achievement" }));
+    expect(within(details).getByText("Drink at every occasion")).toBeTruthy();
+  });
+
+  it("names Epic Games when its list didn't come", async () => {
+    await open("/games/1?tab=achievements", null, (api) => {
+      api.library.entry.mockResolvedValue(entry([SUMMARY]));
+      api.connections.achievements.mockResolvedValue({
+        sets: [set({ state: "failed", groups: [] })],
+      });
+    });
+    expect(
+      await screen.findByText("Epic Games didn't answer. We'll try again tonight"),
+    ).toBeTruthy();
+  });
+});

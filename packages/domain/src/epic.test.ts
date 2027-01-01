@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { isEpicGame, parseEpicSignIn, playedSinceSync } from "./epic.js";
+import {
+  isEpicGame,
+  parseEpicSignIn,
+  playedSinceSync,
+  epicSetOwner,
+  epicSummaryKey,
+  parseEpicSummaryKey,
+} from "./epic.js";
 
 const CODE = "0123456789abcdef0123456789abcdef";
 
@@ -85,5 +92,43 @@ describe("playedSinceSync", () => {
     expect(playedSinceSync({ minutes, minutesBefore, acquiredAt, previousSyncAt: syncedAt })).toBe(
       played,
     );
+  });
+});
+
+describe("epicSummaryKey", () => {
+  it("reads back what it was made of, and nothing as none", () => {
+    expect(parseEpicSummaryKey(epicSummaryKey({ unlocked: 5, minutes: 720 }))).toEqual({
+      unlocked: 5,
+      minutes: 720,
+    });
+    expect(parseEpicSummaryKey(null)).toEqual({ unlocked: 0, minutes: 0 });
+  });
+});
+
+describe("epicSetOwner", () => {
+  const copy = (name: string, minutes: number, acquired: string | null, inCollection = true) => ({
+    name,
+    inCollection,
+    minutes,
+    acquiredAt: acquired === null ? null : new Date(acquired),
+  });
+
+  it("takes the copy played most", () => {
+    const copies = [copy("beta", 0, "2020-01-01"), copy("game", 90, "2024-01-01")];
+    expect(epicSetOwner(copies)?.name).toBe("game");
+  });
+
+  it("passes over a copy that leads to no game", () => {
+    const copies = [copy("beta", 90, "2020-01-01", false), copy("game", 0, "2024-01-01")];
+    expect(epicSetOwner(copies)?.name).toBe("game");
+  });
+
+  it("takes the copy got first when none was played", () => {
+    const copies = [
+      copy("undated", 0, null),
+      copy("late", 0, "2024-01-01"),
+      copy("early", 0, "2020-01-01"),
+    ];
+    expect(epicSetOwner(copies)?.name).toBe("early");
   });
 });

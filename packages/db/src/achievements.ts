@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { Db } from "./client.js";
 import {
   achievement,
@@ -153,7 +153,7 @@ export interface NewAchievement {
   detailRu: string;
   iconUrl: string | null;
   iconKey: string | null;
-  /** Gamerscore on Xbox; the other services have no points. */
+  /** Gamerscore on Xbox, XP on Epic Games; the other services have no points. */
   points?: number | null;
 }
 
@@ -227,6 +227,57 @@ export function saveDefinitions(
         },
       })
       .run();
+  });
+}
+
+/**
+ * Counts a set anew for everyone with its list loaded. The descriptions are shared, so once they
+ * change, the game has another number of achievements for the others too, whatever their own last
+ * sync said.
+ */
+export function recountSet(db: Db, provider: AchievementProvider, setId: string): void {
+  db.transaction((tx) => {
+    const current = tx
+      .select({ id: achievement.achievementId })
+      .from(achievement)
+      .where(and(eq(achievement.provider, provider), eq(achievement.setId, setId)))
+      .all();
+    const ids = new Set(current.map(({ id }) => id));
+    const loaded = tx
+      .select({ connectionId: achievementList.connectionId })
+      .from(achievementList)
+      .innerJoin(connection, eq(connection.id, achievementList.connectionId))
+      .where(
+        and(
+          eq(connection.provider, provider),
+          eq(achievementList.setId, setId),
+          isNotNull(achievementList.loadedAt),
+        ),
+      )
+      .all();
+    for (const { connectionId } of loaded) {
+      const earned = tx
+        .select({ id: achievementEarned.achievementId })
+        .from(achievementEarned)
+        .where(
+          and(eq(achievementEarned.connectionId, connectionId), eq(achievementEarned.setId, setId)),
+        )
+        .all()
+        .filter(({ id }) => ids.has(id)).length;
+      tx.update(achievementSummary)
+        .set({
+          earned,
+          total: ids.size,
+          progress: ids.size === 0 ? 0 : Math.floor((earned * 100) / ids.size),
+        })
+        .where(
+          and(
+            eq(achievementSummary.connectionId, connectionId),
+            eq(achievementSummary.setId, setId),
+          ),
+        )
+        .run();
+    }
   });
 }
 

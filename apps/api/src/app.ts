@@ -136,6 +136,7 @@ export interface AppOptions {
   /** Lowered in tests, so a few sets are enough to use up Sony's day. */
   psnDailyRequests?: number;
   xboxDailyRequests?: number;
+  epicDailyRequests?: number;
   now?: () => Date;
   /** The zone of people whose browser hasn't reported one yet. */
   serverTimeZone?: string;
@@ -166,6 +167,7 @@ export function createServer({
   igdbPace,
   psnDailyRequests,
   xboxDailyRequests,
+  epicDailyRequests,
   now,
   serverTimeZone,
 }: AppOptions): Server {
@@ -205,6 +207,7 @@ export function createServer({
     xboxPace,
     xboxDailyRequests,
     epicPace,
+    epicDailyRequests,
     ...(now ? { now } : {}),
     ...(serverTimeZone === undefined ? {} : { serverTimeZone }),
   });

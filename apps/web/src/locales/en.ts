@@ -204,6 +204,7 @@ export const en = {
     title_steam: "Achievements",
     title_both: "Trophies and achievements",
     points: "{{points}} G",
+    points_epic: "{{points}} XP",
     sets: "Set",
     count: "{{earned}} of {{total}}",
     filters: "Which trophies to show",
@@ -258,6 +259,9 @@ export const en = {
       unavailable_steam: "The achievement list will load once Steam updates again",
       unavailable_xbox: "The achievement list will load once Xbox updates again",
       waiting_xbox: "The list will appear after the nightly update",
+      waiting_epic: "The list will appear after the nightly update",
+      failed_epic: "Epic Games didn't answer. We'll try again tonight",
+      unavailable_epic: "The achievement list will load once Epic Games updates again",
     },
   },
   trophies: {

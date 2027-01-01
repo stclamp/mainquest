@@ -33,6 +33,7 @@ import {
   listRecentlyStarted,
   listSummaryCounts,
   listTrophySetOwners,
+  listTrophySummaries,
   markAchievementsChecked,
   moveItem,
   replaceCredentials,
@@ -54,10 +55,13 @@ import type {
   ItemPosition,
   MatchedBy,
   OwnedGame,
+  TrophySummary,
 } from "@mainquest/db";
 import {
   chunk,
   conceptItemId,
+  epicSetOwner,
+  epicSummaryKey,
   isEpicGame,
   importableTitles,
   isXbox360Title,
@@ -67,6 +71,7 @@ import {
   mergePsnLibrary,
   nextPsnSyncAt,
   parseEpicSignIn,
+  parseEpicSummaryKey,
   parseGamertag,
   parsePsnId,
   parseSteamProfile,
@@ -86,7 +91,7 @@ import {
   EpicRateLimitError,
   EpicSignInError,
 } from "../../providers/epic.js";
-import type { EpicAccount, EpicSession } from "../../providers/epic.js";
+import type { EpicAccount, EpicLibraryRecord, EpicSession } from "../../providers/epic.js";
 import {
   createPsnClient,
   PsnPrivateError,
@@ -104,7 +109,7 @@ import type { XboxClient } from "../../providers/xbox.js";
 import type { Pace, SteamOwnedGame } from "../../providers/steam.js";
 import { avatarVersion } from "../../providers/avatars.js";
 import type { AvatarStore } from "./avatars.js";
-import { createAchievements } from "./achievements.js";
+import { createAchievements, EPIC_LIST_VERSION } from "./achievements.js";
 import { KEY_CHECK_TIMEOUT_MS } from "../../providers/key-check.js";
 import type { Fetch } from "../../providers/key-check.js";
 import type { KeyStore } from "../admin/keys.js";
@@ -167,6 +172,7 @@ interface ConnectionsOptions {
   xboxPace?: Pace | undefined;
   xboxDailyRequests?: number | undefined;
   epicPace?: Pace | undefined;
+  epicDailyRequests?: number | undefined;
 }
 
 const PROVIDERS: ConnectionProvider[] = ["steam", "psn", "xbox", "epic"];
@@ -215,6 +221,7 @@ export function createConnections({
   xboxPace,
   xboxDailyRequests,
   epicPace,
+  epicDailyRequests,
 }: ConnectionsOptions) {
   const steam = createSteamClient(fetch, steamPace);
   // Every request to Sony counts towards the server's daily ceiling, whichever job makes it.
@@ -236,7 +243,15 @@ export function createConnections({
       addUsage(db, "xbox", localDate(now(), serverTimeZone));
     },
   );
-  const epic = createEpicClient(fetch, epicPace, () => now().getTime());
+  // So do Epic's, which has a ceiling of its own.
+  const epic = createEpicClient(
+    fetch,
+    epicPace,
+    () => now().getTime(),
+    () => {
+      addUsage(db, "epic", localDate(now(), serverTimeZone));
+    },
+  );
   /**
    * What Epic's catalog told during a sync, by connection, until the sync writes it down: an
    * attempt after a failure then asks only about the rest. Games are only written together with
@@ -248,12 +263,15 @@ export function createConnections({
     psn,
     steam,
     xbox,
+    epic,
+    asEpicUser,
     keys,
     jobs,
     now,
     serverTimeZone,
     dailyRequests: psnDailyRequests,
     xboxDailyRequests,
+    epicDailyRequests,
   });
 
   /** A refused Xbox sign-in still counts: the cards then say the admin has to sign in again. */
@@ -927,6 +945,94 @@ export function createConnections({
     };
   }
 
+  /**
+   * How many achievements the person has in each game, or undefined when Epic didn't say. The hours
+   * matter more: a failure here keeps the sync going and the summaries as they were.
+   */
+  async function epicUnlockedCounts(
+    session: EpicSession,
+    accountId: string,
+    signal: AbortSignal,
+  ): Promise<Map<string, number> | undefined> {
+    try {
+      return await epic.unlockedCounts(session, accountId, signal);
+    } catch (error) {
+      if (signal.aborted || !(error instanceof EpicError)) throw error;
+      console.error(`Epic Games achievements could not be read: ${error.reason}`);
+      return undefined;
+    }
+  }
+
+  /**
+   * One summary per namespace, whether or not the game has achievements: only its list tells, and
+   * keeps the counts it brought until the next one.
+   */
+  function saveEpicSummaries(
+    { userId, id }: ConnectionRow,
+    runId: string,
+    records: EpicLibraryRecord[],
+    unlocked: Map<string, number>,
+  ): void {
+    const items = listImportItems(db, userId, id);
+    const toCopy = ({
+      appName,
+      namespace,
+      acquiredAt,
+    }: Pick<EpicLibraryRecord, "appName" | "namespace" | "acquiredAt">) => {
+      const item = items.get(appName);
+      return item === undefined || item.state === "skipped"
+        ? []
+        : [
+            {
+              appName,
+              namespace,
+              acquiredAt,
+              name: item.name,
+              minutes: item.minutes,
+              // One still waiting for a match may yet lead to a game.
+              inCollection: item.state === "matched" || item.state === "pending",
+            },
+          ];
+    };
+    // A game gone from the library keeps what it had, like its hours.
+    const summaries = listTrophySummaries(db, userId, id);
+    const listed = new Set(records.map(({ appName }) => appName));
+    const gone = [...summaries.values()].filter(({ externalId }) => !listed.has(externalId));
+    const copies = [
+      ...records.flatMap(toCopy),
+      ...gone.flatMap(({ externalId, setId }) =>
+        toCopy({ appName: externalId, namespace: setId, acquiredAt: null }),
+      ),
+    ];
+    for (const [namespace, group] of Map.groupBy(copies, (copy) => copy.namespace)) {
+      const owner = epicSetOwner(group);
+      if (owner === undefined) continue;
+      const known = summaries.get(namespace);
+      const before = parseEpicSummaryKey(known?.sourceUpdatedAt ?? null);
+      const count = unlocked.get(namespace) ?? 0;
+      const summary: TrophySummary = {
+        setId: namespace,
+        externalId: owner.appName,
+        name: owner.name,
+        platform: "",
+        earned: known?.earned ?? 0,
+        total: known?.total ?? 0,
+        progress: known?.progress ?? 0,
+        platinum: false,
+        service: "",
+        version: EPIC_LIST_VERSION,
+        hasGroups: false,
+        sourceUpdatedAt: epicSummaryKey({
+          // Nobody loses an achievement: a game Epic left out this time still has its own.
+          unlocked: count > 0 ? count : before.unlocked,
+          minutes: group.reduce((total, { minutes }) => total + minutes, 0),
+        }),
+      };
+      summaries.set(namespace, summary);
+    }
+    saveTrophySummaries(db, userId, id, runId, [...summaries.values()]);
+  }
+
   async function importEpicGames(
     account: ConnectionRow & { externalId: string },
     session: EpicSession,
@@ -959,6 +1065,8 @@ export function createConnections({
     if (isMostlyUnknown()) throw new EpicError("the catalog told too little");
 
     const minutes = await epic.minutesPlayed(session, account.externalId, signal);
+    // Before anything is written: an attempt after that would take the new hours for the old ones.
+    const unlocked = await epicUnlockedCounts(session, account.externalId, signal);
     const time = now();
     const games: OwnedGame[] = [];
     const extras: { externalId: string; name: string }[] = [];
@@ -1015,6 +1123,7 @@ export function createConnections({
         : { date: snapshotDay(syncedAt, timeZoneOf(userId)), takenAt: syncedAt },
     );
     epicCatalog.delete(id);
+    if (unlocked) saveEpicSummaries(account, runId, records, unlocked);
     const saved = listImportItems(db, userId, id);
     queuePortions(
       account,

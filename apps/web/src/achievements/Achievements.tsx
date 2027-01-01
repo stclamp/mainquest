@@ -102,9 +102,9 @@ type Named = Pick<AchievementSet, "provider" | "name" | "platform">;
 const ORDER: ConnectionProvider[] = ["steam", "psn", "xbox", "epic"];
 
 /**
- * Steam first, then PlayStation, then Xbox. A set of PlayStation is named by its platform, unless
- * the sets of one game have names of their own (a collection); two Steam apps or two Xbox titles
- * by their own names.
+ * Steam first, then PlayStation, Xbox and Epic Games. A set of PlayStation is named by its platform, unless
+ * the sets of one game have names of their own (a collection); two Steam apps, Xbox titles or
+ * Epic games by their own names.
  */
 export function ordered<T extends Named>(sets: T[]): T[] {
   return ORDER.flatMap((provider) => sets.filter((set) => set.provider === provider));
@@ -114,6 +114,7 @@ export function labelOf(set: Named, sets: Named[]): string {
   const same = sets.filter(({ provider }) => provider === set.provider);
   if (set.provider === "steam") return same.length > 1 ? set.name : "Steam";
   if (set.provider === "xbox") return same.length > 1 ? set.name : "Xbox";
+  if (set.provider === "epic") return same.length > 1 ? set.name : "Epic Games";
   if (new Set(same.map(({ name }) => name)).size > 1) return set.name;
   const words = trophySetPlatforms(set.platform).map((part) => PLATFORMS[part] ?? part);
   return words.length > 0 ? words.join(", ") : set.name;
@@ -170,16 +171,17 @@ export function useFormats() {
     t,
     number,
     /**
-     * Words that differ between trophies and achievements, in Russian by gender too. Xbox has
-     * achievements, as Steam does; only what names the service is its own.
+     * Words that differ between trophies and achievements, in Russian by gender too. Xbox and Epic
+     * Games have achievements, as Steam does; only what names the service is their own.
      */
     say: (provider: ConnectionProvider, key: SayKey, values: Record<string, string> = {}) => {
       if (provider === "psn") return t(key, values);
-      const own = provider === "xbox" && key.startsWith("achievements.state.");
-      return t(key, { ...values, context: own ? "xbox" : "steam" });
+      const own = key.startsWith("achievements.state.");
+      return t(key, { ...values, context: own ? provider : "steam" });
     },
-    /** Gamerscore, the same in every language. */
-    points: (points: number) => t("achievements.points", { points: number.format(points) }),
+    /** Gamerscore on Xbox, XP on Epic Games: the same in every language. */
+    points: (provider: ConnectionProvider, points: number) =>
+      t("achievements.points", { context: provider, points: number.format(points) }),
     rate: (rate: number) => percent.format(rate / 100),
     /** "18 Oct", with the year only when it isn't this one. */
     day: (at: Date) =>
@@ -215,7 +217,7 @@ function spokenOf(set: AchievementSet, item: AchievementItem, concealed: boolean
   return [
     concealed ? say(set.provider, "achievements.hidden") : item.name,
     ...(type === null ? [] : [type]),
-    ...(item.points === null ? [] : [points(item.points)]),
+    ...(item.points === null ? [] : [points(set.provider, item.points)]),
     ...(item.rate === null ? [] : [t("achievements.rateSpoken", { rate: rate(item.rate) })]),
     !item.earned
       ? say(set.provider, "achievements.notEarned")
@@ -256,7 +258,7 @@ function SetStatus({ set, f }: { set: AchievementSet; f: Formats }) {
   return <MutedText>{f.say(set.provider, `achievements.state.${set.state}`)}</MutedText>;
 }
 
-/** PlayStation has trophies, Steam and Xbox achievements; a game with both kinds names both. */
+/** PlayStation has trophies, the others achievements; a game with both kinds names both. */
 export function titleKey(providers: ConnectionProvider[]) {
   const trophies = providers.includes("psn");
   const achievements = providers.some((provider) => provider !== "psn");
@@ -362,7 +364,11 @@ export function Achievements({
   const latest = latestOf(sets);
   const fallback = latest ? keyOf(latest.set.provider, latest.set.id) : null;
   const hashed: ConnectionProvider[] =
-    asked === ACHIEVEMENTS_ANCHOR ? ["steam", "xbox"] : asked === TROPHIES_ANCHOR ? ["psn"] : [];
+    asked === ACHIEVEMENTS_ANCHOR
+      ? ["steam", "xbox", "epic"]
+      : asked === TROPHIES_ANCHOR
+        ? ["psn"]
+        : [];
   const current =
     sets.find((set) => keyOf(set.provider, set.id) === tab) ??
     sets.find((set) => hashed.includes(set.provider)) ??
@@ -630,7 +636,7 @@ function Panel({
 }) {
   const { t, say, rate, fullDay, points } = f;
   const type = item.type === null ? null : t(`achievements.type.${item.type}`);
-  const score = item.points === null ? null : points(item.points);
+  const score = item.points === null ? null : points(set.provider, item.points);
   const share = item.rate === null ? null : t("achievements.rate", { rate: rate(item.rate) });
   const facts = [type, score, share].filter((part) => part !== null).join(" · ");
   // Steam keeps the description of a hidden achievement to itself until it is earned.
