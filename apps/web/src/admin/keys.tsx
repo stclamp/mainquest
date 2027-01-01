@@ -1,6 +1,6 @@
 import { igdbKeysInput, psnTokenInput, steamKeyInput } from "@mainquest/contracts";
 import type { KeyProvider } from "@mainquest/contracts";
-import { Field, Form, FormMessage, Hint, PasswordField } from "@mainquest/ui";
+import { Field, Form, FormMessage, Hint, PasswordField, TextLink } from "@mainquest/ui";
 import { ORPCError } from "@orpc/client";
 import { queryOptions } from "@tanstack/react-query";
 import type { ReactNode } from "react";
@@ -8,6 +8,19 @@ import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api.js";
 import { useApi } from "../auth/session.js";
 import { useForm, type Refusal } from "../auth/useForm.js";
+
+const GUIDE_URL = "https://github.com/stclamp/mainquest/blob/main/docs/self-hosting.md#api-keys";
+
+/** Where to get the key. The PlayStation token has its steps under the field instead. */
+export function KeyGuideLink({ provider }: { provider: Exclude<KeyProvider, "psn"> }) {
+  const { t } = useTranslation();
+
+  return (
+    <TextLink href={GUIDE_URL} target="_blank" rel="noreferrer">
+      {t(`setup.${provider}Guide`)}
+    </TextLink>
+  );
+}
 
 export function keysQuery(api: ApiClient) {
   return queryOptions({

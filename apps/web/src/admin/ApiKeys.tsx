@@ -15,7 +15,7 @@ import { useTranslation } from "react-i18next";
 import { useApi, useUser } from "../auth/session.js";
 import { NotFound } from "../screens/NotFound.js";
 import { SettingsPage } from "../settings/SettingsPage.js";
-import { IgdbKeyForm, keysQuery, PsnTokenForm, SteamKeyForm } from "./keys.js";
+import { IgdbKeyForm, KeyGuideLink, keysQuery, PsnTokenForm, SteamKeyForm } from "./keys.js";
 import { SectionFailed } from "./SectionFailed.js";
 import { XboxSignInEntry } from "./XboxSignIn.js";
 
@@ -123,6 +123,7 @@ function KeyEntry({
         </SettingRowNote>
       ) : null}
       <Dialog title={title} open={isEditing} onOpenChange={setIsEditing} returnFocus={editButton}>
+        {provider === "psn" ? null : <KeyGuideLink provider={provider} />}
         <KeyForm
           autoFocus
           onSaved={(verified) => {

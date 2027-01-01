@@ -29,10 +29,12 @@ import {
   YearsTable,
 } from "@mainquest/ui";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "../auth/session.js";
+import { ImportProgress } from "../connections/HomeImport.js";
+import { connectionsOptions, importingConnections } from "../connections/queries.js";
 import {
   MainRouterLink,
   RankNameRouterLink,
@@ -61,16 +63,38 @@ export function Stats() {
   const language = i18n.language === "ru" ? "ru" : "en";
   const { api } = useApi();
   const overview = useQuery(overviewOptions(api, language));
+  const connections = useQuery(connectionsOptions(api));
   const title = t("nav.stats");
+  const isEmpty = overview.data?.totals?.games === 0 && overview.data.failed.length === 0;
+  const isImporting = importingConnections(connections.data).length > 0;
+  // Stays on until the numbers after the import are in, or the page would offer to connect again.
+  const [isFollowing, setIsFollowing] = useState(false);
 
-  if (overview.isPending) {
+  // An empty page looks for the first games on every check; numbers already shown change only once,
+  // when the import ends, or they would jump under the reader.
+  useEffect(() => {
+    if (connections.dataUpdatedAt === 0) return;
+    if (isImporting) {
+      setIsFollowing(true);
+      if (isEmpty) void overview.refetch();
+    } else if (isFollowing) {
+      void overview.refetch().finally(() => {
+        setIsFollowing(false);
+      });
+    }
+  }, [connections.dataUpdatedAt]);
+
+  // Without the connections an empty page can't tell whether to offer one. Asked once is enough:
+  // after a failure the import line asks again, and waiting for it here would take the line away.
+  if (overview.isPending || (isEmpty && !connections.isFetched)) {
     return (
       <Page title={title}>
         <StatsSkeleton />
       </Page>
     );
   }
-  if (overview.isError) {
+  // A failed check during an import leaves what is already on the page.
+  if (!overview.data) {
     return (
       <Page title={title}>
         <BlockFailed
@@ -83,19 +107,24 @@ export function Stats() {
   }
 
   const data = overview.data;
-  if (data.totals?.games === 0 && data.failed.length === 0) {
+  if (isEmpty) {
     return (
       <Page title={title}>
+        <ImportProgress />
         <StatsEmpty>
           <MutedText>{t("stats.empty")}</MutedText>
-          <MainRouterLink to="/connections">{t("stats.connect")}</MainRouterLink>
-          <MutedText>
-            {t("stats.emptyOr")}{" "}
-            <TextRouterLink to="/search" state={{ focusSearch: true }}>
-              {t("stats.findFirst")}
-            </TextRouterLink>
-            .
-          </MutedText>
+          {isImporting || isFollowing ? null : (
+            <>
+              <MainRouterLink to="/connections">{t("stats.connect")}</MainRouterLink>
+              <MutedText>
+                {t("stats.emptyOr")}{" "}
+                <TextRouterLink to="/search" state={{ focusSearch: true }}>
+                  {t("stats.findFirst")}
+                </TextRouterLink>
+                .
+              </MutedText>
+            </>
+          )}
         </StatsEmpty>
       </Page>
     );

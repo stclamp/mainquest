@@ -3,7 +3,7 @@ import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
-import { ADMIN, createFakeApi, MEMBER, NO_GAMES, STEAM_CARD } from "./auth/fake-api.js";
+import { ADMIN, createFakeApi, MEMBER, NO_GAMES, NO_STATS, STEAM_CARD } from "./auth/fake-api.js";
 import type { SessionUser } from "./auth/session.js";
 import { setLanguage } from "./i18n.js";
 import { createAppRouter } from "./router.js";
@@ -310,6 +310,79 @@ describe("my games during an import", () => {
       expect(api.library.list.mock.calls.length).toBeGreaterThan(during);
     });
     expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
+  it("shows the import on empty statistics instead of an offer to connect, then the numbers", async () => {
+    const { api, queryClient } = await open("/stats", (fake) => {
+      fake.connections.list.mockResolvedValue(
+        withConnection({ status: "syncing", progress: { done: 100, total: 812 } }),
+      );
+    });
+    expect(await screen.findByText("Importing from Steam: 100 of 812")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /^Connect/u })).toBeNull();
+    expect(screen.queryByRole("link", { name: "find your first game" })).toBeNull();
+
+    const withGames = (games: number) => ({
+      ...NO_STATS,
+      totals: { minutes: 0, games, completed: 0 },
+    });
+    api.stats.overview.mockResolvedValue(withGames(200));
+    await act(() => queryClient.refetchQueries({ queryKey: ["connections", "list"] }));
+    expect((await screen.findByText(/games,/u)).textContent).toContain("200 games");
+
+    // Numbers on screen stay put until the import is over.
+    const during = api.stats.overview.mock.calls.length;
+    await act(() => queryClient.refetchQueries({ queryKey: ["connections", "list"] }));
+    expect(api.stats.overview.mock.calls.length).toBe(during);
+
+    api.stats.overview.mockResolvedValue(withGames(812));
+    api.connections.list.mockResolvedValue(withConnection({}));
+    await act(() => queryClient.refetchQueries({ queryKey: ["connections", "list"] }));
+    await waitFor(() => {
+      expect(screen.getByText(/games,/u).textContent).toContain("812 games");
+    });
+  });
+
+  it("waits for the numbers after an import, without an offer to connect", async () => {
+    const { api, queryClient } = await open("/stats", (fake) => {
+      fake.connections.list.mockResolvedValue(withConnection({ status: "syncing" }));
+    });
+    await screen.findByText(/once there are games/u);
+
+    let answer: (overview: unknown) => void = () => undefined;
+    api.stats.overview.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    api.connections.list.mockResolvedValue(withConnection({}));
+    await act(() => queryClient.refetchQueries({ queryKey: ["connections", "list"] }));
+    expect(screen.queryByRole("link", { name: /^Connect/u })).toBeNull();
+
+    answer({ ...NO_STATS, totals: { minutes: 0, games: 5, completed: 0 } });
+    expect((await screen.findByText(/games,/u)).textContent).toContain("5 games");
+  });
+
+  it("keeps the import line on empty statistics when a check fails", async () => {
+    const { api, queryClient } = await open("/stats", (fake) => {
+      fake.connections.list.mockResolvedValue(
+        withConnection({ status: "syncing", progress: { done: 100, total: 812 } }),
+      );
+    });
+    await screen.findByText("Importing from Steam: 100 of 812");
+
+    const before = api.stats.overview.mock.calls.length;
+    api.stats.overview.mockRejectedValue(new Error("down"));
+    await act(() => queryClient.refetchQueries({ queryKey: ["connections", "list"] }));
+    await waitFor(() => {
+      expect(api.stats.overview.mock.calls.length).toBeGreaterThan(before);
+    });
+    expect(screen.getByText("Importing from Steam: 100 of 812")).toBeTruthy();
+    expect(screen.queryByText("Could not load the statistics")).toBeNull();
+  });
+
+  it("still offers to connect on empty statistics when the connections do not load", async () => {
+    await open("/stats", (fake) => {
+      fake.connections.list.mockRejectedValue(new Error("down"));
+    });
+
+    expect(await screen.findByRole("link", { name: /^Connect/u })).toBeTruthy();
   });
 
   it("shows nothing once no import runs", async () => {

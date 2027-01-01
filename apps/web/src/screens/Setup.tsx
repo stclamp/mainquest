@@ -10,19 +10,16 @@ import {
   PasswordField,
   Skeleton,
   TextButton,
-  TextLink,
 } from "@mainquest/ui";
 import { ORPCError } from "@orpc/client";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { keysQuery, IgdbKeyForm, SteamKeyForm } from "../admin/keys.js";
+import { IgdbKeyForm, KeyGuideLink, keysQuery, SteamKeyForm } from "../admin/keys.js";
 import { setAuthState, setSetupDone, setSignedOut, useApi, useAuthState } from "../auth/session.js";
 import { useForm } from "../auth/useForm.js";
 import { useTitle } from "./useTitle.js";
-
-const GUIDE_URL = "https://github.com/stclamp/mainquest/blob/main/docs/self-hosting.md#api-keys";
 
 function AccountStep() {
   const { t } = useTranslation();
@@ -123,9 +120,7 @@ function KeyStep({ provider, number, total, onNext }: KeyStepProps) {
   return (
     <>
       <AuthTitle step={t("setup.step", { number, total })}>{t(`keys.${provider}.title`)}</AuthTitle>
-      <TextLink href={GUIDE_URL} target="_blank" rel="noreferrer">
-        {t(`setup.${provider}Guide`)}
-      </TextLink>
+      <KeyGuideLink provider={provider} />
       <KeyForm
         autoFocus
         onSaved={(verified) => {

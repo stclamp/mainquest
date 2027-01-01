@@ -1240,6 +1240,33 @@ describe("server management", () => {
     expect(api.admin.deleteKey).toHaveBeenCalledWith({ provider: "steam" });
   });
 
+  it("links to the instructions for the keys that have no hint of their own", async () => {
+    const api = signedInAdmin();
+    api.admin.listKeys.mockResolvedValue({
+      xbox: NO_XBOX_SIGN_IN,
+      igdb: "missing",
+      steam: "missing",
+      psn: "missing",
+    });
+    const { user } = await open("/settings/keys", api);
+
+    for (const [name, guide] of [
+      ["IGDB", "How to get IGDB keys"],
+      ["Steam", "How to get a Steam key"],
+    ] as const) {
+      await user.click(await screen.findByRole("button", { name: `Set: ${name}` }));
+      const link = screen.getByRole("link", { name: guide });
+      expect(link.getAttribute("href")).toContain("self-hosting.md#api-keys");
+      expect(link.getAttribute("target")).toBe("_blank");
+      expect(document.activeElement?.tagName).toBe("INPUT");
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+    }
+
+    await user.click(screen.getByRole("button", { name: "Set: PlayStation" }));
+    expect(screen.getByLabelText("NPSSO token")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /How to get/u })).toBeNull();
+  });
+
   it("keeps focus in place after a key is removed", async () => {
     const api = signedInAdmin();
     api.admin.listKeys.mockResolvedValue({
