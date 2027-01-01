@@ -123,7 +123,12 @@ export function updateConnection(
 }
 
 /** Whether `runId` is still the connection's run and the person hasn't disconnected. */
-export function isRunLive(db: Db, userId: string, id: string, runId: string): boolean {
+export function isRunLive(
+  db: Pick<Db, "select">,
+  userId: string,
+  id: string,
+  runId: string,
+): boolean {
   const row = db
     .select({ id: connection.id })
     .from(connection)
@@ -251,6 +256,55 @@ export interface OwnedGame {
   storeId?: string | null;
 }
 
+/** What the connection has already brought, by the service's own ID. */
+export function listImportItems(db: Db, userId: string, connectionId: string) {
+  const rows = db
+    .select({
+      id: importItem.id,
+      externalId: importItem.externalId,
+      name: importItem.name,
+      minutes: importItem.minutes,
+      lastPlayedAt: importItem.lastPlayedAt,
+      state: importItem.state,
+      storeId: importItem.storeId,
+    })
+    .from(importItem)
+    .innerJoin(connection, eq(connection.id, importItem.connectionId))
+    .where(and(eq(connection.userId, userId), eq(importItem.connectionId, connectionId)))
+    .all();
+  return new Map(rows.map((row) => [row.externalId, row]));
+}
+
+/**
+ * Notes what the service lists but is no game, so that it isn't asked about again. Nothing is
+ * written once the run is no longer the connection's own.
+ */
+export function addSkippedItems(
+  db: Db,
+  userId: string,
+  connectionId: string,
+  runId: string,
+  items: { externalId: string; name: string }[],
+): void {
+  db.transaction((tx) => {
+    if (!isRunLive(tx, userId, connectionId, runId)) return;
+    for (const item of items) {
+      tx.insert(importItem)
+        .values({ ...item, id: randomUUIDv7(), connectionId, minutes: 0, state: "skipped" })
+        .onConflictDoNothing()
+        .run();
+    }
+  });
+}
+
+/** Keeps the store ID found for an item, so that a repeated match doesn't ask for it again. */
+export function setItemStoreId(db: Db, userId: string, itemId: string, storeId: string): void {
+  db.update(importItem)
+    .set({ storeId })
+    .where(and(ownItems(userId), eq(importItem.id, itemId)))
+    .run();
+}
+
 /**
  * Brings the imported games up to date and answers with the IDs of those still waiting to be
  * matched. What the person decided about a game — hidden, removed, matched — stays as it is.
@@ -267,6 +321,11 @@ export function saveOwnedGames(
   startedSince: (game: OwnedGame, previousAt: Date) => boolean,
   /** The play between a game's snapshots, kept for reading its hours by day. */
   changesOf: ChangesOf,
+  /**
+   * The sync before this one, for a service that leaves games without hours out of the history: a
+   * collection never played has no snapshot to tell of that sync.
+   */
+  syncBefore?: { date: string; takenAt: Date },
 ): string[] {
   return db.transaction((tx) => {
     // A late answer for a run that was replaced or disconnected meanwhile writes nothing.
@@ -284,15 +343,19 @@ export function saveOwnedGames(
     if (!live) return [];
 
     // The sync before this one, if there was one.
-    const previous = tx
-      .select({ date: playtimeSnapshot.date, takenAt: playtimeSnapshot.takenAt })
-      .from(playtimeSnapshot)
-      .where(
-        and(eq(playtimeSnapshot.connectionId, connectionId), lt(playtimeSnapshot.takenAt, takenAt)),
-      )
-      .orderBy(desc(playtimeSnapshot.takenAt))
-      .limit(1)
-      .get();
+    const previous =
+      tx
+        .select({ date: playtimeSnapshot.date, takenAt: playtimeSnapshot.takenAt })
+        .from(playtimeSnapshot)
+        .where(
+          and(
+            eq(playtimeSnapshot.connectionId, connectionId),
+            lt(playtimeSnapshot.takenAt, takenAt),
+          ),
+        )
+        .orderBy(desc(playtimeSnapshot.takenAt))
+        .limit(1)
+        .get() ?? syncBefore;
 
     for (const { hasPlaytime = true, ...owned } of games) {
       tx.insert(importItem)
@@ -577,6 +640,9 @@ export function sumMinutes(db: Db, userId: string, gameIds: string[]): Map<strin
   );
 }
 
+/** Services as every screen lists them. */
+const SOURCE_ORDER: readonly ConnectionProvider[] = connection.provider.enumValues;
+
 /** Hours of one game and the day its history starts, or undefined if it wasn't imported. */
 export function findGamePlaytime(db: Db, userId: string, gameId: string) {
   const items = db
@@ -627,7 +693,9 @@ export function findGamePlaytime(db: Db, userId: string, gameId: string) {
   return {
     minutes: items.reduce((total, item) => total + item.minutes, 0),
     since,
-    bySource: [...bySource].map(([provider, minutes]) => ({ provider, minutes })),
+    bySource: [...bySource]
+      .map(([provider, minutes]) => ({ provider, minutes }))
+      .sort((a, b) => SOURCE_ORDER.indexOf(a.provider) - SOURCE_ORDER.indexOf(b.provider)),
   };
 }
 

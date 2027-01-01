@@ -270,9 +270,9 @@ describe("statistics for all time", () => {
         "Hours, genres and platforms will appear once there are games in your collection.",
       ),
     ).toBeTruthy();
-    expect(
-      screen.getByRole("link", { name: "Connect Steam, PlayStation or Xbox" }).getAttribute("href"),
-    ).toBe("/connections");
+    expect(screen.getByRole("link", { name: "Connect a library" }).getAttribute("href")).toBe(
+      "/connections",
+    );
     expect(screen.getByRole("link", { name: "find your first game" })).toBeTruthy();
     expect(screen.queryByRole("navigation", { name: "Period" })).toBeNull();
   });
@@ -684,9 +684,7 @@ describe("the menu", () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-07T12:00:00Z") });
     const { router } = await open("/stats/2026");
 
-    expect(
-      await screen.findByRole("link", { name: "Connect Steam, PlayStation or Xbox" }),
-    ).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "Connect a library" })).toBeTruthy();
     expect(router.history.location.pathname).toBe("/stats");
   });
 

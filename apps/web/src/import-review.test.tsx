@@ -267,7 +267,7 @@ describe("choosing games in the grid", () => {
       name: "Remove 2 games from your collection?",
     });
     expect(
-      within(dialog).getByText("Games from Steam won't come back on the next sync."),
+      within(dialog).getByText("Imported games won't come back on the next sync."),
     ).toBeTruthy();
     expect(api.library.bulkRemove).not.toHaveBeenCalled();
 

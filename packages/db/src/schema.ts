@@ -292,7 +292,10 @@ export const importItem = sqliteTable(
     minutes: integer().notNull(),
     lastPlayedAt: integer("last_played_at", { mode: "timestamp_ms" }),
     // `removed`: taken out of the collection by the person, so a sync must not bring it back.
-    state: text({ enum: ["pending", "matched", "unmatched", "hidden", "removed"] }).notNull(),
+    // `skipped`: no game at all (an add-on, a soundtrack), kept so that it isn't asked about again.
+    state: text({
+      enum: ["pending", "matched", "unmatched", "hidden", "removed", "skipped"],
+    }).notNull(),
     gameId: text("game_id").references(() => game.id),
     matchedBy: text("matched_by", {
       enum: ["steam_id", "psn_id", "xbox_id", "epic_id", "title", "user"],
@@ -302,7 +305,7 @@ export const importItem = sqliteTable(
     // every question costs a request against a limit that can get the account banned.
     achievementsCheckedAt: integer("achievements_checked_at", { mode: "timestamp_ms" }),
     // The store ID the catalog knows the game by, where it differs from `externalId`: Xbox names
-    // a game by its title ID, but IGDB knows it by its Microsoft Store ID.
+    // a game by its title ID, but IGDB knows it by its Microsoft Store ID. Epic Games: the offer.
     storeId: text("store_id"),
   },
   (table) => [

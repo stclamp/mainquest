@@ -47,7 +47,13 @@ function tokensFor({ id, name }: { id: string; name: string }): Response {
   });
 }
 
-const fetch = vi.fn<typeof globalThis.fetch>(async (_input, init) => {
+const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
+  const url = input instanceof Request ? input.url : String(input);
+  // An account that owns nothing: these tests are about the sign-in alone.
+  if (url.includes("/library/api/public/playtime/")) return Response.json([]);
+  if (url.includes("/library/api/public/items")) {
+    return Response.json({ records: [], responseMetadata: {} });
+  }
   const form = new URLSearchParams(typeof init?.body === "string" ? init.body : "");
   if (form.get("grant_type") === "refresh_token") {
     const token = form.get("refresh_token") ?? "";

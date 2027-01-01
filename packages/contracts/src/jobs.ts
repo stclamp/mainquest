@@ -13,6 +13,8 @@ export const jobPayloads = {
     connectionId: z.string(),
     runId: z.string(),
     itemIds: z.array(z.string()).min(1),
+    /** Where Epic Games keeps the offers of each item, by item: nothing else needs it later. */
+    namespaces: z.record(z.string(), z.string()).optional(),
   }),
   "library.covers": z.object({ userId: z.string() }),
   "library.achievements": z.object({
