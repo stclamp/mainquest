@@ -224,7 +224,7 @@ function answerMicrosoft(url: URL, init: RequestInit | undefined): Response {
     }
     return Response.json({
       Token: "xsts-token",
-      NotAfter: new Date(Date.now() + 16 * 3600_000).toISOString(),
+      NotAfter: new Date(clock.getTime() + 16 * 3600_000).toISOString(),
       DisplayClaims: { xui: [{ uhs: "1234", gtg: "QuietComet7731", xid: "1" }] },
     });
   }

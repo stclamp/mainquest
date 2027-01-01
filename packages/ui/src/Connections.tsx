@@ -74,7 +74,12 @@ export function ImportLine({ children }: { children: ReactNode }) {
   return <div className={styles.importLine}>{children}</div>;
 }
 
-/** A line for the admin about the server itself, above everything else on the home screen. */
+/** A form under the rows of a connection, kept off the last row's line. */
+export function BelowRows({ children }: { children: ReactNode }) {
+  return <div className={styles.belowRows}>{children}</div>;
+}
+
+/** A line about the server or the person's own sign-in, above everything else on the home screen. */
 export function ServerNotice({
   label,
   children,

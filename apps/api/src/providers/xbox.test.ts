@@ -22,6 +22,8 @@ interface Seen {
 function microsoft(
   api: (url: string, init: RequestInit | undefined) => Response | Promise<Response>,
   seen: Seen[] = [],
+  /** The client's own clock, where a test moves it. */
+  now: () => number = () => Date.now(),
 ): typeof globalThis.fetch {
   let issued = 0;
   return async (input, init) => {
@@ -39,7 +41,7 @@ function microsoft(
     if (url.includes("xsts.auth.xboxlive.com")) {
       return Response.json({
         Token: "xsts-token",
-        NotAfter: new Date(Date.now() + 16 * 3600_000).toISOString(),
+        NotAfter: new Date(now() + 16 * 3600_000).toISOString(),
         DisplayClaims: { xui: [{ uhs: "1234", gtg: "SpareAccount", xid: "1" }] },
       });
     }
@@ -77,7 +79,11 @@ describe("the Xbox client", () => {
     const session = memorySession();
     const used: string[] = [];
     let now = Date.parse("2026-12-10T10:00:00Z");
-    const fetch = microsoft(() => Response.json(PROFILE));
+    const fetch = microsoft(
+      () => Response.json(PROFILE),
+      [],
+      () => now,
+    );
     const client = createXboxClient(
       (input, init) => {
         if (addressOf(input).includes("oauth20_token.srf")) {

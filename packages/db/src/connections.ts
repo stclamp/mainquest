@@ -7,6 +7,7 @@ import {
   gte,
   inArray,
   isNotNull,
+  isNull,
   lt,
   min,
   ne,
@@ -50,6 +51,8 @@ type ConnectionChange = Partial<
     | "runTotal"
     | "runDone"
     | "runStartedAt"
+    | "credentials"
+    | "signedInAt"
   >
 >;
 
@@ -146,6 +149,58 @@ export function updateRun(
     .where(and(own(userId, id), eq(connection.runId, runId), ne(connection.status, "disconnected")))
     .returning()
     .get();
+}
+
+/**
+ * Puts a renewed sign-in in place of the one it was renewed from. Refused when that one is no
+ * longer in use: the person disconnected or signed in again while the service answered.
+ */
+export function replaceCredentials(
+  db: Db,
+  userId: string,
+  id: string,
+  replaced: string,
+  credentials: string,
+): boolean {
+  const { changes } = db
+    .update(connection)
+    .set({ credentials })
+    .where(and(own(userId, id), eq(connection.credentials, replaced)))
+    .run();
+  return changes > 0;
+}
+
+/**
+ * Forgets a sign-in the service turned down and ends the run that used it, unless the person has
+ * disconnected or signed in again meanwhile.
+ */
+export function signOutConnection(
+  db: Db,
+  userId: string,
+  id: string,
+  refused: string | null,
+  detail: string | null,
+): void {
+  db.update(connection)
+    .set({ status: "signed_out", statusDetail: detail, credentials: null, runId: null })
+    .where(
+      and(
+        own(userId, id),
+        refused === null ? isNull(connection.credentials) : eq(connection.credentials, refused),
+        ne(connection.status, "disconnected"),
+      ),
+    )
+    .run();
+}
+
+/** Every stored sign-in, across all people, so that text bound for logs can be cleaned of them. */
+export function listCredentials(db: Db): { id: string; credentials: string }[] {
+  return db
+    .select({ id: connection.id, credentials: connection.credentials })
+    .from(connection)
+    .where(isNotNull(connection.credentials))
+    .all()
+    .flatMap(({ id, credentials }) => (credentials === null ? [] : [{ id, credentials }]));
 }
 
 export function deleteConnection(db: Db, userId: string, id: string): void {

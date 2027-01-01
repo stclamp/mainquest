@@ -5,6 +5,7 @@ import type {
   ConnectionProvider,
   ImportItem,
   ImportItemState,
+  ProfileProvider,
 } from "@mainquest/contracts";
 import {
   addUsage,
@@ -20,6 +21,7 @@ import {
   findLiveConnection,
   getUserSetting,
   insertConnection,
+  inTransaction,
   isItemUnmatched,
   listAchievementsChecked,
   listConnectionsToSync,
@@ -30,11 +32,13 @@ import {
   listTrophySetOwners,
   markAchievementsChecked,
   moveItem,
+  replaceCredentials,
   saveOwnedGames,
   saveTrophySummaries,
   setItemMatched,
   setItemsUnmatched,
   setUserSetting,
+  signOutConnection,
   isRunLive,
   updateConnection,
   updateRun,
@@ -57,6 +61,7 @@ import {
   localDate,
   mergePsnLibrary,
   nextPsnSyncAt,
+  parseEpicSignIn,
   parseGamertag,
   parsePsnId,
   parseSteamProfile,
@@ -67,6 +72,13 @@ import {
   trackChanges,
   xboxSummaryKey,
 } from "@mainquest/domain";
+import {
+  createEpicClient,
+  EpicCodeError,
+  EpicError,
+  EpicSignInError,
+} from "../../providers/epic.js";
+import type { EpicAccount } from "../../providers/epic.js";
 import {
   createPsnClient,
   PsnPrivateError,
@@ -85,6 +97,7 @@ import type { Pace, SteamOwnedGame } from "../../providers/steam.js";
 import { avatarVersion } from "../../providers/avatars.js";
 import type { AvatarStore } from "./avatars.js";
 import { createAchievements } from "./achievements.js";
+import { KEY_CHECK_TIMEOUT_MS } from "../../providers/key-check.js";
 import type { Fetch } from "../../providers/key-check.js";
 import type { KeyStore } from "../admin/keys.js";
 import { imageUrl } from "../catalog/service.js";
@@ -98,7 +111,12 @@ import { createXboxSignIn } from "./xbox-sign-in.js";
 export const MATCH_PORTION = 100;
 
 // These need the person to do something first, so the nightly sync leaves them alone.
-const WAITING_FOR_PERSON: ConnectionStatus[] = ["private", "not_found", "disconnected"];
+const WAITING_FOR_PERSON: ConnectionStatus[] = [
+  "private",
+  "not_found",
+  "signed_out",
+  "disconnected",
+];
 
 // After the queue's own cleanup is scheduled, and while hardly anyone plays.
 export const NIGHTLY_SYNC_TIME = { hour: 4, minute: 0 };
@@ -138,9 +156,10 @@ interface ConnectionsOptions {
   psnDailyRequests?: number | undefined;
   xboxPace?: Pace | undefined;
   xboxDailyRequests?: number | undefined;
+  epicPace?: Pace | undefined;
 }
 
-const PROVIDERS: ConnectionProvider[] = ["steam", "psn", "xbox"];
+const PROVIDERS: ConnectionProvider[] = ["steam", "psn", "xbox", "epic"];
 
 /** Services that ban accounts asking too often: a connection syncs once a day at most. */
 const isDailyLimited = (provider: ConnectionProvider) => provider !== "steam";
@@ -153,7 +172,7 @@ function storeId(
   { externalId, storeId: stored }: { externalId: string; storeId: string | null },
 ): string | undefined {
   if (provider === "steam") return externalId;
-  if (provider === "xbox") return stored ?? undefined;
+  if (provider === "xbox" || provider === "epic") return stored ?? undefined;
   return externalId.startsWith(CONCEPT_PREFIX)
     ? externalId.slice(CONCEPT_PREFIX.length)
     : undefined;
@@ -163,6 +182,7 @@ const MATCHED_BY_STORE: Record<ConnectionProvider, MatchedBy> = {
   steam: "steam_id",
   psn: "psn_id",
   xbox: "xbox_id",
+  epic: "epic_id",
 };
 
 export function createConnections({
@@ -180,6 +200,7 @@ export function createConnections({
   psnDailyRequests,
   xboxPace,
   xboxDailyRequests,
+  epicPace,
 }: ConnectionsOptions) {
   const steam = createSteamClient(fetch, steamPace);
   // Every request to Sony counts towards the server's daily ceiling, whichever job makes it.
@@ -201,6 +222,7 @@ export function createConnections({
       addUsage(db, "xbox", localDate(now(), serverTimeZone));
     },
   );
+  const epic = createEpicClient(fetch, epicPace);
   const achievements = createAchievements({
     db,
     psn,
@@ -216,6 +238,8 @@ export function createConnections({
 
   /** A refused Xbox sign-in still counts: the cards then say the admin has to sign in again. */
   const isAvailable = (provider: ConnectionProvider) => {
+    // Each person signs in to Epic Games themselves, so there is nothing for the admin to set.
+    if (provider === "epic") return true;
     if (provider === "steam") return keys.steam() !== undefined;
     if (provider === "psn") return keys.psn() !== undefined;
     return keys.xbox() !== undefined || keys.xboxRefusal() !== undefined;
@@ -228,7 +252,7 @@ export function createConnections({
   const isRefused = (provider: ConnectionProvider) =>
     provider === "psn" ? isPsnRefused() : provider === "xbox" ? isXboxRefused() : false;
 
-  function parseProfile(provider: ConnectionProvider, input: string) {
+  function parseProfile(provider: ProfileProvider, input: string) {
     if (provider === "steam") return parseSteamProfile(input);
     return provider === "psn" ? parsePsnId(input) : parseGamertag(input);
   }
@@ -274,6 +298,8 @@ export function createConnections({
       unmatchedCount: counts.unmatched ?? 0,
       firstSnapshotDate: findFirstSnapshotDate(db, userId, row.id),
       nextSyncAt: nextSyncOf(row)?.toISOString() ?? null,
+      signedInAt: row.signedInAt?.toISOString() ?? null,
+      signInDisabled: row.status === "signed_out" && row.statusDetail === "client_disabled",
     };
   }
 
@@ -784,6 +810,72 @@ export function createConnections({
     }
   }
 
+  /** Renews the person's sign-in with the token stored now, which Epic replaces every time. */
+  async function renewEpic(
+    { userId, id }: ConnectionRow,
+    signal: AbortSignal,
+  ): Promise<EpicAccount> {
+    // As stored, so that only this very sign-in is replaced or forgotten: the person may
+    // disconnect or sign in again while Epic answers.
+    let used: string | null = null;
+    const session = {
+      id,
+      refreshToken() {
+        used = findConnection(db, userId, id)?.credentials ?? null;
+        const token = used === null ? undefined : keys.credentials.decrypt(id, used);
+        // Encrypted under another APP_SECRET, it is as good as revoked.
+        if (token === undefined) throw new EpicSignInError("revoked");
+        return token;
+      },
+      saveRefreshToken(token: string) {
+        if (used === null) return;
+        replaceCredentials(db, userId, id, used, keys.credentials.encrypt(id, token));
+      },
+    };
+    try {
+      return await epic.renew(session, signal);
+    } catch (error) {
+      if (error instanceof EpicSignInError) {
+        const detail = error.kind === "client_disabled" ? error.kind : null;
+        signOutConnection(db, userId, id, used, detail);
+      }
+      throw error;
+    }
+  }
+
+  async function syncEpic(found: ConnectionRow, job: JobContext): Promise<void> {
+    const { userId, id } = found;
+    if (found.status === "signed_out") return;
+    if (isTooSoon(found)) {
+      if (found.status === "pending") {
+        updateConnection(db, userId, id, { status: "ok", statusDetail: null });
+      }
+      return;
+    }
+
+    const runId = job.id;
+    const row = updateConnection(db, userId, id, {
+      status: "syncing",
+      runId,
+      runTotal: 0,
+      runDone: 0,
+      runStartedAt: now(),
+    });
+    if (!row) return;
+    try {
+      const account = await renewEpic(row, job.signal);
+      updateRun(db, userId, id, runId, {
+        displayName: account.displayName,
+        profileInput: account.displayName,
+      });
+      finishRun(userId, id, runId);
+    } catch (error) {
+      if (error instanceof EpicSignInError) throw new PermanentJobError(error.message);
+      if (!job.signal.aborted) updateRun(db, userId, id, runId, { status: "unavailable" });
+      throw error;
+    }
+  }
+
   async function sync(
     { userId, connectionId }: { userId: string; connectionId: string },
     job: JobContext,
@@ -797,6 +889,10 @@ export function createConnections({
     }
     if (found.provider === "xbox") {
       await syncXbox(found, job);
+      return;
+    }
+    if (found.provider === "epic") {
+      await syncEpic(found, job);
       return;
     }
 
@@ -925,6 +1021,7 @@ export function createConnections({
       steam: false,
       psn: !isAvailable("psn") || isPsnRefused(),
       xbox: keys.xbox() === undefined,
+      epic: false,
     };
     for (const row of listConnectionsToSync(db, WAITING_FOR_PERSON)) {
       // A missing or refused key gets fixed by the admin, not the person, so those come back on
@@ -1000,7 +1097,10 @@ export function createConnections({
       for (const id of ids) {
         const row = findConnection(db, userId, id);
         if (!row || row.status === "disconnected") continue;
-        if (!isAvailable(row.provider)) {
+        if (row.provider === "epic") {
+          // The sign-in stays on the server it was made on: here the person signs in again.
+          signOutConnection(db, userId, id, null, null);
+        } else if (!isAvailable(row.provider)) {
           updateConnection(db, userId, id, { status: "no_key", statusDetail: null });
         } else if (isRefused(row.provider)) {
           updateConnection(db, userId, id, { status: "key_expired", statusDetail: null });
@@ -1013,9 +1113,61 @@ export function createConnections({
     /** Whether Sony takes this NPSSO token, for the admin who just typed it. */
     checkPsnToken: (npsso: string) => psn.checkToken(npsso),
 
+    /**
+     * Signs in to Epic Games with the text copied from its page: a first connection, or a new
+     * sign-in to the account already connected. The code lives a few minutes and the person is
+     * watching, so it is exchanged here rather than in a job.
+     */
+    async connectEpic(userId: string, text: string, timeZone: string | undefined) {
+      const parsed = parseEpicSignIn(text);
+      if (parsed.kind !== "code") return { kind: parsed.kind } as const;
+      let account: EpicAccount;
+      try {
+        account = await epic.signIn(parsed.code, AbortSignal.timeout(KEY_CHECK_TIMEOUT_MS));
+      } catch (error) {
+        if (error instanceof EpicCodeError) return { kind: "code_expired" } as const;
+        if (error instanceof EpicSignInError) return { kind: "client_disabled" } as const;
+        // The person only learns that it failed; the reason is for whoever runs the server.
+        if (error instanceof EpicError) console.error(error.message);
+        return { kind: "unreachable" } as const;
+      }
+      const { accountId, displayName, refreshToken } = account;
+
+      // Looked up only now: another tab may have connected while Epic answered.
+      const live = findLiveConnection(db, userId, "epic");
+      if (live && live.externalId !== accountId) {
+        return { kind: "other_account", name: displayName } as const;
+      }
+      saveTimeZone(userId, timeZone);
+      const row = inTransaction(db, () => {
+        const known =
+          live ??
+          findConnectionByAccount(db, userId, "epic", accountId) ??
+          insertConnection(
+            db,
+            userId,
+            { provider: "epic", externalId: accountId, profileInput: displayName },
+            now(),
+          );
+        return updateConnection(db, userId, known.id, {
+          status: "pending",
+          statusDetail: null,
+          profileInput: displayName,
+          displayName,
+          credentials: keys.credentials.encrypt(known.id, refreshToken),
+          signedInAt: now(),
+          // A sync still running with the sign-in before this one writes nothing more.
+          runId: null,
+        });
+      });
+      if (!row) return { kind: "unreachable" } as const;
+      queueFirstSync(userId, row.id);
+      return { kind: "connected", connection: toItem(userId, row) } as const;
+    },
+
     connect(
       userId: string,
-      provider: ConnectionProvider,
+      provider: ProfileProvider,
       input: string,
       timeZone: string | undefined,
     ) {
@@ -1058,7 +1210,7 @@ export function createConnections({
       const row = findConnection(db, userId, id);
       if (!row || row.status === "disconnected") return "not-found" as const;
       if (!isAvailable(row.provider)) return "no-key" as const;
-      if (isRefused(row.provider)) return "no-key" as const;
+      if (isRefused(row.provider) || row.status === "signed_out") return "no-key" as const;
       if (nextSyncOf(row) !== undefined) return "too-soon" as const;
       queueSync(userId, id);
       // Shown as starting at once, so the screen watches until the sync is through.
@@ -1077,6 +1229,7 @@ export function createConnections({
         status: "disconnected",
         statusDetail: null,
         runId: null,
+        credentials: null,
       });
       return true;
     },

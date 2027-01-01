@@ -4,7 +4,12 @@ import { formatShortDay } from "../diary/format.js";
 
 type HoursSince = StatsOverview["hoursSince"];
 
-const SERVICE_NAMES = { steam: "Steam", psn: "PlayStation", xbox: "Xbox" } as const;
+const SERVICE_NAMES = {
+  steam: "Steam",
+  psn: "PlayStation",
+  xbox: "Xbox",
+  epic: "Epic Games",
+} as const;
 
 /** Hours as the screen writes them: whole hours, or minutes under one. */
 export function formatHours(t: TFunction, language: string, minutes: number): string {
@@ -13,9 +18,9 @@ export function formatHours(t: TFunction, language: string, minutes: number): st
   return t("stats.hoursShort", { value: new Intl.NumberFormat(language).format(hours) });
 }
 
-export function servicesOf(t: TFunction, providers: ("steam" | "psn" | "xbox")[]): string {
+export function servicesOf(t: TFunction, providers: ("steam" | "psn" | "xbox" | "epic")[]): string {
   // Steam first, whatever order the services were connected in.
-  const names = (["steam", "psn", "xbox"] as const)
+  const names = (["steam", "psn", "xbox", "epic"] as const)
     .filter((provider) => providers.includes(provider))
     .map((provider) => SERVICE_NAMES[provider]);
   const last = names.at(-1);

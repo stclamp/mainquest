@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { KeyProvider, KeyStatus } from "@mainquest/contracts";
-import { deleteSetting, getSetting, setSetting } from "@mainquest/db";
+import { deleteSetting, getSetting, listCredentials, setSetting } from "@mainquest/db";
 import type { Db } from "@mainquest/db";
 import type { EnvironmentKeys } from "../../config.js";
 import type { IgdbKeys } from "../../providers/igdb.js";
@@ -230,8 +230,24 @@ export function createKeyStore({ db, appSecret, environment }: KeyStoreOptions) 
     },
   };
 
+  const credentialName = (connectionId: string) => `connection:${connectionId}`;
+
   return {
     ...xbox,
+
+    /** A person's own sign-in to a service, bound to the one connection it belongs to. */
+    credentials: {
+      encrypt: (connectionId: string, token: string): string =>
+        cipher.encrypt(credentialName(connectionId), token),
+      /** Undefined when it was stored under another APP_SECRET. */
+      decrypt(connectionId: string, stored: string): string | undefined {
+        try {
+          return cipher.decrypt(credentialName(connectionId), stored);
+        } catch {
+          return undefined;
+        }
+      },
+    },
 
     status: (provider: KeyProvider): KeyStatus =>
       fromEnvironment[provider] ? "environment" : storedStatus(provider),
@@ -305,6 +321,13 @@ export function createKeyStore({ db, appSecret, environment }: KeyStoreOptions) 
           values.push(cipher.decrypt(name, stored));
         } catch {
           // Unreadable here means unreadable to the providers too, so it never reaches a request.
+        }
+      }
+      for (const { id, credentials } of listCredentials(db)) {
+        try {
+          values.push(cipher.decrypt(credentialName(id), credentials));
+        } catch {
+          // Unreadable here means unreadable to the provider too.
         }
       }
       const pending = decrypted(XBOX_PENDING);

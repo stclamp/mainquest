@@ -109,7 +109,7 @@ export function wholeShares(values: readonly number[]): number[] {
  * PlayStation is the console of the game's trophy sets, when they name one. Null when unknown.
  */
 export function sourcePlatform(
-  provider: "steam" | "psn" | "xbox",
+  provider: "steam" | "psn" | "xbox" | "epic",
   trophyPlatforms: readonly string[],
 ) {
   if (provider === "steam") return "win";

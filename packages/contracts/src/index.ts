@@ -62,6 +62,7 @@ export {
   IMPORT_ITEMS_PAGE_SIZE,
   importItemStateSchema,
   importItemsInput,
+  EPIC_TEXT_MAX_LENGTH,
   PROFILE_INPUT_MAX_LENGTH,
   RECENT_GAMES_LIMIT,
 } from "./connections.js";
@@ -73,6 +74,7 @@ export type {
   ConnectionCard,
   ConnectionItem,
   ConnectionProvider,
+  ProfileProvider,
   ConnectionStatus,
   ImportItem,
   ImportItemState,

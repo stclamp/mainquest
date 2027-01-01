@@ -225,11 +225,11 @@ const unmatchedRoute = createRoute({
     source,
   }: Record<string, unknown>): {
     tab?: "hidden" | undefined;
-    source?: "psn" | "xbox" | undefined;
+    source?: "psn" | "xbox" | "epic" | undefined;
   } => ({
     tab: tab === "hidden" ? "hidden" : undefined,
     // Steam is the default, so its links stay as they were.
-    source: source === "psn" || source === "xbox" ? source : undefined,
+    source: source === "psn" || source === "xbox" || source === "epic" ? source : undefined,
   }),
   component: Unmatched,
 });

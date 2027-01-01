@@ -178,6 +178,7 @@
 }
 
 .neutral,
+.link,
 .danger {
   min-height: 44px;
   padding: 0 var(--space-16);
@@ -217,6 +218,16 @@
   background: none;
 }
 
+.link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-2);
+  color: inherit;
+  text-decoration: none;
+}
+
+.link:hover,
 .neutral:hover {
   border-color: var(--text-2);
 }
@@ -226,6 +237,28 @@
 .danger[aria-disabled="true"] {
   opacity: 0.6;
   cursor: default;
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-20);
+  margin: 0;
+  padding-left: var(--space-20);
+}
+
+.steps p {
+  margin: 0;
+}
+
+/* The field's label is the second step's text, so it reads like the first one's. */
+.steps label {
+  color: inherit;
+  font-size: inherit;
+}
+
+.steps > li > p {
+  margin-bottom: var(--space-12);
 }
 
 .message {
@@ -283,5 +316,9 @@
 
   .neutral {
     align-self: stretch;
+  }
+
+  .link {
+    width: 100%;
   }
 }

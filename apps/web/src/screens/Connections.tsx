@@ -1,7 +1,13 @@
-import type { ConnectionCard, ConnectionItem, ConnectionProvider } from "@mainquest/contracts";
+import type {
+  ConnectionCard,
+  ConnectionItem,
+  ConnectionProvider,
+  ProfileProvider,
+} from "@mainquest/contracts";
 import { PROFILE_INPUT_MAX_LENGTH } from "@mainquest/contracts";
 import { parseGamertag, parsePsnId, parseSteamProfile } from "@mainquest/domain";
 import {
+  BelowRows,
   Button,
   ConnectionsColumn,
   Dialog,
@@ -32,7 +38,13 @@ import { useTranslation } from "react-i18next";
 import { useApi, useUser } from "../auth/session.js";
 import { SectionFailed } from "../admin/SectionFailed.js";
 import { connectionsOptions, isImporting, setConnection } from "../connections/queries.js";
-import { formatDay, formatNextSync, formatSyncedAt } from "../connections/format.js";
+import { EpicSignIn } from "../connections/EpicSignIn.js";
+import {
+  browserTimeZone,
+  formatDay,
+  formatNextSync,
+  formatSyncedAt,
+} from "../connections/format.js";
 import { reloadListsNextTime } from "../library/queries.js";
 import { TextRouterLink } from "../shell/links.js";
 import { useDelayed } from "../shell/useDelayed.js";
@@ -41,20 +53,18 @@ import { Page } from "./Page.js";
 // A quick answer never flashes a placeholder.
 const SKELETON_DELAY_MS = 200;
 
-const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
-
 // PSN caps an Online ID at 16 characters, and a gamertag is 15 with up to five more for its
 // number, so a longer one is a mistake to show, not to send.
 const NAME_MAX_LENGTH = { steam: PROFILE_INPUT_MAX_LENGTH, psn: 16, xbox: 20 } as const;
 
 const isTooSoon = (error: unknown) => error instanceof ORPCError && error.code === "TOO_SOON";
 
-function isProfile(provider: ConnectionProvider, text: string): boolean {
+function isProfile(provider: ProfileProvider, text: string): boolean {
   if (provider === "steam") return parseSteamProfile(text) !== undefined;
   return (provider === "psn" ? parsePsnId(text) : parseGamertag(text)) !== undefined;
 }
 
-function ConnectForm({ provider, notFound }: { provider: ConnectionProvider; notFound: boolean }) {
+function ConnectForm({ provider, notFound }: { provider: ProfileProvider; notFound: boolean }) {
   const { t } = useTranslation();
   const { api, queryClient } = useApi();
   const [profile, setProfile] = useState("");
@@ -144,7 +154,7 @@ function DisconnectDialog({
       }}
       returnFocus={returnFocus}
     >
-      <MutedText>{t("connections.disconnectHint")}</MutedText>
+      <MutedText>{t("connections.disconnectHint", { context: provider })}</MutedText>
       <PanelMessage>{disconnect.isError ? t("connections.failed") : null}</PanelMessage>
       <DialogActions>
         <Button
@@ -174,12 +184,15 @@ function gamesText(t: TFunction, provider: ConnectionProvider, connection: Conne
   if (status === "private") return t("connections.private", context);
   if (status === "unavailable") return t("connections.unavailable", context);
   if (status === "key_expired") return t("connections.keyExpired", context);
+  if (status === "signed_out") {
+    return t(connection.signInDisabled ? "connections.signInDisabled" : "connections.signedOut");
+  }
   if (progress) {
     return progress.total === 0
       ? t("connections.starting", context)
       : t("connections.importing", { done: progress.done, total: progress.total });
   }
-  if (gameCount === 0 && unmatchedCount === 0) return t("connections.noGames");
+  if (gameCount === 0 && unmatchedCount === 0) return t("connections.noGames", context);
   return t("connections.inCollection", { count: gameCount });
 }
 
@@ -211,7 +224,8 @@ function ConnectedAccount({
   });
   const importing = isImporting(connection);
   const expired = connection.status === "key_expired";
-  // PlayStation and Xbox allow one sync a day; the button says when the next one opens.
+  const signedOut = connection.status === "signed_out";
+  // All but Steam allow one sync a day; the button says when the next one opens.
   const wait =
     connection.nextSyncAt === null
       ? undefined
@@ -309,17 +323,20 @@ function ConnectedAccount({
             )
           }
           actions={
-            <TextButton
-              aria-disabled={blocked || undefined}
-              aria-describedby={wait === undefined ? undefined : waitId}
-              onClick={() => {
-                if (!blocked) sync.mutate();
-              }}
-            >
-              {connection.status === "private" || connection.status === "not_found"
-                ? t("connections.checkAgain")
-                : t("connections.syncNow")}
-            </TextButton>
+            // Nothing to sync until the person signs in again, with the form below.
+            signedOut ? undefined : (
+              <TextButton
+                aria-disabled={blocked || undefined}
+                aria-describedby={wait === undefined ? undefined : waitId}
+                onClick={() => {
+                  if (!blocked) sync.mutate();
+                }}
+              >
+                {connection.status === "private" || connection.status === "not_found"
+                  ? t("connections.checkAgain")
+                  : t("connections.syncNow")}
+              </TextButton>
+            )
           }
         />
         {/* Wraps rather than cuts: the date of the history is the part worth reading. */}
@@ -328,6 +345,11 @@ function ConnectedAccount({
       <FormMessage>
         {sync.isError && !isTooSoon(sync.error) ? t("connections.failed") : null}
       </FormMessage>
+      {signedOut && !connection.signInDisabled ? (
+        <BelowRows>
+          <EpicSignIn />
+        </BelowRows>
+      ) : null}
       <DisconnectDialog
         provider={provider}
         connectionId={connection.id}
@@ -344,6 +366,7 @@ function useStatusAnnouncement(provider: ConnectionProvider, connection: Connect
   const { t } = useTranslation();
   const [message, setMessage] = useState<string>();
   const before = useRef(connection?.status);
+  const disabled = connection?.signInDisabled ?? false;
 
   useEffect(() => {
     const was = before.current;
@@ -357,10 +380,12 @@ function useStatusAnnouncement(provider: ConnectionProvider, connection: Connect
     } else if (now === "private") setMessage(t("connections.private", context));
     else if (now === "unavailable") setMessage(t("connections.unavailable", context));
     else if (now === "key_expired") setMessage(t("connections.keyExpired", context));
-    else if (now === undefined && was !== undefined) {
+    else if (now === "signed_out") {
+      setMessage(t(disabled ? "connections.signInDisabled" : "connections.signedOut"));
+    } else if (now === undefined && was !== undefined) {
       setMessage(t("connections.disconnected", context));
     }
-  }, [connection?.status, provider, t]);
+  }, [connection?.status, disabled, provider, t]);
 
   return message;
 }
@@ -383,7 +408,11 @@ function ConnectionSection({ card }: { card: ConnectionCard }) {
           ) : null}
         </>
       ) : connection === null || connection.status === "not_found" ? (
-        <ConnectForm provider={provider} notFound={connection?.status === "not_found"} />
+        provider === "epic" ? (
+          <EpicSignIn />
+        ) : (
+          <ConnectForm provider={provider} notFound={connection?.status === "not_found"} />
+        )
       ) : (
         <ConnectedAccount provider={provider} connection={connection} />
       )}

@@ -560,6 +560,52 @@ describe("export and import", () => {
     expect(state.user.language).toBeNull();
   });
 
+  it("asks for a new Epic sign-in on the new server, with the history in place", async () => {
+    reset();
+    const server = start();
+    const { cookie } = await admin(server);
+    const file = {
+      format: "mainquest-export",
+      version: 1,
+      exportedAt: "2027-01-01T12:00:00.000Z",
+      account: { name: "Ada", email: "ada@example.com" },
+      settings: { libraryView: "grid6", showNames: false, diaryView: "feed", timeZone: null },
+      games: [],
+      library: [],
+      activity: [],
+      connections: [
+        {
+          provider: "epic",
+          externalId: "0a1b2c",
+          profileInput: "QuietComet",
+          displayName: "QuietComet",
+          live: true,
+          createdAt: "2026-12-01T12:00:00.000Z",
+          syncedAt: "2026-12-31T12:00:00.000Z",
+          items: [],
+          snapshots: [
+            {
+              externalId: "Fortnite",
+              date: "2026-12-31",
+              minutes: 60,
+              takenAt: "2026-12-31T12:00:00.000Z",
+              lastPlayedAt: null,
+            },
+          ],
+          changes: [],
+        },
+      ],
+    };
+    expect((await upload(server, cookie, JSON.stringify(file))).status).toBe(202);
+    await runJobs(server);
+    expect(server.db.select().from(connection).get()).toMatchObject({
+      provider: "epic",
+      status: "signed_out",
+      credentials: null,
+    });
+    expect(server.db.select().from(playtimeSnapshot).all()).toHaveLength(1);
+  });
+
   it(
     "keeps the server answering while a big collection streams out",
     { timeout: 60_000 },

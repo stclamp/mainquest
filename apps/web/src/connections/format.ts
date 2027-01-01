@@ -64,3 +64,6 @@ export function formatNextSync(t: TFunction, language: string, iso: string, now 
   const date = new Intl.DateTimeFormat(language, { day: "numeric", month: "long" }).format(moment);
   return t("connections.dateAt", { date, time });
 }
+
+/** The day a snapshot of hours belongs to is the person's day, so the server needs their zone. */
+export const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;

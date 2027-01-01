@@ -99,7 +99,7 @@ const PLATFORMS: Record<string, string> = {
 
 type Named = Pick<AchievementSet, "provider" | "name" | "platform">;
 
-const ORDER: ConnectionProvider[] = ["steam", "psn", "xbox"];
+const ORDER: ConnectionProvider[] = ["steam", "psn", "xbox", "epic"];
 
 /**
  * Steam first, then PlayStation, then Xbox. A set of PlayStation is named by its platform, unless
