@@ -134,6 +134,16 @@ export function Button({ variant = "neutral", busy = false, onClick, ...props }:
   );
 }
 
+/** An address that is a step of a form, so it looks like the form's other buttons. */
+export function ButtonLink(props: ComponentProps<"a">) {
+  return <a {...props} className={styles.link} />;
+}
+
+/** Numbered `li` steps of a form that is filled in with something from another site. */
+export function Steps({ children }: { children: ReactNode }) {
+  return <ol className={styles.steps}>{children}</ol>;
+}
+
 /** Always rendered: a live region has to exist before its text changes to be announced. */
 export function FormMessage({ children }: { children?: ReactNode }) {
   return (

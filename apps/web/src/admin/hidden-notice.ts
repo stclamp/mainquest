@@ -2,6 +2,7 @@
 const HIDDEN_KEYS = {
   psn: "mainquest.tokenNoticeHidden",
   xbox: "mainquest.xboxNoticeHidden",
+  epic: "mainquest.epicNoticeHidden",
 } as const;
 type NoticeSlot = keyof typeof HIDDEN_KEYS;
 

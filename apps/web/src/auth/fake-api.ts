@@ -160,6 +160,7 @@ export function createFakeApi(state: Partial<AuthState> = {}) {
     connections: {
       list: vi.fn(() => Promise.resolve({ cards: [STEAM_CARD], timeZone: null })),
       connect: vi.fn(() => Promise.resolve({})),
+      connectEpic: vi.fn(() => Promise.resolve({})),
       sync: vi.fn(() => Promise.resolve({})),
       disconnect: vi.fn(() => Promise.resolve({})),
       setTimeZone: vi.fn(() => Promise.resolve({})),

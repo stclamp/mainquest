@@ -262,6 +262,7 @@ const ON_SOURCE = {
   steam: "progress.onSteam",
   psn: "progress.onPsn",
   xbox: "progress.onXbox",
+  epic: "progress.onEpic",
 } as const;
 
 /** Asked only for a game that has trophies or achievements: the list is the only source. */

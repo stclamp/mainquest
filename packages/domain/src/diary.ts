@@ -292,7 +292,7 @@ const PSN_PLATFORMS: Record<string, string> = {
 };
 
 export interface PlaySource {
-  provider: "steam" | "psn" | "xbox";
+  provider: "steam" | "psn" | "xbox" | "epic";
   /** The platform of a trophy set, for PlayStation. */
   platform?: string | undefined;
 }

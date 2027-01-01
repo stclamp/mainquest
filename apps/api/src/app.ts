@@ -131,6 +131,7 @@ export interface AppOptions {
   steamPace?: Pace;
   psnPace?: Pace;
   xboxPace?: Pace;
+  epicPace?: Pace;
   igdbPace?: Pace;
   /** Lowered in tests, so a few sets are enough to use up Sony's day. */
   psnDailyRequests?: number;
@@ -161,6 +162,7 @@ export function createServer({
   steamPace,
   psnPace,
   xboxPace,
+  epicPace,
   igdbPace,
   psnDailyRequests,
   xboxDailyRequests,
@@ -202,6 +204,7 @@ export function createServer({
     psnDailyRequests,
     xboxPace,
     xboxDailyRequests,
+    epicPace,
     ...(now ? { now } : {}),
     ...(serverTimeZone === undefined ? {} : { serverTimeZone }),
   });

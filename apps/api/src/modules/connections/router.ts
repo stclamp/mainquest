@@ -18,6 +18,22 @@ export const connectionsRouter = {
     return result;
   }),
 
+  connectEpic: signedIn.connections.connectEpic.handler(async ({ context, input, errors }) => {
+    const result = await context.connections.connectEpic(
+      context.session.user.id,
+      input.text,
+      input.timeZone,
+    );
+    if (result.kind === "connected") return result.connection;
+    if (result.kind === "invalid") throw errors.INVALID_TEXT();
+    if (result.kind === "not_signed_in") throw errors.NOT_SIGNED_IN();
+    if (result.kind === "code_expired") throw errors.CODE_EXPIRED();
+    if (result.kind === "client_disabled") throw errors.SIGN_IN_DISABLED();
+    if (result.kind === "other_account")
+      throw errors.OTHER_ACCOUNT({ data: { name: result.name } });
+    throw errors.EPIC_UNREACHABLE();
+  }),
+
   sync: signedIn.connections.sync.handler(({ context, input, errors }) => {
     const result = context.connections.requestSync(context.session.user.id, input.id);
     if (result === "not-found") throw errors.CONNECTION_NOT_FOUND();

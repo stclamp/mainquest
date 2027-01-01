@@ -10,7 +10,7 @@ const EXTERNAL_GAMES_URL = "https://api.igdb.com/v4/external_games";
 // Sony's concept ID, the same one PSN's list of played games gives.
 // IGDB files Xbox games under two sources: the Microsoft Store and Xbox Game Pass. Both use the
 // store's product ID.
-export const EXTERNAL_SOURCES = { steam: [1], psn: [36], xbox: [11, 54] } as const;
+export const EXTERNAL_SOURCES = { steam: [1], psn: [36], xbox: [11, 54], epic: [26] } as const;
 export type ExternalSource = keyof typeof EXTERNAL_SOURCES;
 // The most IGDB answers with at once.
 /** The most rows IGDB returns for one query. */

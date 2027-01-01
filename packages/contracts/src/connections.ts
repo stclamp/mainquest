@@ -16,12 +16,17 @@ export const connectionStatusSchema = z.enum([
   "unavailable",
   "no_key",
   "key_expired",
+  "signed_out",
   "disconnected",
 ]);
 export type ConnectionStatus = z.infer<typeof connectionStatusSchema>;
 
-export const connectionProviderSchema = z.enum(["steam", "psn", "xbox"]);
+export const connectionProviderSchema = z.enum(["steam", "psn", "xbox", "epic"]);
 export type ConnectionProvider = z.infer<typeof connectionProviderSchema>;
+
+/** Services connected by a profile name; Epic Games takes the person's own sign-in instead. */
+export const profileProviderSchema = connectionProviderSchema.exclude(["epic"]);
+export type ProfileProvider = z.infer<typeof profileProviderSchema>;
 
 /** Longer than any address a profile can have, short enough to keep junk out. */
 export const PROFILE_INPUT_MAX_LENGTH = 200;
@@ -40,6 +45,10 @@ const connection = z.object({
   firstSnapshotDate: day.nullable(),
   /** Set while a sync would come too soon after the last one: Sony bans accounts that ask often. */
   nextSyncAt: timestamp.nullable(),
+  /** When the person last signed in to the service, for those that take their own sign-in. */
+  signedInAt: timestamp.nullable(),
+  /** The service turned off this way of signing in, so signing in again wouldn't help. */
+  signInDisabled: z.boolean(),
 });
 export type ConnectionItem = z.infer<typeof connection>;
 
@@ -52,8 +61,16 @@ const card = z.object({
 export type ConnectionCard = z.infer<typeof card>;
 
 export const connectInput = z.object({
-  provider: connectionProviderSchema,
+  provider: profileProviderSchema,
   profile: z.string().trim().min(1).max(PROFILE_INPUT_MAX_LENGTH),
+  timeZone: timeZone.optional(),
+});
+
+/** The text of Epic's page is a few hundred characters; this keeps junk out. */
+export const EPIC_TEXT_MAX_LENGTH = 5000;
+
+export const connectEpicInput = z.object({
+  text: z.string().min(1).max(EPIC_TEXT_MAX_LENGTH),
   timeZone: timeZone.optional(),
 });
 
@@ -160,6 +177,19 @@ export const connectionsContract = {
       INVALID_PROFILE: { status: 400 },
       NO_KEY: { status: 409 },
       ALREADY_CONNECTED: { status: 409 },
+    }),
+  /** Both the first sign-in to Epic Games and a new one after the old one ended. */
+  connectEpic: oc
+    .route({ method: "POST", path: "/connections/connect-epic" })
+    .input(connectEpicInput)
+    .output(connection)
+    .errors({
+      INVALID_TEXT: { status: 400 },
+      NOT_SIGNED_IN: { status: 400 },
+      CODE_EXPIRED: { status: 409 },
+      OTHER_ACCOUNT: { status: 409, data: z.object({ name: z.string() }) },
+      SIGN_IN_DISABLED: { status: 409 },
+      EPIC_UNREACHABLE: { status: 502 },
     }),
   sync: oc
     .route({ method: "POST", path: "/connections/sync" })
