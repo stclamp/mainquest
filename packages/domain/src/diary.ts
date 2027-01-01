@@ -63,10 +63,13 @@ export interface PlayChange {
   startedAt: Date | null;
 }
 
-/** The game's last start, if it came between the two snapshots. */
+/**
+ * The game's last start, if it came between the two snapshots. One at the very moment of the later
+ * snapshot is no start: Epic Games tells none, so its sync only notes when it noticed the play.
+ */
 function startedBetween(before: PlaySnapshot, after: PlaySnapshot): Date | null {
   const started = after.lastPlayedAt;
-  return started && started > before.takenAt && started <= after.takenAt ? started : null;
+  return started && started > before.takenAt && started < after.takenAt ? started : null;
 }
 
 /**
@@ -304,7 +307,7 @@ export interface PlaySource {
 export function defaultPlatform(sources: PlaySource[]): string | null {
   const slugs = new Set(
     sources.flatMap(({ provider, platform }) => {
-      if (provider === "steam") return ["win"];
+      if (provider === "steam" || provider === "epic") return ["win"];
       // One Xbox account covers the consoles and the PC alike, and says nothing of which it was.
       if (provider === "xbox") return [];
       // A set shared by two consoles names both, as in "PS4,PS5".

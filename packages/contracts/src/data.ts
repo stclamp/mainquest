@@ -80,11 +80,11 @@ const exportItem = z.object({
   name: z.string().max(1000),
   minutes: z.number().int().min(0),
   lastPlayedAt: moment.nullable(),
-  state: z.enum(["pending", "matched", "unmatched", "hidden", "removed"]),
+  state: z.enum(["pending", "matched", "unmatched", "hidden", "removed", "skipped"]),
   game: ref.nullable(),
   matchedBy: z.enum(["steam_id", "psn_id", "xbox_id", "epic_id", "title", "user"]).nullable(),
   hintDismissedAt: moment.nullable(),
-  /** The store ID the catalog knows an Xbox game by; files from before Xbox have none. */
+  /** The store ID the catalog knows an Xbox or Epic game by; files from before Xbox have none. */
   storeId: z.string().max(100).nullable().optional(),
 });
 

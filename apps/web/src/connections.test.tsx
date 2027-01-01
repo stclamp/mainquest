@@ -355,7 +355,7 @@ describe("my games during an import", () => {
     await user.click(await screen.findByRole("radio", { name: "Want" }));
     const dialog = await screen.findByRole("dialog", { name: /Remove/ });
 
-    expect(within(dialog).getByText("It won't come back on the next Steam sync.")).toBeTruthy();
+    expect(within(dialog).getByText("It won't come back on the next sync.")).toBeTruthy();
     expect(api.library.remove).not.toHaveBeenCalled();
   });
 });

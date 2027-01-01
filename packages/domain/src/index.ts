@@ -100,5 +100,5 @@ export {
   yearOf,
 } from "./stats.js";
 export type { DayPlay, EarnedMoment, GameMinutes, GenreShare, SetHighlight } from "./stats.js";
-export { parseEpicSignIn } from "./epic.js";
-export type { EpicSignInText } from "./epic.js";
+export { isEpicGame, parseEpicSignIn, playedSinceSync } from "./epic.js";
+export type { EpicCatalogItem, EpicSignInText } from "./epic.js";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseEpicSignIn } from "./epic.js";
+import { isEpicGame, parseEpicSignIn, playedSinceSync } from "./epic.js";
 
 const CODE = "0123456789abcdef0123456789abcdef";
 
@@ -41,5 +41,49 @@ describe("parseEpicSignIn", () => {
     ["other JSON", '{"exchangeCode":null}'],
   ])("refuses %s", (_, text) => {
     expect(parseEpicSignIn(text)).toEqual({ kind: "invalid" });
+  });
+});
+
+describe("isEpicGame", () => {
+  const item = (categories: string[], hasMainGame = false) => ({
+    title: "Something",
+    categories,
+    hasMainGame,
+  });
+
+  it("takes games", () => {
+    expect(isEpicGame(item(["public", "games", "applications"]))).toBe(true);
+    expect(isEpicGame(item(["games"]))).toBe(true);
+  });
+
+  it.each([
+    ["an add-on", item(["addons"])],
+    ["a soundtrack filed under games, which names its game", item(["public", "games"], true)],
+    ["wallpapers", item(["public", "digitalextras", "games", "applications"])],
+    ["a game's hidden part", item(["games", "hidden"])],
+    ["an engine or a tool", item(["public", "software", "applications"])],
+  ])("leaves out %s", (_, extra) => {
+    expect(isEpicGame(extra)).toBe(false);
+  });
+});
+
+describe("playedSinceSync", () => {
+  const previousSyncAt = new Date("2027-01-02T04:00:00Z");
+  const earlier = new Date("2026-05-01T10:00:00Z");
+  const later = new Date("2027-01-02T18:00:00Z");
+
+  it.each([
+    ["more hours than before", 90, 60, earlier, previousSyncAt, true],
+    ["the first hours of a game owned for long", 90, 0, earlier, previousSyncAt, true],
+    ["the same hours", 60, 60, earlier, previousSyncAt, false],
+    ["a game got and played since", 90, undefined, later, previousSyncAt, true],
+    ["a game got since and not played", 0, undefined, later, previousSyncAt, false],
+    ["an old game the last sync missed", 90, undefined, earlier, previousSyncAt, false],
+    ["a new game with no date", 90, undefined, null, previousSyncAt, false],
+    ["the first import", 90, undefined, earlier, null, false],
+  ])("%s", (_, minutes, minutesBefore, acquiredAt, syncedAt, played) => {
+    expect(playedSinceSync({ minutes, minutesBefore, acquiredAt, previousSyncAt: syncedAt })).toBe(
+      played,
+    );
   });
 });

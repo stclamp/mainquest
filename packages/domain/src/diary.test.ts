@@ -107,6 +107,12 @@ describe("playDay", () => {
     expect(playDay(before, after, kyiv)).toBe("2026-11-13");
   });
 
+  it("doesn't take the moment of the sync itself for a start", () => {
+    const before = { date: "2026-11-11", minutes: 100, takenAt: new Date("2026-11-12T04:00:05Z") };
+    const after = { date: "2026-11-12", minutes: 160, takenAt: night, lastPlayedAt: night };
+    expect(playDay(before, after, kyiv)).toBe("2026-11-12");
+  });
+
   it("files play without a last start under the day the later snapshot tells of", () => {
     const before = { date: "2026-11-11", minutes: 100, takenAt: new Date("2026-11-12T04:00:05Z") };
     const after = { date: "2026-11-12", minutes: 160, takenAt: night, lastPlayedAt: null };
@@ -291,8 +297,10 @@ describe("startedSince", () => {
 });
 
 describe("defaultPlatform", () => {
-  it("is the PC for a game from Steam", () => {
+  it("is the PC for a game from Steam or Epic Games", () => {
     expect(defaultPlatform([{ provider: "steam" }])).toBe("win");
+    expect(defaultPlatform([{ provider: "epic" }])).toBe("win");
+    expect(defaultPlatform([{ provider: "epic" }, { provider: "steam" }])).toBe("win");
   });
 
   it("is the platform of the trophy set for a game from PlayStation", () => {

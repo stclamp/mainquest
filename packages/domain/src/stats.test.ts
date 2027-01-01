@@ -93,8 +93,9 @@ describe("wholeShares", () => {
 });
 
 describe("sourcePlatform", () => {
-  it("puts Steam on the PC and PlayStation on the console of its trophy set", () => {
+  it("puts Steam and Epic Games on the PC and PlayStation on the console of its trophy set", () => {
     expect(sourcePlatform("steam", [])).toBe("win");
+    expect(sourcePlatform("epic", [])).toBe("win");
     expect(sourcePlatform("psn", ["PS5"])).toBe("ps5");
     expect(sourcePlatform("psn", ["PS4"])).toBe("ps4--1");
     expect(sourcePlatform("psn", ["PSPC"])).toBe("win");

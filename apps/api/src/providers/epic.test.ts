@@ -1,5 +1,11 @@
-import { describe, expect, it } from "vitest";
-import { createEpicClient, EpicCodeError, EpicError, EpicSignInError } from "./epic.js";
+import { describe, expect, it, vi } from "vitest";
+import {
+  createEpicClient,
+  EpicCodeError,
+  EpicError,
+  EpicRateLimitError,
+  EpicSignInError,
+} from "./epic.js";
 import type { EpicSession } from "./epic.js";
 
 const noWait = () => Promise.resolve();
@@ -137,5 +143,109 @@ describe("signing in to Epic with a code", () => {
     await expect(client.signIn("code", AbortSignal.timeout(10))).rejects.toMatchObject({
       reason: "timeout",
     });
+  });
+});
+
+describe("asking Epic for a person's games", () => {
+  /** Signed in, then answers in turn, noting each address. */
+  function asking(answers: (() => Response)[], wait: typeof noWait | undefined = noWait) {
+    const urls: URL[] = [];
+    const sentAt: number[] = [];
+    const client = createEpicClient((input) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      sentAt.push(Date.now());
+      if (url.pathname.endsWith("/oauth/token")) return Promise.resolve(signedIn("refresh-1"));
+      urls.push(url);
+      const answer = answers.shift();
+      return answer ? Promise.resolve(answer()) : Promise.reject(new Error("unexpected request"));
+    }, wait);
+    return { client, urls, sentAt };
+  }
+
+  const offers = (total: number, elements: unknown[]) => () =>
+    Response.json({ elements, paging: { total } });
+  const addOn = { id: "addon", categories: [{ path: "addons" }] };
+  const base = { id: "base", categories: [{ path: "games" }, { path: "games/edition/base" }] };
+
+  it("keeps half a second between requests", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.resetModules();
+      const fresh = await import("./epic.js");
+      const sentAt: number[] = [];
+      const client = fresh.createEpicClient((input) => {
+        sentAt.push(Date.now());
+        const url = input instanceof Request ? input.url : input.toString();
+        return Promise.resolve(
+          url.endsWith("/oauth/token") ? signedIn("refresh-1") : Response.json([]),
+        );
+      });
+      const session = memorySession();
+      const asked = Promise.all([
+        client.minutesPlayed(session, "0a1b2c", new AbortController().signal),
+        client.minutesPlayed(
+          { ...memorySession(), id: "c2" },
+          "3d4e5f",
+          new AbortController().signal,
+        ),
+      ]);
+      await vi.advanceTimersByTimeAsync(5000);
+      await asked;
+
+      expect(sentAt).toHaveLength(4);
+      const gaps = sentAt.slice(1).map((time, index) => time - (sentAt[index] ?? 0));
+      expect(Math.min(...gaps)).toBeGreaterThanOrEqual(500);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("goes through the offers until the base game's", async () => {
+    const { client, urls } = asking([offers(500, [addOn]), offers(500, [addOn, base])]);
+    expect(await client.baseOffer(memorySession(), "ns", signal())).toBe("base");
+    expect(urls.map(({ searchParams }) => searchParams.get("start"))).toEqual(["0", "200"]);
+  });
+
+  it("gives up on a game without one, and after a thousand offers", async () => {
+    const few = asking([offers(1, [addOn])]);
+    expect(await few.client.baseOffer(memorySession(), "ns", signal())).toBeUndefined();
+    const none = asking([() => new Response(null, { status: 404 })]);
+    expect(await none.client.baseOffer(memorySession(), "ns", signal())).toBeUndefined();
+    const many = asking(Array.from({ length: 9 }, () => offers(5000, [addOn])));
+    expect(await many.client.baseOffer(memorySession(), "ns", signal())).toBeUndefined();
+    expect(many.urls).toHaveLength(5);
+  });
+
+  it("asks about many items of one namespace a part at a time", async () => {
+    const { client, urls } = asking([() => Response.json({}), () => Response.json({})]);
+    const ids = Array.from({ length: 60 }, (_, index) => `item-${String(index)}`);
+    await client.catalogItems(memorySession(), "ue", ids, signal());
+    expect(urls.map(({ searchParams }) => searchParams.getAll("id").length)).toEqual([50, 10]);
+  });
+
+  it("counts whole minutes of Epic's seconds", async () => {
+    const { client } = asking([() => Response.json([{ artifactId: "app", totalTime: 11_345 }])]);
+    const minutes = await client.minutesPlayed(memorySession(), "0a1b2c", signal());
+    expect([...minutes]).toEqual([["app", 189]]);
+  });
+
+  it("renews the sign-in after Epic turned the access token down", async () => {
+    const { client, sentAt } = asking([
+      () => new Response(null, { status: 401 }),
+      () => Response.json([]),
+    ]);
+    const session = memorySession();
+    await expect(client.minutesPlayed(session, "0a1b2c", signal())).rejects.toThrow("401");
+    await client.minutesPlayed(session, "0a1b2c", signal());
+    expect(sentAt).toHaveLength(4);
+  });
+
+  it("names the wait Epic asked for", async () => {
+    const { client } = asking([
+      () => new Response(null, { status: 429, headers: { "Retry-After": "90" } }),
+    ]);
+    const error: unknown = await client.library(memorySession(), signal()).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(EpicRateLimitError);
+    expect((error as EpicRateLimitError).retryAfterMs).toBe(90_000);
   });
 });

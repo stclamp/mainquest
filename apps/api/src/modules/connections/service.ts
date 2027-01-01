@@ -5,9 +5,11 @@ import type {
   ConnectionProvider,
   ImportItem,
   ImportItemState,
+  JobPayload,
   ProfileProvider,
 } from "@mainquest/contracts";
 import {
+  addSkippedItems,
   addUsage,
   bindItem,
   countItemsByState,
@@ -25,6 +27,7 @@ import {
   isItemUnmatched,
   listAchievementsChecked,
   listConnectionsToSync,
+  listImportItems,
   listItemsInState,
   listPendingItems,
   listRecentlyStarted,
@@ -36,6 +39,7 @@ import {
   saveOwnedGames,
   saveTrophySummaries,
   setItemMatched,
+  setItemStoreId,
   setItemsUnmatched,
   setUserSetting,
   signOutConnection,
@@ -54,6 +58,7 @@ import type {
 import {
   chunk,
   conceptItemId,
+  isEpicGame,
   importableTitles,
   isXbox360Title,
   isRecentlyPlayed,
@@ -65,6 +70,7 @@ import {
   parseGamertag,
   parsePsnId,
   parseSteamProfile,
+  playedSinceSync,
   PSN_SYNC_SLACK_MS,
   RECENT_PLAY_DAYS,
   snapshotDay,
@@ -72,13 +78,15 @@ import {
   trackChanges,
   xboxSummaryKey,
 } from "@mainquest/domain";
+import type { EpicCatalogItem } from "@mainquest/domain";
 import {
   createEpicClient,
   EpicCodeError,
   EpicError,
+  EpicRateLimitError,
   EpicSignInError,
 } from "../../providers/epic.js";
-import type { EpicAccount } from "../../providers/epic.js";
+import type { EpicAccount, EpicSession } from "../../providers/epic.js";
 import {
   createPsnClient,
   PsnPrivateError,
@@ -109,6 +117,8 @@ import { createXboxSignIn } from "./xbox-sign-in.js";
 
 /** Games per matching job: small enough that a restart repeats little work. */
 export const MATCH_PORTION = 100;
+/** Each game of Epic's costs a request of its own, spaced out from the next. */
+export const EPIC_MATCH_PORTION = 25;
 
 // These need the person to do something first, so the nightly sync leaves them alone.
 const WAITING_FOR_PERSON: ConnectionStatus[] = [
@@ -163,6 +173,10 @@ const PROVIDERS: ConnectionProvider[] = ["steam", "psn", "xbox", "epic"];
 
 /** Services that ban accounts asking too often: a connection syncs once a day at most. */
 const isDailyLimited = (provider: ConnectionProvider) => provider !== "steam";
+
+const STUCK = Symbol("stuck");
+// More than a few odd games, and few enough not to wait minutes for a service that is down.
+const STUCK_IN_ROW_LIMIT = 10;
 
 const CONCEPT_PREFIX = conceptItemId("");
 
@@ -222,7 +236,13 @@ export function createConnections({
       addUsage(db, "xbox", localDate(now(), serverTimeZone));
     },
   );
-  const epic = createEpicClient(fetch, epicPace);
+  const epic = createEpicClient(fetch, epicPace, () => now().getTime());
+  /**
+   * What Epic's catalog told during a sync, by connection, until the sync writes it down: an
+   * attempt after a failure then asks only about the rest. Games are only written together with
+   * their hours, as one without them would look like a game never played.
+   */
+  const epicCatalog = new Map<string, Map<string, EpicCatalogItem>>();
   const achievements = createAchievements({
     db,
     psn,
@@ -283,8 +303,13 @@ export function createConnections({
 
   function toItem(userId: string, row: ConnectionRow): ConnectionItem {
     const counts = countItemsByState(db, userId, row.id);
-    const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
+    const all = Object.values(counts).reduce((sum, count) => sum + count, 0);
+    // What turned out to be no game at all isn't part of the import the person sees.
+    const total = all - (counts.skipped ?? 0);
     const running = row.status === "pending" || row.status === "syncing";
+    // Epic's games come in one by one while the catalog is asked about them: until they all have,
+    // there is no total to count towards.
+    const listing = row.provider === "epic" && row.runTotal === 0;
     return {
       id: row.id,
       status: shownStatus(row),
@@ -293,7 +318,11 @@ export function createConnections({
       avatarUrl: avatarUrlOf(row),
       syncedAt: row.syncedAt?.toISOString() ?? null,
       // Counted in games rather than portions of work: that is what the person can check.
-      progress: running ? { done: total - (counts.pending ?? 0), total } : null,
+      progress: !running
+        ? null
+        : listing
+          ? { done: 0, total: 0 }
+          : { done: total - (counts.pending ?? 0), total },
       gameCount: countMatchedGames(db, userId, row.id),
       unmatchedCount: counts.unmatched ?? 0,
       firstSnapshotDate: findFirstSnapshotDate(db, userId, row.id),
@@ -506,9 +535,15 @@ export function createConnections({
     }
   }
 
-  function queuePortions(account: ConnectionRow, runId: string, pending: string[]): void {
+  function queuePortions(
+    account: ConnectionRow,
+    runId: string,
+    pending: string[],
+    /** Where to look for the store ID of the items still without one, by item. */
+    namespaces?: Map<string, string>,
+  ): void {
     const { userId, id } = account;
-    const portions = chunk(pending, MATCH_PORTION);
+    const portions = chunk(pending, namespaces ? EPIC_MATCH_PORTION : MATCH_PORTION);
     if (portions.length === 0) {
       finishRun(userId, id, runId);
       return;
@@ -517,7 +552,20 @@ export function createConnections({
     portions.forEach((itemIds, index) => {
       jobs.enqueue(
         "library.match",
-        { userId, connectionId: id, runId, itemIds },
+        {
+          userId,
+          connectionId: id,
+          runId,
+          itemIds,
+          ...(namespaces && {
+            namespaces: Object.fromEntries(
+              itemIds.flatMap((itemId) => {
+                const namespace = namespaces.get(itemId);
+                return namespace === undefined ? [] : [[itemId, namespace]];
+              }),
+            ),
+          }),
+        },
         // Unique to the run: an earlier run's portion still waiting must not swallow this one.
         { userId, dedupeKey: `match:${id}:${runId}:${String(index)}` },
       );
@@ -810,15 +858,18 @@ export function createConnections({
     }
   }
 
-  /** Renews the person's sign-in with the token stored now, which Epic replaces every time. */
-  async function renewEpic(
-    { userId, id }: ConnectionRow,
-    signal: AbortSignal,
-  ): Promise<EpicAccount> {
+  /**
+   * Asks Epic as the person, with the token stored now, which Epic replaces at every renewal. A
+   * refusal signs the connection out, whichever request met it.
+   */
+  async function asEpicUser<T>(
+    { userId, id }: Pick<ConnectionRow, "userId" | "id">,
+    ask: (session: EpicSession) => Promise<T>,
+  ): Promise<T> {
     // As stored, so that only this very sign-in is replaced or forgotten: the person may
     // disconnect or sign in again while Epic answers.
     let used: string | null = null;
-    const session = {
+    const session: EpicSession = {
       id,
       refreshToken() {
         used = findConnection(db, userId, id)?.credentials ?? null;
@@ -833,14 +884,149 @@ export function createConnections({
       },
     };
     try {
-      return await epic.renew(session, signal);
+      return await ask(session);
     } catch (error) {
       if (error instanceof EpicSignInError) {
         const detail = error.kind === "client_disabled" ? error.kind : null;
         signOutConnection(db, userId, id, used, detail);
+        throw new PermanentJobError(error.message);
+      }
+      if (error instanceof EpicRateLimitError && error.retryAfterMs !== undefined) {
+        throw new DeferJobError(
+          new Date(now().getTime() + error.retryAfterMs),
+          true,
+          error.message,
+        );
       }
       throw error;
     }
+  }
+
+  /**
+   * On a job's last attempt, goes on without the one game Epic keeps failing on rather than hold
+   * up all the others: the next sync asks about it again. A few failures in a row
+   * fail the job after all when `looksDown` says that Epic itself is down.
+   */
+  function skippingStuck(job: JobContext, looksDown: () => boolean = () => false) {
+    let inRow = 0;
+    return async <T>(ask: () => Promise<T>): Promise<T | typeof STUCK> => {
+      try {
+        const answer = await ask();
+        inRow = 0;
+        return answer;
+      } catch (error) {
+        const isLast = job.attempt >= job.maxAttempts && !job.signal.aborted;
+        if (!isLast || !(error instanceof EpicError) || error instanceof EpicRateLimitError) {
+          throw error;
+        }
+        inRow += 1;
+        if (inRow >= STUCK_IN_ROW_LIMIT && looksDown()) throw error;
+        console.error(`${error.message}; going on without one game`);
+        return STUCK;
+      }
+    };
+  }
+
+  async function importEpicGames(
+    account: ConnectionRow & { externalId: string },
+    session: EpicSession,
+    job: JobContext,
+    runId: string,
+  ): Promise<void> {
+    const { userId, id, syncedAt } = account;
+    const { signal } = job;
+    const records = await epic.library(session, signal);
+
+    // The library's own names are often internal ones, and it holds add-ons next to games: the
+    // catalog tells them apart, and is only asked about what wasn't there before.
+    const before = listImportItems(db, userId, id);
+    const fresh = records.filter(({ appName }) => !before.has(appName));
+    const described = epicCatalog.get(id) ?? new Map<string, EpicCatalogItem>();
+    epicCatalog.set(id, described);
+    // A first import had better wait than bring a small part of the library. Later on, a few games
+    // Epic always fails on may be all that is left to ask about, and must not hold up the hours.
+    const isMostlyUnknown = () => syncedAt === null && described.size < fresh.length / 2;
+    const unlessStuck = skippingStuck(job, isMostlyUnknown);
+    const unasked = fresh.filter(({ catalogItemId }) => !described.has(catalogItemId));
+    for (const [namespace, group] of Map.groupBy(unasked, (record) => record.namespace)) {
+      if (!isRunLive(db, userId, id, runId)) return;
+      const ids = [...new Set(group.map(({ catalogItemId }) => catalogItemId))];
+      const items = await unlessStuck(() => epic.catalogItems(session, namespace, ids, signal));
+      if (items === STUCK) continue;
+      for (const [itemId, item] of items) described.set(itemId, item);
+    }
+
+    if (isMostlyUnknown()) throw new EpicError("the catalog told too little");
+
+    const minutes = await epic.minutesPlayed(session, account.externalId, signal);
+    const time = now();
+    const games: OwnedGame[] = [];
+    const extras: { externalId: string; name: string }[] = [];
+    const namespaces = new Map<string, string>();
+    let unknown = 0;
+    for (const { appName, namespace, catalogItemId, acquiredAt } of records) {
+      const earlier = before.get(appName);
+      if (earlier?.state === "skipped") continue;
+      const item = described.get(catalogItemId);
+      if (earlier === undefined) {
+        // Without an answer there is no telling what it is: the next sync asks again.
+        if (item === undefined) {
+          unknown += 1;
+          continue;
+        }
+        if (!isEpicGame(item)) {
+          extras.push({ externalId: appName, name: item.title });
+          continue;
+        }
+      }
+      const played = minutes.get(appName) ?? earlier?.minutes ?? 0;
+      const started = playedSinceSync({
+        minutes: played,
+        minutesBefore: earlier?.minutes,
+        acquiredAt,
+        previousSyncAt: syncedAt,
+      });
+      games.push({
+        externalId: appName,
+        name: earlier?.name ?? item?.title ?? appName,
+        minutes: played,
+        lastPlayedAt: started ? time : (earlier?.lastPlayedAt ?? null),
+        hasPlaytime: minutes.has(appName),
+        storeId: earlier?.storeId ?? null,
+      });
+      if (!earlier?.storeId) namespaces.set(appName, namespace);
+    }
+    // It would pass for an empty library until the next day.
+    if (games.length === 0 && unknown > 0) throw new EpicError("the catalog told nothing");
+
+    addSkippedItems(db, userId, id, runId, extras);
+    const pending = saveOwnedGames(
+      db,
+      userId,
+      id,
+      runId,
+      games,
+      snapshotDay(time, timeZoneOf(userId)),
+      time,
+      startedSince,
+      trackChanges,
+      syncedAt === null
+        ? undefined
+        : { date: snapshotDay(syncedAt, timeZoneOf(userId)), takenAt: syncedAt },
+    );
+    epicCatalog.delete(id);
+    const saved = listImportItems(db, userId, id);
+    queuePortions(
+      account,
+      runId,
+      pending,
+      new Map(
+        [...namespaces].flatMap(([appName, namespace]) => {
+          const item = saved.get(appName);
+          return item === undefined ? [] : [[item.id, namespace]];
+        }),
+      ),
+    );
   }
 
   async function syncEpic(found: ConnectionRow, job: JobContext): Promise<void> {
@@ -863,15 +1049,15 @@ export function createConnections({
     });
     if (!row) return;
     try {
-      const account = await renewEpic(row, job.signal);
-      updateRun(db, userId, id, runId, {
-        displayName: account.displayName,
-        profileInput: account.displayName,
+      await asEpicUser(row, async (session) => {
+        const { accountId, displayName } = await epic.renew(session, job.signal);
+        const live = updateRun(db, userId, id, runId, { displayName, profileInput: displayName });
+        if (!live) return;
+        await importEpicGames({ ...live, externalId: accountId }, session, job, runId);
       });
-      finishRun(userId, id, runId);
     } catch (error) {
-      if (error instanceof EpicSignInError) throw new PermanentJobError(error.message);
-      if (!job.signal.aborted) updateRun(db, userId, id, runId, { status: "unavailable" });
+      if (!(error instanceof PermanentJobError) && !job.signal.aborted)
+        updateRun(db, userId, id, runId, { status: "unavailable" });
       throw error;
     }
   }
@@ -925,10 +1111,7 @@ export function createConnections({
     }
   }
 
-  async function match(
-    payload: { userId: string; connectionId: string; runId: string; itemIds: string[] },
-    job: JobContext,
-  ): Promise<void> {
+  async function match(payload: JobPayload<"library.match">, job: JobContext): Promise<void> {
     const { userId, connectionId, runId } = payload;
     try {
       await matchPortion(payload, job);
@@ -948,7 +1131,7 @@ export function createConnections({
 
   /** Counts the games new to the collection, and tells the diary once for the whole portion. */
   async function matchPortion(
-    portion: { userId: string; connectionId: string; runId: string; itemIds: string[] },
+    portion: JobPayload<"library.match">,
     job: JobContext,
   ): Promise<void> {
     const provider = findConnection(db, portion.userId, portion.connectionId)?.provider;
@@ -961,25 +1144,55 @@ export function createConnections({
     }
   }
 
+  /**
+   * Finds the store IDs of a portion's games, which Epic only tells one namespace at a time.
+   * Answers with the items it couldn't ask about.
+   */
+  async function findEpicOffers(
+    { userId, connectionId, runId, itemIds, namespaces = {} }: JobPayload<"library.match">,
+    job: JobContext,
+  ): Promise<Set<string>> {
+    const stuck = new Set<string>();
+    const waiting = listPendingItems(db, userId, connectionId, itemIds).filter(
+      ({ storeId: stored }) => stored === null,
+    );
+    const unlessStuck = skippingStuck(job);
+    const byNamespace = Map.groupBy(waiting, ({ id }) => namespaces[id]);
+    for (const [namespace, items] of byNamespace) {
+      if (namespace === undefined) continue;
+      if (!isRunLive(db, userId, connectionId, runId)) break;
+      const offer = await unlessStuck(() =>
+        asEpicUser({ userId, id: connectionId }, (session) =>
+          epic.baseOffer(session, namespace, job.signal),
+        ),
+      );
+      for (const { id } of items) {
+        if (offer === STUCK) stuck.add(id);
+        else if (offer !== undefined) setItemStoreId(db, userId, id, offer);
+      }
+    }
+    return stuck;
+  }
+
   async function matchItems(
-    {
-      userId,
-      connectionId,
-      runId,
-      itemIds,
-    }: { userId: string; connectionId: string; runId: string; itemIds: string[] },
+    portion: JobPayload<"library.match">,
     provider: ConnectionProvider,
     tally: { added: number },
     job: JobContext,
   ): Promise<void> {
+    const { userId, connectionId, runId, itemIds } = portion;
     // Checked again after every wait on IGDB: a disconnect meanwhile ends the run's writes.
     const live = () => isRunLive(db, userId, connectionId, runId);
     if (!live()) return;
+    // Without catalog keys the games wait anyway, and so can the questions to Epic.
+    const stuck =
+      provider === "epic" && catalog.isConfigured()
+        ? await findEpicOffers(portion, job)
+        : new Set<string>();
     const byStore = MATCHED_BY_STORE[provider];
-    const pending = listPendingItems(db, userId, connectionId, itemIds).map((item) => ({
-      ...item,
-      storeId: storeId(provider, item),
-    }));
+    const pending = listPendingItems(db, userId, connectionId, itemIds)
+      .filter(({ id }) => !stuck.has(id))
+      .map((item) => ({ ...item, storeId: storeId(provider, item) }));
     const storeIds = pending.flatMap(({ storeId: id }) => id ?? []);
     const bind = (itemId: string, gameId: string, by: MatchedBy) => {
       if (!live()) return;
@@ -1161,6 +1374,7 @@ export function createConnections({
         });
       });
       if (!row) return { kind: "unreachable" } as const;
+      epic.forget(row.id);
       queueFirstSync(userId, row.id);
       return { kind: "connected", connection: toItem(userId, row) } as const;
     },
@@ -1231,6 +1445,8 @@ export function createConnections({
         runId: null,
         credentials: null,
       });
+      epic.forget(id);
+      epicCatalog.delete(id);
       return true;
     },
 
