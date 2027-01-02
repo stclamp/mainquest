@@ -119,6 +119,26 @@ describe("renewing an Epic sign-in", () => {
   });
 });
 
+describe("requests to Epic", () => {
+  it("name the launcher, or its firewall turns them away", async () => {
+    const agents: (string | null)[] = [];
+    const client = createEpicClient((_, init) => {
+      agents.push(new Headers(init?.headers).get("user-agent"));
+      return Promise.resolve(
+        agents.length < 3 ? signedIn("refresh-1") : Response.json({ records: [] }),
+      );
+    }, noWait);
+    const session = memorySession();
+
+    await client.signIn("code", signal());
+    await client.renew(session, signal());
+    await client.library(session, signal());
+
+    expect(agents).toHaveLength(3);
+    for (const agent of agents) expect(agent).toMatch(/^EpicGamesLauncher\//);
+  });
+});
+
 describe("signing in to Epic with a code", () => {
   it("tells a used code from Epic not answering", async () => {
     const used = epic([

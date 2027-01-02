@@ -14,7 +14,9 @@ const LIBRARY_URL = "https://library-service.live.use1a.on.epicgames.com/library
 const CATALOG_URL =
   "https://catalog-public-service-prod06.ol.epicgames.com/catalog/api/shared/namespace";
 const ACHIEVEMENTS_URL = "https://launcher.store.epicgames.com/graphql";
-// This address is the launcher's own, and turns away whatever doesn't name itself as one.
+// Epic's firewalls turn some clients away with a 403 before the request is read: the achievements
+// address anything that isn't the launcher, the sign-in address Node as its official builds and Docker
+// images ship it. Every request names the launcher, as other open-source launchers do.
 const LAUNCHER = "EpicGamesLauncher/14.0.8-22004686+++Portal+Release-Live";
 
 const COUNTS_QUERY = `query Counts($epicAccountId: String!) {
@@ -250,6 +252,7 @@ export function createEpicClient(
         headers: {
           Authorization: `Basic ${Buffer.from(`${CLIENT_ID}:${CLIENT_SECRET}`).toString("base64")}`,
           "Content-Type": "application/x-www-form-urlencoded",
+          "User-Agent": LAUNCHER,
         },
         body: new URLSearchParams({ ...fields, token_type: "eg1" }).toString(),
         signal,
@@ -370,6 +373,7 @@ export function createEpicClient(
         ...init,
         headers: {
           ...init.headers,
+          "User-Agent": LAUNCHER,
           ...(token !== undefined && { Authorization: `Bearer ${token}` }),
         },
         signal: limit,
@@ -410,7 +414,7 @@ export function createEpicClient(
   ): Promise<unknown> {
     const answer = (await get(session, ACHIEVEMENTS_URL, signal, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "User-Agent": LAUNCHER },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ query, variables }),
     })) as { data?: unknown; errors?: unknown } | null | undefined;
     if (!answer?.data || answer.errors) throw new EpicError("invalid response");
