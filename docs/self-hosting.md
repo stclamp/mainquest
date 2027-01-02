@@ -93,6 +93,34 @@ Instead of the wizard you can set `IGDB_CLIENT_ID` with `IGDB_CLIENT_SECRET`, `S
 A key from the environment wins over a stored one and hides its wizard step, if it has one. Stored keys are
 encrypted with `APP_SECRET`: if that changes, set them again.
 
+## Epic Games
+
+Epic Games needs no server key and nothing from the admin. Epic shows a library only to its owner, so
+each person signs in to their own account under Connections:
+
+1. Press Open Epic sign-in and sign in on Epic's site. A page with a few lines of text opens.
+2. Copy all of that text, paste it into the field under Connections and press Connect. The text
+   contains a one-time code that stops working within minutes: if it is refused, open the sign-in
+   again and copy the new text.
+
+Epic has no public API for this. MainQuest signs in the way Epic's own launcher does, as Legendary and
+Heroic Games Launcher do, so Epic can change or block it at any time. Games and hours that are already
+imported stay.
+
+The server never sees the password. It keeps a sign-in token, encrypted with `APP_SECRET`, in the
+database and therefore in its backups. The token gives more access to the Epic account than reading
+the library, so connect only on a server whose owner you trust.
+
+The nightly sync renews the sign-in. If it stops working, MainQuest asks that person to sign in again.
+This also happens after `APP_SECRET` changes or after importing your data file on another server. If
+Epic blocks this way of signing in altogether, Connections says so, and imports wait for a newer
+version of MainQuest.
+
+To take the access back, press Disconnect under Connections: the token is deleted from the server, and
+games, hours and history stay. Backups made earlier still hold a copy of it. To make every copy
+useless, [sign out of all devices](https://www.epicgames.com/help/en-US/c-Category_EpicAccount/c-AccountSecurity/how-do-i-sign-out-of-all-devices-and-all-signed-in-sessions-for-my-epic-games-account-a000085872)
+in your Epic account.
+
 ## Inviting people
 
 There is no open sign-up and the server sends no email. An admin creates an invitation under Settings →
