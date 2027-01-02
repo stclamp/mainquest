@@ -103,6 +103,10 @@ interface GameListRowProps extends ComponentProps<"li"> {
   cover: ReactNode;
   name: ReactNode;
   year: number | null;
+  /** Named on the line of the year. */
+  services: string[];
+  /** Said before the services to a screen reader, which can't see whose names they are. */
+  servicesLabel: string;
   status: string;
   rating: ReactNode;
   button: ReactNode;
@@ -112,6 +116,8 @@ export function GameListRow({
   cover,
   name,
   year,
+  services,
+  servicesLabel,
   status,
   rating,
   button,
@@ -122,7 +128,18 @@ export function GameListRow({
       <div className={styles.listCover}>{cover}</div>
       <div className={styles.listName}>
         {name}
-        {year === null ? null : <span className={styles.listYear}>{year}</span>}
+        {year === null && services.length === 0 ? null : (
+          <span className={styles.listYear}>
+            {year}
+            {year !== null && services.length > 0 ? " · " : null}
+            {services.length > 0 ? (
+              <>
+                <span className={styles.listSpoken}>{servicesLabel} </span>
+                {services.join(" · ")}
+              </>
+            ) : null}
+          </span>
+        )}
       </div>
       <span className={styles.listStatus}>{status}</span>
       <span className={styles.listRating}>{rating}</span>

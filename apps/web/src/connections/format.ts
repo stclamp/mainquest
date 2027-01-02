@@ -1,3 +1,4 @@
+import type { ConnectionProvider } from "@mainquest/contracts";
 import type { TFunction } from "i18next";
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -67,3 +68,8 @@ export function formatNextSync(t: TFunction, language: string, iso: string, now 
 
 /** The day a snapshot of hours belongs to is the person's day, so the server needs their zone. */
 export const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/** A service's own name, never translated. Kept whole at the end of a line, "Epic Games" too. */
+export function serviceName(t: TFunction, provider: ConnectionProvider): string {
+  return t(`connections.${provider}`).replaceAll(" ", "\u00a0");
+}

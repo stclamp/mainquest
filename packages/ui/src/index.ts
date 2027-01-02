@@ -133,6 +133,7 @@ export {
   GameBody,
   GameColumn,
   GameFacts,
+  GameServices,
   GameFoot,
   GameHead,
   GameName,

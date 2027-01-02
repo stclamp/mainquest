@@ -327,6 +327,7 @@ const strings = {
     epicSignIn: "Войти заново",
   },
   library: {
+    services: "В моих сервисах:",
     nowPlaying: "Сейчас играю",
     viewLabel: "Вид",
     view: { grid6: "6 в ряд", grid5: "5 в ряд", list: "Списком", grid: "Сетка" },
@@ -727,6 +728,7 @@ const strings = {
   },
   game: {
     source: "Данные: IGDB",
+    services: "В моих сервисах: {{names}}",
     showAll: "Показать полностью",
     addToMine: "Добавить в мои игры",
     removeFromMine: "Убрать из моих игр",

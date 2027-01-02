@@ -643,6 +643,32 @@ export function sumMinutes(db: Db, userId: string, gameIds: string[]): Map<strin
 /** Services as every screen lists them. */
 const SOURCE_ORDER: readonly ConnectionProvider[] = connection.provider.enumValues;
 
+/**
+ * The services each imported game came from, never played too. An account no longer connected
+ * counts as well, the same as its hours do.
+ */
+export function listServices(
+  db: Db,
+  userId: string,
+  gameIds: string[],
+): Map<string, ConnectionProvider[]> {
+  if (gameIds.length === 0) return new Map();
+  const rows = db
+    .selectDistinct({ gameId: importItem.gameId, provider: connection.provider })
+    .from(importItem)
+    .innerJoin(connection, eq(connection.id, importItem.connectionId))
+    .where(and(countedItems(userId), inArray(importItem.gameId, gameIds)))
+    .all();
+  const services = new Map<string, ConnectionProvider[]>();
+  for (const service of SOURCE_ORDER) {
+    for (const { gameId, provider } of rows) {
+      if (gameId === null || provider !== service) continue;
+      services.set(gameId, [...(services.get(gameId) ?? []), provider]);
+    }
+  }
+  return services;
+}
+
 /** Hours of one game and the day its history starts, or undefined if it wasn't imported. */
 export function findGamePlaytime(db: Db, userId: string, gameId: string) {
   const items = db

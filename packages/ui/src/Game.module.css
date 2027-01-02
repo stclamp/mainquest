@@ -169,6 +169,12 @@
   font-size: var(--font-15);
 }
 
+.services {
+  margin: 0;
+  color: var(--on-picture);
+  font-size: var(--font-14);
+}
+
 .platformWord {
   font-size: var(--font-14);
 }
@@ -626,6 +632,7 @@
   }
 
   .facts,
+  .services,
   .actions {
     width: 100%;
   }

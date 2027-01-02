@@ -19,6 +19,7 @@ import {
   GameProgressColumn,
   GameProgressSet,
   GameProgressSets,
+  GameServices,
   GameSkeleton,
   GameStatusButton,
   GameTint,
@@ -54,7 +55,7 @@ import {
 } from "../achievements/Achievements.js";
 import type { AchievementRequest } from "../achievements/Achievements.js";
 import { useApi } from "../auth/session.js";
-import { formatDay, formatPlaytime } from "../connections/format.js";
+import { formatDay, formatPlaytime, serviceName } from "../connections/format.js";
 import { useReportSaveFailed } from "../library/SaveNotice.js";
 import { entryOptions, gameOptions } from "../library/queries.js";
 import { QuickStatus } from "../library/QuickStatus.js";
@@ -533,6 +534,7 @@ function GameView({ gameId }: { gameId: string }) {
   const { name, releaseYear, genres, platforms, summary, summaryLanguage, igdbUrl, coverUrl } =
     game.data;
   const { backgroundUrl, logoUrl } = game.data;
+  const services = entry.data?.playtime?.bySource ?? [];
   const facts = [
     ...(releaseYear === null ? [] : [String(releaseYear)]),
     ...genres.map((slug) => t(`genres.${slug}`, { defaultValue: slug })),
@@ -548,6 +550,13 @@ function GameView({ gameId }: { gameId: string }) {
             {facts.length > 0 ? <span>{facts.join(" · ")}</span> : null}
             <Platforms platforms={platforms} />
           </GameFacts>
+          {services.length > 0 ? (
+            <GameServices>
+              {t("game.services", {
+                names: services.map(({ provider }) => serviceName(t, provider)).join(" · "),
+              })}
+            </GameServices>
+          ) : null}
           <GameActions>
             <QuickStatus
               gameId={gameId}

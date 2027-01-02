@@ -78,6 +78,8 @@ const listItem = z.object({
   minutes: z.number().int().positive().nullable(),
   /** Came from an import, which brings it back unless removing it is remembered. */
   imported: z.boolean(),
+  /** Where it was imported from, always in the same order. Empty for a game added by hand. */
+  services: z.array(connectionProviderSchema),
 });
 export type LibraryItem = z.infer<typeof listItem>;
 

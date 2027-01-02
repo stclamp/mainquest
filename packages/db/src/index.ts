@@ -137,6 +137,7 @@ export {
   setItemMatched,
   setItemsUnmatched,
   signOutConnection,
+  listServices,
   sumMinutes,
   updateConnection,
   updateRun,

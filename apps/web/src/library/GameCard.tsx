@@ -12,7 +12,7 @@ import {
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { memo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { formatPlaytime } from "../connections/format.js";
+import { formatPlaytime, serviceName } from "../connections/format.js";
 import { CoverNameRouterLink, CoverRouterLink } from "../shell/links.js";
 import { shownKey } from "./queries.js";
 import { QuickStatus } from "./QuickStatus.js";
@@ -172,7 +172,7 @@ interface GameRowProps {
 
 export const GameRow = memo(function GameRow({ game, onFocus, checked, onToggle }: GameRowProps) {
   const { t } = useTranslation();
-  const { gameId, name, coverUrl, releaseYear, status, rating, imported } = game;
+  const { gameId, name, coverUrl, releaseYear, status, rating, imported, services } = game;
   const ratingLabel = useRatingLabel();
 
   return (
@@ -199,6 +199,8 @@ export const GameRow = memo(function GameRow({ game, onFocus, checked, onToggle 
         )
       }
       year={releaseYear}
+      services={services.map((provider) => serviceName(t, provider))}
+      servicesLabel={t("library.services")}
       status={t(`library.status.${status}`)}
       rating={rating === null ? null : <Stars value={rating} label={ratingLabel(rating)} />}
       button={

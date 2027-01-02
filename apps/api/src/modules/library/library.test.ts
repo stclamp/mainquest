@@ -11,6 +11,7 @@ interface ListBody {
     status: string;
     rating: number | null;
     minutes: number | null;
+    services: string[];
   }[];
   nextCursor: string | null;
 }
@@ -534,42 +535,46 @@ describe("bulk changes", () => {
   });
 });
 
+let appId = 0;
+
+function addConnection(
+  userId: string,
+  status: "ok" | "disconnected" = "ok",
+  provider: "steam" | "psn" | "xbox" | "epic" = "steam",
+) {
+  const id = randomUUIDv7();
+  server.db
+    .insert(connection)
+    .values({
+      id,
+      userId,
+      provider,
+      externalId: id,
+      profileInput: "someone",
+      status,
+      createdAt: new Date(),
+    })
+    .run();
+  return id;
+}
+
+function addHours(connectionId: string, gameId: string, minutes: number, state = "matched") {
+  appId += 1;
+  server.db
+    .insert(importItem)
+    .values({
+      id: randomUUIDv7(),
+      connectionId,
+      externalId: String(appId),
+      name: "From Steam",
+      minutes,
+      state: state as "matched",
+      gameId,
+    })
+    .run();
+}
+
 describe("sorting by play time", () => {
-  let appId = 0;
-
-  function addConnection(userId: string, status: "ok" | "disconnected" = "ok") {
-    const id = randomUUIDv7();
-    server.db
-      .insert(connection)
-      .values({
-        id,
-        userId,
-        provider: "steam",
-        externalId: id,
-        profileInput: "someone",
-        status,
-        createdAt: new Date(),
-      })
-      .run();
-    return id;
-  }
-
-  function addHours(connectionId: string, gameId: string, minutes: number, state = "matched") {
-    appId += 1;
-    server.db
-      .insert(importItem)
-      .values({
-        id: randomUUIDv7(),
-        connectionId,
-        externalId: String(appId),
-        name: "From Steam",
-        minutes,
-        state: state as "matched",
-        gameId,
-      })
-      .run();
-  }
-
   it("puts the most played first, and games without hours last", async () => {
     const steam = addConnection(adminId);
     for (const [name, minutes] of [
@@ -648,6 +653,62 @@ describe("sorting by play time", () => {
     const played = minutes.filter((value) => value !== null);
     expect(played).toEqual([...played].sort((a, b) => b - a));
     expect(minutes.slice(played.length).every((value) => value === null)).toBe(true);
+  });
+});
+
+describe("the services a game came from", () => {
+  const servicesOf = async (gameId: string) => {
+    const response = await server.request(`/api/library/entry?gameId=${gameId}`, { cookie });
+    const entry = (await response.json()) as {
+      playtime: { bySource: { provider: string }[] } | null;
+    } | null;
+    const listed = (await list("")).items.find((item) => item.gameId === gameId);
+    return {
+      page: (entry?.playtime?.bySource ?? []).map(({ provider }) => provider),
+      list: listed?.services,
+    };
+  };
+  const both = (services: string[]) => ({ page: services, list: services });
+
+  it("names every service once, Steam first, for a game never played", async () => {
+    const epic = addConnection(adminId, "ok", "epic");
+    const steamBefore = addConnection(adminId, "disconnected");
+    const steam = addConnection(adminId);
+    const gameId = addGame("Bought twice");
+    addEntry(adminId, gameId);
+    for (const id of [epic, epic, steamBefore, steam]) addHours(id, gameId, 0);
+
+    expect(await servicesOf(gameId)).toEqual(both(["steam", "epic"]));
+  });
+
+  it("keeps a service that was disconnected", async () => {
+    const gameId = addGame("From before");
+    addEntry(adminId, gameId);
+    addHours(addConnection(adminId, "disconnected", "xbox"), gameId, 30);
+
+    expect(await servicesOf(gameId)).toEqual(both(["xbox"]));
+  });
+
+  it("names none for a game added by hand or taken out", async () => {
+    const byHand = addGame("By hand");
+    addEntry(adminId, byHand);
+    const removed = addGame("Taken out");
+    // Listed all the same, so that only the state of the import can hide the service.
+    addEntry(adminId, removed);
+    addHours(addConnection(adminId), removed, 30, "removed");
+
+    expect(await servicesOf(byHand)).toEqual(both([]));
+    expect(await servicesOf(removed)).toEqual(both([]));
+  });
+
+  it("leaves out other people's services", async () => {
+    const { id: otherId } = await server.createMember(cookie);
+    const gameId = addGame("Shared");
+    addEntry(adminId, gameId);
+    addHours(addConnection(adminId, "ok", "psn"), gameId, 30);
+    addHours(addConnection(otherId), gameId, 30);
+
+    expect(await servicesOf(gameId)).toEqual(both(["psn"]));
   });
 });
 
