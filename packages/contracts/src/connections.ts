@@ -138,7 +138,7 @@ const achievementItem = z.object({
   earnedAt: timestamp.nullable(),
   // The share of all players who have it, in percent.
   rate: z.number().nullable(),
-  // Gamerscore on Xbox; null elsewhere.
+  // Gamerscore on Xbox, XP on Epic Games; null elsewhere.
   points: z.number().int().nullable(),
 });
 export type AchievementItem = z.infer<typeof achievementItem>;

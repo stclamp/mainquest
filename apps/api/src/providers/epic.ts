@@ -13,6 +13,38 @@ const TOKEN_URL = "https://account-public-service-prod03.ol.epicgames.com/accoun
 const LIBRARY_URL = "https://library-service.live.use1a.on.epicgames.com/library/api/public";
 const CATALOG_URL =
   "https://catalog-public-service-prod06.ol.epicgames.com/catalog/api/shared/namespace";
+const ACHIEVEMENTS_URL = "https://launcher.store.epicgames.com/graphql";
+// This address is the launcher's own, and turns away whatever doesn't name itself as one.
+const LAUNCHER = "EpicGamesLauncher/14.0.8-22004686+++Portal+Release-Live";
+
+const COUNTS_QUERY = `query Counts($epicAccountId: String!) {
+  PlayerAchievement {
+    playerAchievementGameRecords(epicAccountId: $epicAccountId) {
+      records { sandboxId totalUnlocked }
+    }
+  }
+}`;
+const UNLOCKED_QUERY = `query Unlocked($epicAccountId: String!, $sandboxId: String!) {
+  PlayerAchievement {
+    playerAchievementGameRecordsBySandbox(epicAccountId: $epicAccountId, sandboxId: $sandboxId) {
+      records {
+        playerAchievements { playerAchievement { achievementName unlocked unlockDate } }
+      }
+    }
+  }
+}`;
+const LIST_QUERY = `query List($sandboxId: String!, $locale: String!) {
+  Achievement {
+    productAchievementsRecordBySandbox(sandboxId: $sandboxId, locale: $locale) {
+      achievements {
+        achievement {
+          name hidden unlockedDisplayName unlockedDescription unlockedIconLink XP
+          rarity { percent }
+        }
+      }
+    }
+  }
+}`;
 
 // Under the 8 s a stopping server waits for its running job, so that the token a renewal brings is
 // still saved.
@@ -91,6 +123,64 @@ export interface EpicLibraryRecord {
   acquiredAt: Date | null;
 }
 
+/** An achievement as everyone sees it. */
+export interface EpicAchievement {
+  id: string;
+  hidden: boolean;
+  name: string;
+  detail: string;
+  iconUrl: string | null;
+  points: number | null;
+  /** The share of all players who have it, in percent. */
+  rate: number | null;
+}
+
+interface RawAchievement {
+  name?: unknown;
+  hidden?: unknown;
+  unlockedDisplayName?: unknown;
+  unlockedDescription?: unknown;
+  unlockedIconLink?: unknown;
+  XP?: unknown;
+  rarity?: { percent?: unknown } | null;
+}
+
+interface RawAchievements {
+  Achievement?: {
+    productAchievementsRecordBySandbox?: {
+      achievements?: { achievement?: RawAchievement | null }[] | null;
+    } | null;
+  } | null;
+}
+
+interface RawCounts {
+  PlayerAchievement?: {
+    playerAchievementGameRecords?: {
+      records?: { sandboxId?: unknown; totalUnlocked?: unknown }[] | null;
+    } | null;
+  } | null;
+}
+
+interface RawUnlocked {
+  PlayerAchievement?: {
+    playerAchievementGameRecordsBySandbox?: {
+      records?:
+        | {
+            playerAchievements?:
+              | {
+                  playerAchievement?: {
+                    achievementName?: unknown;
+                    unlocked?: unknown;
+                    unlockDate?: unknown;
+                  } | null;
+                }[]
+              | null;
+          }[]
+        | null;
+    } | null;
+  } | null;
+}
+
 interface RawToken {
   access_token?: unknown;
   expires_in?: unknown;
@@ -136,6 +226,8 @@ export function createEpicClient(
   fetch: Fetch,
   wait: Pace = pace,
   now: () => number = () => Date.now(),
+  /** Told of every request about to go to Epic, sign-ins included, for the daily count. */
+  onRequest: () => void = () => undefined,
 ) {
   // What each session's requests go with. Only ever in memory: it opens the person's account.
   const access = new Map<string, { token: string; expiresAt: number }>();
@@ -151,6 +243,7 @@ export function createEpicClient(
   > {
     let response: Response;
     let body: RawToken | null;
+    onRequest();
     try {
       response = await fetch(TOKEN_URL, {
         method: "POST",
@@ -257,21 +350,37 @@ export function createEpicClient(
     return fresh.token;
   }
 
-  /** The answer's body, or undefined when Epic has nothing at this address. */
-  async function get(session: EpicSession, url: string, signal: AbortSignal): Promise<unknown> {
-    const token = await accessToken(session, signal);
+  /**
+   * The answer's body, or undefined when Epic has nothing at this address. Without a session it
+   * asks for what anyone may see.
+   */
+  async function get(
+    session: EpicSession | undefined,
+    url: string,
+    signal: AbortSignal,
+    init: { method?: string; headers?: Record<string, string>; body?: string } = {},
+  ): Promise<unknown> {
+    const token = session && (await accessToken(session, signal));
     await wait(signal);
+    onRequest();
     const limit = AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
     let response: Response;
     try {
-      response = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: limit });
+      response = await fetch(url, {
+        ...init,
+        headers: {
+          ...init.headers,
+          ...(token !== undefined && { Authorization: `Bearer ${token}` }),
+        },
+        signal: limit,
+      });
     } catch {
       throw new EpicError(limit.aborted ? "timeout" : "network");
     }
     if (response.status === 429) throw new EpicRateLimitError(retryAfterMs(response, now()));
     if (response.status === 404) return undefined;
     // The token can end early; the next attempt renews the sign-in first.
-    if (response.status === 401) access.delete(session.id);
+    if (response.status === 401 && session) access.delete(session.id);
     let body: unknown;
     try {
       body = await response.json();
@@ -290,6 +399,22 @@ export function createEpicClient(
       code.startsWith("errors.com.epicgames.");
     if (isAnswer) return undefined;
     throw new EpicError(String(response.status));
+  }
+
+  /** Asks the launcher's own service, which answers 200 even when it couldn't tell. */
+  async function askLauncher(
+    session: EpicSession | undefined,
+    query: string,
+    variables: Record<string, string>,
+    signal: AbortSignal,
+  ): Promise<unknown> {
+    const answer = (await get(session, ACHIEVEMENTS_URL, signal, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "User-Agent": LAUNCHER },
+      body: JSON.stringify({ query, variables }),
+    })) as { data?: unknown; errors?: unknown } | null | undefined;
+    if (!answer?.data || answer.errors) throw new EpicError("invalid response");
+    return answer.data;
   }
 
   return {
@@ -399,6 +524,74 @@ export function createEpicClient(
         minutes.set(row.artifactId, Math.max(0, Math.floor(row.totalTime / 60)));
       }
       return minutes;
+    },
+
+    /** How many achievements the person has, by namespace; only games they started are there. */
+    async unlockedCounts(
+      session: EpicSession,
+      accountId: string,
+      signal: AbortSignal,
+    ): Promise<Map<string, number>> {
+      const variables = { epicAccountId: accountId };
+      const data = (await askLauncher(session, COUNTS_QUERY, variables, signal)) as RawCounts;
+      const records = data.PlayerAchievement?.playerAchievementGameRecords?.records ?? [];
+      return new Map(
+        records.flatMap(({ sandboxId, totalUnlocked }) =>
+          isText(sandboxId) && typeof totalUnlocked === "number"
+            ? [[sandboxId, totalUnlocked]]
+            : [],
+        ),
+      );
+    },
+
+    /** When the person unlocked each achievement of a game, by its ID: null for no known date. */
+    async unlocked(
+      session: EpicSession,
+      accountId: string,
+      namespace: string,
+      signal: AbortSignal,
+    ): Promise<Map<string, Date | null>> {
+      const variables = { epicAccountId: accountId, sandboxId: namespace };
+      const data = (await askLauncher(session, UNLOCKED_QUERY, variables, signal)) as RawUnlocked;
+      const records = data.PlayerAchievement?.playerAchievementGameRecordsBySandbox?.records ?? [];
+      const found = new Map<string, Date | null>();
+      for (const { playerAchievements } of records) {
+        for (const { playerAchievement: item } of playerAchievements ?? []) {
+          if (!isText(item?.achievementName) || item.unlocked !== true) continue;
+          const at = isText(item.unlockDate) ? Date.parse(item.unlockDate) : Number.NaN;
+          found.set(item.achievementName, Number.isNaN(at) ? null : new Date(at));
+        }
+      }
+      return found;
+    },
+
+    /**
+     * A game's achievements in the given language, in English where Epic has no translation. Empty
+     * for a game without any. Needs no sign-in: they are the same for everyone.
+     */
+    async achievements(
+      namespace: string,
+      language: "en" | "ru",
+      signal: AbortSignal,
+    ): Promise<EpicAchievement[]> {
+      const variables = { sandboxId: namespace, locale: language };
+      const data = (await askLauncher(undefined, LIST_QUERY, variables, signal)) as RawAchievements;
+      const list = data.Achievement?.productAchievementsRecordBySandbox?.achievements ?? [];
+      return list.flatMap(({ achievement: item }) => {
+        if (!item || !isText(item.name)) return [];
+        const percent = item.rarity?.percent;
+        return [
+          {
+            id: item.name,
+            hidden: item.hidden === true,
+            name: isText(item.unlockedDisplayName) ? item.unlockedDisplayName : item.name,
+            detail: isText(item.unlockedDescription) ? item.unlockedDescription : "",
+            iconUrl: isText(item.unlockedIconLink) ? item.unlockedIconLink : null,
+            points: typeof item.XP === "number" ? item.XP : null,
+            rate: typeof percent === "number" ? percent : null,
+          },
+        ];
+      });
     },
 
     /**

@@ -11,7 +11,7 @@ const FAILURE_PAUSE_MS = 15 * 60 * 1000;
 
 /**
  * Icons are fetched the first time someone looks at them and kept beside the database: the
- * page's security policy lets no picture in from Sony's or Steam's servers.
+ * page's security policy lets no picture in from the services' own servers.
  */
 export function createTrophyIconStore(db: Db, dataDir: string, fetch: Fetch) {
   const folder = path.join(dataDir, "images", "trophies");

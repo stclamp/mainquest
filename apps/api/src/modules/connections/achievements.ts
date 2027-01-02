@@ -8,6 +8,7 @@ import {
   listSetAchievements,
   listSetDefinitions,
   listSetsToLoad,
+  recountSet,
   saveDefinitions,
   saveDetails,
   saveEarned,
@@ -26,14 +27,18 @@ import type {
 } from "@mainquest/db";
 import {
   achievementListCost,
+  EPIC_DAILY_REQUESTS,
   isListStale,
   listsToLoad,
   localDate,
+  parseEpicSummaryKey,
   PSN_DAILY_REQUESTS,
   steamListsToLoad,
   XBOX_DAILY_REQUESTS,
 } from "@mainquest/domain";
 import type { AchievementLanguage } from "@mainquest/domain";
+import { EpicError } from "../../providers/epic.js";
+import type { EpicAchievement, EpicClient, EpicSession } from "../../providers/epic.js";
 import { PsnPrivateError, PsnTokenError } from "../../providers/psn.js";
 import type { PsnClient, PsnSetRef, PsnTrophyDefinition } from "../../providers/psn.js";
 import { fileName, SteamError } from "../../providers/steam.js";
@@ -59,6 +64,7 @@ const BLOCKED: ConnectionStatus[] = [
   "not_found",
   "no_key",
   "key_expired",
+  "signed_out",
   "disconnected",
 ];
 
@@ -79,6 +85,12 @@ interface AchievementsOptions {
     "achievementSchema" | "playerAchievements" | "achievementRates" | "earnedTexts"
   >;
   xbox: Pick<XboxClient, "achievements">;
+  epic: Pick<EpicClient, "achievements" | "unlocked">;
+  /** Asks Epic with the person's own sign-in, and signs the connection out when Epic refuses it. */
+  asEpicUser: <T>(
+    row: Pick<ConnectionRow, "userId" | "id">,
+    ask: (session: EpicSession) => Promise<T>,
+  ) => Promise<T>;
   keys: Pick<
     KeyStore,
     "psn" | "psnToken" | "markPsnRefused" | "steam" | "xbox" | "markXboxRefused"
@@ -88,10 +100,16 @@ interface AchievementsOptions {
   serverTimeZone: string;
   dailyRequests?: number | undefined;
   xboxDailyRequests?: number | undefined;
+  epicDailyRequests?: number | undefined;
 }
 
 // A list can need the sign-in renewed first: three more requests on top of its own.
 const XBOX_SIGN_IN_COST = 3;
+
+// What one list of Epic's can take: a renewed sign-in, what the person has, and two languages.
+const EPIC_LIST_COST = 4;
+// Epic tells no version of a list, and one without a version counts as not known yet.
+export const EPIC_LIST_VERSION = "1";
 
 /** How many achievements Xbox's list of played games says the person has, from its key. */
 const currentAchievements = (key: string | null) => Number(key?.split("/")[0] ?? "0") || 0;
@@ -118,15 +136,21 @@ export function createAchievements({
   dailyRequests = PSN_DAILY_REQUESTS,
   xbox,
   xboxDailyRequests = XBOX_DAILY_REQUESTS,
+  epic,
+  asEpicUser,
+  epicDailyRequests = EPIC_DAILY_REQUESTS,
 }: AchievementsOptions) {
   const today = () => localDate(now(), serverTimeZone);
   const requestsLeft = () => dailyRequests - countUsage(db, "psn", today());
   const xboxRequestsLeft = () => xboxDailyRequests - countUsage(db, "xbox", today());
+  const epicRequestsLeft = () => epicDailyRequests - countUsage(db, "epic", today());
   const isRefused = () => keys.psnToken(now())?.refused ?? false;
   /** The admin's side is missing, so no list of the provider can load. */
   function isUnavailable(provider: AchievementProvider): boolean {
     if (provider === "steam") return keys.steam() === undefined;
     if (provider === "xbox") return keys.xbox() === undefined;
+    // Each person signs in to Epic Games themselves.
+    if (provider === "epic") return false;
     return isRefused() || keys.psn() === undefined;
   }
 
@@ -142,6 +166,7 @@ export function createAchievements({
   function canAfford(provider: AchievementProvider, set: SetToLoad | GameAchievementSet): boolean {
     if (provider === "psn") return requestsLeft() >= costOf(set);
     if (provider === "xbox") return xboxRequestsLeft() >= xboxCostOf(set);
+    if (provider === "epic") return epicRequestsLeft() >= EPIC_LIST_COST;
     return true;
   }
 
@@ -174,7 +199,12 @@ export function createAchievements({
     if (provider === undefined) return;
     // A set known only from before the server kept versions waits for its next sync.
     const known = listSetsToLoad(db, userId, connectionId).filter(({ version }) => version !== "");
-    // Steam and Xbox tell no moment a game's achievements changed: the last play stands in.
+    // The others tell no moment a game's achievements changed: the last play stands in.
+    if (provider === "epic") {
+      // A first import brings no last plays at all: the most played games go first there.
+      const minutesOf = (set: SetToLoad) => parseEpicSummaryKey(set.sourceUpdatedAt).minutes;
+      known.sort((a, b) => minutesOf(b) - minutesOf(a));
+    }
     const sets = provider === "psn" ? listsToLoad(known) : steamListsToLoad(known);
     enqueue(
       userId,
@@ -197,6 +227,10 @@ export function createAchievements({
     }
     if (row.provider === "xbox") {
       await loadXbox({ ...row, externalId: row.externalId }, setId, job);
+      return;
+    }
+    if (row.provider === "epic") {
+      await loadEpic({ ...row, externalId: row.externalId }, setId, job);
       return;
     }
     const npsso = keys.psn();
@@ -386,6 +420,129 @@ export function createAchievements({
     }
   }
 
+  /**
+   * What the person has takes one request, and none when Epic counts nothing. The shared
+   * descriptions are asked for once per server, and again for someone who played on since their
+   * list was loaded, or who has an achievement the server doesn't know.
+   */
+  async function loadEpic(
+    row: ConnectionRow & { externalId: string },
+    setId: string,
+    job: JobContext,
+  ): Promise<void> {
+    const { userId, id: connectionId } = row;
+    if (BLOCKED.includes(row.status)) {
+      setListState(db, userId, connectionId, [setId], "failed");
+      return;
+    }
+    const set = findSetToLoad(db, userId, connectionId, setId);
+    if (!set || set.version === "") return;
+    if (!isListStale(set)) {
+      setListState(db, userId, connectionId, [setId], "ready");
+      return;
+    }
+    if (!canAfford("epic", set)) {
+      setListState(db, userId, connectionId, [setId], "waiting");
+      return;
+    }
+    const counts = parseEpicSummaryKey(set.sourceUpdatedAt);
+    const playedOn =
+      set.loaded && parseEpicSummaryKey(set.loadedUpdatedAt).minutes !== counts.minutes;
+    try {
+      await asEpicUser(row, async (session) => {
+        const unlocked =
+          counts.unlocked === 0
+            ? new Map<string, Date | null>()
+            : await epic.unlocked(session, row.externalId, setId, job.signal);
+        // Kept, it would wipe the person's progress.
+        if (counts.unlocked > 0 && unlocked.size === 0) {
+          throw new EpicError("no unlocked achievements for a game that has some");
+        }
+        const stored = new Set(
+          listSetDefinitions(db, "epic", setId).map(({ achievementId }) => achievementId),
+        );
+        const isKnown =
+          findSetVersion(db, "epic", setId) !== undefined &&
+          [...unlocked.keys()].every((id) => stored.has(id));
+        const rates = new Map<string, number | null>();
+        let ids = stored;
+        if (!isKnown || playedOn) {
+          const english = await epic.achievements(setId, "en", job.signal);
+          // The list is everyone's: an empty answer must not take it from them.
+          if (english.length === 0 && (stored.size > 0 || unlocked.size > 0)) {
+            throw new EpicError("an empty list for a game with achievements");
+          }
+          const russian =
+            english.length === 0 ? [] : await epic.achievements(setId, "ru", job.signal);
+          saveEpicDefinitions(setId, english, russian);
+          recountSet(db, "epic", setId);
+          for (const { id, rate } of english) rates.set(id, rate);
+          ids = new Set(rates.keys());
+        }
+        const saved = saveEarned(
+          db,
+          userId,
+          connectionId,
+          { provider: "epic", setId, loadedUpdatedAt: set.sourceUpdatedAt },
+          [...ids].map((id) => ({
+            achievementId: id,
+            earned: unlocked.has(id),
+            earnedAt: unlocked.get(id) ?? null,
+            rate: rates.get(id) ?? null,
+          })),
+          now(),
+        );
+        if (!saved) return;
+        const earned = [...ids].filter((id) => unlocked.has(id)).length;
+        saveSummaryCounts(db, userId, connectionId, setId, {
+          earned,
+          total: ids.size,
+          progress: ids.size === 0 ? 0 : Math.floor((earned * 100) / ids.size),
+        });
+      });
+    } catch (error) {
+      const last = job.attempt >= job.maxAttempts && !job.signal.aborted;
+      if (last || error instanceof PermanentJobError) {
+        setListState(db, userId, connectionId, [setId], "failed");
+      }
+      throw error;
+    }
+  }
+
+  function saveEpicDefinitions(
+    setId: string,
+    english: EpicAchievement[],
+    russian: EpicAchievement[],
+  ): void {
+    const ruById = new Map(russian.map((item) => [item.id, item]));
+    saveDefinitions(
+      db,
+      "epic",
+      { setId, service: "", version: EPIC_LIST_VERSION, hasGroups: false },
+      [],
+      english.map((item, position): NewAchievement => {
+        const ru = ruById.get(item.id);
+        const iconKey = item.iconUrl === null ? undefined : trophyIconKey(item.iconUrl);
+        return {
+          achievementId: item.id,
+          position,
+          groupId: null,
+          type: null,
+          hidden: item.hidden,
+          nameEn: item.name,
+          // Epic answers in English where a game has no Russian text.
+          nameRu: textOr(ru?.name, item.name),
+          detailEn: item.detail,
+          detailRu: textOr(ru?.detail, item.detail),
+          iconUrl: iconKey === undefined ? null : item.iconUrl,
+          iconKey: iconKey ?? null,
+          points: item.points,
+        };
+      }),
+      now(),
+    );
+  }
+
   function saveXboxDefinitions(
     set: SetToLoad,
     english: XboxAchievement[],
@@ -560,10 +717,16 @@ export function createAchievements({
    */
   function forGame(userId: string, gameId: string, language: AchievementLanguage) {
     const sets = listGameSets(db, userId, gameId);
+    // Epic only tells by the list itself whether a game has achievements, and most have none:
+    // until it has come, only an unlocked one says that there is something to show.
+    const isShown = (set: GameAchievementSet) =>
+      set.provider !== "epic" ||
+      set.total > 0 ||
+      parseEpicSummaryKey(set.sourceUpdatedAt).unlocked > 0;
 
     const blockedSet = (set: GameAchievementSet) =>
       isUnavailable(set.provider) || BLOCKED.includes(set.connectionStatus);
-    // Only Sony's and Microsoft's requests are counted against a daily limit.
+    // Steam's requests are the only ones with no daily limit to count against.
     const affordable = (set: GameAchievementSet) =>
       set.state === "queued" || canAfford(set.provider, set);
     const due: GameAchievementSet[] = [];
@@ -579,7 +742,7 @@ export function createAchievements({
     const queued = new Set(due.map(({ connectionId, setId }) => `${connectionId}:${setId}`));
 
     return {
-      sets: sets.map((set): AchievementSet => {
+      sets: sets.filter(isShown).map((set): AchievementSet => {
         const isQueued = queued.has(`${set.connectionId}:${set.setId}`) || set.state === "queued";
         const known = outOfRequests.has(`${set.connectionId}:${set.setId}`) ? "waiting" : set.state;
         const state = shownState({ ...set, state: isQueued ? "queued" : known }, blockedSet(set));

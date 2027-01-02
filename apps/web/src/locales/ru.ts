@@ -217,6 +217,7 @@ const strings = {
     title_psn: "Трофеи",
     title_steam: "Достижения",
     points: "{{points}} G",
+    points_epic: "{{points}} XP",
     title_both: "Трофеи и достижения",
     sets: "Набор",
     count: "{{earned}} из {{total}}",
@@ -272,6 +273,9 @@ const strings = {
       unavailable_steam: "Список достижений загрузится, когда Steam снова будет обновляться",
       unavailable_xbox: "Список достижений загрузится, когда Xbox снова будет обновляться",
       waiting_xbox: "Список появится после ночного обновления",
+      waiting_epic: "Список появится после ночного обновления",
+      failed_epic: "Epic Games не ответил. Попробуем снова ночью",
+      unavailable_epic: "Список достижений загрузится, когда Epic Games снова будет обновляться",
     },
   },
   trophies: {

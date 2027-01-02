@@ -57,3 +57,46 @@ export function playedSinceSync({
   if (minutesBefore !== undefined) return minutes > minutesBefore;
   return minutes > 0 && acquiredAt !== null && acquiredAt > previousSyncAt;
 }
+
+/** What an Epic game's achievements are known by between syncs. */
+export interface EpicAchievementCounts {
+  unlocked: number;
+  /** Of every copy of the game: they share one list. */
+  minutes: number;
+}
+
+/**
+ * Changes when the person unlocks an achievement, and also when they play on: Epic never says that
+ * a developer added some, so a game still played is looked at again.
+ */
+export const epicSummaryKey = ({ unlocked, minutes }: EpicAchievementCounts) =>
+  `${String(unlocked)}/${String(minutes)}`;
+
+/** The counts a key was made of; nothing known reads as none. */
+export function parseEpicSummaryKey(key: string | null): EpicAchievementCounts {
+  const [unlocked = 0, minutes = 0] = (key ?? "0/0").split("/").map(Number);
+  return { unlocked, minutes };
+}
+
+/**
+ * The copy of a game that holds its achievements. Two copies in one namespace share one list, and
+ * counted under both it would count twice: the one played most has it, or the one got first. A
+ * copy that leads to no game of the collection only has it when they all are such.
+ */
+export function epicSetOwner<
+  T extends { minutes: number; acquiredAt: Date | null; inCollection: boolean },
+>(copies: T[]): T | undefined {
+  const gotAt = ({ acquiredAt }: T) => acquiredAt?.getTime() ?? Infinity;
+  return copies.toSorted(
+    (a, b) =>
+      Number(b.inCollection) - Number(a.inCollection) ||
+      b.minutes - a.minutes ||
+      (gotAt(a) < gotAt(b) ? -1 : 1),
+  )[0];
+}
+
+/**
+ * Epic publishes no limit, so the whole server makes at most this many requests a day before
+ * achievement lists wait for the next night.
+ */
+export const EPIC_DAILY_REQUESTS = 1500;
