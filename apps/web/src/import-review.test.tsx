@@ -44,6 +44,7 @@ interface Item {
   rating: number | null;
   minutes: number | null;
   imported: boolean;
+  services: string[];
 }
 
 const game = (id: number, fields: Partial<Item> = {}): Item => ({
@@ -55,6 +56,7 @@ const game = (id: number, fields: Partial<Item> = {}): Item => ({
   rating: null,
   minutes: null,
   imported: true,
+  services: ["steam"],
   ...fields,
 });
 

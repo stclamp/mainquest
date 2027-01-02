@@ -308,6 +308,7 @@ export const en = {
     epicSignIn: "Sign in again",
   },
   library: {
+    services: "In my services:",
     nowPlaying: "Now playing",
     viewLabel: "View",
     view: { grid6: "6 per row", grid5: "5 per row", list: "List", grid: "Grid" },
@@ -637,6 +638,7 @@ export const en = {
   },
   game: {
     source: "Data: IGDB",
+    services: "In my services: {{names}}",
     showAll: "Show all",
     addToMine: "Add to my games",
     removeFromMine: "Remove from my games",

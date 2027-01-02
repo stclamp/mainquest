@@ -19,6 +19,7 @@ interface Item {
   rating: number | null;
   minutes: number | null;
   imported: boolean;
+  services: string[];
 }
 
 const game = (id: number, fields: Partial<Item> = {}): Item => ({
@@ -30,6 +31,7 @@ const game = (id: number, fields: Partial<Item> = {}): Item => ({
   rating: null,
   minutes: null,
   imported: false,
+  services: [],
   ...fields,
 });
 
@@ -1609,6 +1611,28 @@ describe("search", () => {
 
 describe("how the collection is shown", () => {
   const grid = { view: "grid6", showNames: false, diaryView: "feed" };
+
+  const FROM_SERVICES = [
+    game(1, { services: ["steam", "epic"] }),
+    game(2, { services: ["psn"], releaseYear: null }),
+    game(3),
+  ];
+
+  it("names the services on the line of the year in the list", async () => {
+    await open("/", withGames(FROM_SERVICES));
+
+    await screen.findByRole("link", { name: "Game 1" });
+    expect(caption("Game 1")).toContain("2020 · In my services: Steam · Epic\u00a0Games");
+    expect(caption("Game 2")).toContain("Game 2In my services: PlayStation");
+    expect(caption("Game 3")).not.toContain("In my services");
+  });
+
+  it("names no services under the covers", async () => {
+    await open("/", withGames(FROM_SERVICES), grid);
+
+    await screen.findByRole("link", { name: "Game 1" });
+    expect(caption("Game 1")).not.toContain("Steam");
+  });
   const games = [game(1, { name: "Hades", rating: 7 }), game(2, { name: "Celeste" })];
 
   it("shows only the rating under a cover", async () => {

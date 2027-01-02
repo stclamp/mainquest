@@ -1,6 +1,7 @@
 import {
   findGamePlaytime,
   findGameTrophies,
+  listServices,
   markImportsRemoved,
   markImportsRestored,
   markManyImportsRemoved,
@@ -12,6 +13,7 @@ import type { Db } from "@mainquest/db";
 export function createImportRecords(db: Db) {
   return {
     minutesByGame: (userId: string, gameIds: string[]) => sumMinutes(db, userId, gameIds),
+    servicesByGame: (userId: string, gameIds: string[]) => listServices(db, userId, gameIds),
     gamePlaytime: (userId: string, gameId: string) => findGamePlaytime(db, userId, gameId),
     gameTrophies: (userId: string, gameId: string) => findGameTrophies(db, userId, gameId),
     /** The game left the collection by hand, so a sync must not put it back. */

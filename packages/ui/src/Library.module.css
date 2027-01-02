@@ -608,10 +608,21 @@
   text-decoration: underline;
 }
 
+/* Holds the spoken label, which would otherwise stretch the page from its place. */
 .listYear {
+  position: relative;
   color: var(--text-2);
   font-size: var(--font-14);
   font-weight: 400;
+}
+
+.listSpoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .listStatus {
@@ -736,6 +747,11 @@
   .listName {
     grid-area: name;
     font-size: 16px;
+  }
+
+  /* The smallest target a finger should be given. */
+  .listName a {
+    min-height: 24px;
   }
 
   .listStatus {

@@ -131,6 +131,7 @@ export function createLibrary(
       const last = page.at(-1);
       const gameIds = page.map(({ gameId }) => gameId);
       const minutes = imports.minutesByGame(userId, gameIds);
+      const services = imports.servicesByGame(userId, gameIds);
       const noted = diary.noteMinutes(userId, gameIds);
       const items: LibraryItem[] = page.map((row) => ({
         gameId: row.gameId,
@@ -146,6 +147,7 @@ export function createLibrary(
             ? (minutes.get(row.gameId) ?? null)
             : (noted.get(row.gameId) ?? null),
         imported: minutes.has(row.gameId),
+        services: services.get(row.gameId) ?? [],
       }));
 
       return {

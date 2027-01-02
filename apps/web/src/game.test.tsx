@@ -86,6 +86,27 @@ describe("the page of a game", () => {
     expect(banner(container)).toBeTruthy();
   });
 
+  it("names the services of a game never played, without a strip", async () => {
+    const bySource = [
+      { provider: "steam", minutes: 0 },
+      { provider: "epic", minutes: 0 },
+    ];
+    await open({}, { ...ENTRY, playtime: { minutes: 0, since: null, bySource, fromDiary: false } });
+
+    expect(await screen.findByText("In my services: Steam · Epic Games")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "My progress" })).toBeNull();
+  });
+
+  it.each([
+    ["added by hand", ENTRY],
+    ["outside the collection", null],
+  ])("names no services for a game %s", async (_, entry) => {
+    await open({}, entry);
+
+    await screen.findByRole("heading", { level: 1, name: "Hades" });
+    expect(screen.queryByText(/In my services/u)).toBeNull();
+  });
+
   it("names genres in Russian", async () => {
     await setLanguage("ru");
     await open();

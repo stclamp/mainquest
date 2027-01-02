@@ -122,6 +122,11 @@ export function GameFacts({ children }: { children: ReactNode }) {
   return <div className={styles.facts}>{children}</div>;
 }
 
+/** The person's own services: a line of its own, in words, apart from the platform icons. */
+export function GameServices({ children }: { children: ReactNode }) {
+  return <p className={styles.services}>{children}</p>;
+}
+
 export function PlatformWord(props: ComponentProps<"span">) {
   return <span {...props} className={styles.platformWord} />;
 }

@@ -252,6 +252,7 @@ const GAME = {
   rating: null,
   minutes: 12_720,
   imported: true,
+  services: ["steam"],
 };
 
 const recentGame = (id: number, name: string, days = 1) => ({

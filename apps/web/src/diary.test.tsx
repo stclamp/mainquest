@@ -377,6 +377,7 @@ describe("the diary", () => {
             rating: null,
             minutes: null,
             imported: false,
+            services: [],
           },
         ],
         nextCursor: null,
